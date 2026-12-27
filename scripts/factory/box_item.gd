@@ -1,8 +1,8 @@
 extends RigidBody3D
 class_name BoxItem
 ## Physical 3D cargo box with distinct label textures, drop durability,
-## radiation fuse (yellow), heavy weight (red), anomaly break (pink),
-## and corrupted/non-box trash variants.
+## glowing radiation fuse (yellow), heavy weight (red), horror variants (pink),
+## and useless trash items with fun quirky side effects!
 
 signal anomaly_broken(box: BoxItem)
 signal box_damaged(box: BoxItem)
@@ -12,13 +12,15 @@ var is_damaged: bool = false
 var drop_count: int = 0
 var is_held: bool = false
 var is_trash_weird: bool = false
+var trash_variant: int = 0   # 0=blank, 1=oil canister, 2=junk radio, 3=scrap crate
+var pink_variant: int = 0    # 0=seal, 1=eyes, 2=blood/scratches
 
-## Slot references (null/empty when resting freely on floor or held)
+## Slot references
 var chute_slot_index: int = -1
 var rack_slot_index: int = -1
 var on_belt: Node3D = null
 
-## Runtime drop protection: dropping onto belt/rack/chute/trash cancels damage.
+## Runtime drop protection
 var _pending_drop_check: bool = false
 var _drop_check_timer: float = 0.0
 var _just_dropped_safe: bool = false
@@ -29,7 +31,9 @@ var _fall_grace_timer: float = 0.35
 var _mesh_root: Node3D
 var _box_mesh: MeshInstance3D
 var _damage_overlay: MeshInstance3D
+var _rad_light: OmniLight3D
 var _tap_timer: float = 1.8
+var _junk_fx_timer: float = 1.6
 var _base_mesh_pos: Vector3 = Vector3.ZERO
 var _radiation_held_time: float = 0.0
 var _geiger_timer: float = 0.35
@@ -44,6 +48,12 @@ const LABEL_PATHS := {
 	"trash": "res://assets/textures/label_trash.png",
 }
 
+const PINK_VARIANTS := [
+	"res://assets/textures/label_pink.png",
+	"res://assets/textures/label_pink_eyes.png",
+	"res://assets/textures/label_pink_blood.png",
+]
+
 const DAMAGE_TEX_PATH := "res://assets/textures/label_damaged.png"
 
 
@@ -52,8 +62,8 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 	is_damaged = pre_damaged
 	name = "Box_%s_%d" % [type, randi() % 9999]
 
-	collision_layer = 2  # Boxes layer
-	collision_mask = 1 | 2  # Collide with world & other boxes
+	collision_layer = 2
+	collision_mask = 1 | 2
 	continuous_cd = true
 	contact_monitor = true
 	max_contacts_reported = 4
@@ -68,8 +78,15 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 	elif box_type == "pink":
 		size = Vector3(0.52, 0.50, 0.52)
 		mass = 1.6
-	elif box_type == "trash" and randf() < 0.45:
-		is_trash_weird = true
+		pink_variant = randi() % 3
+	elif box_type == "trash":
+		trash_variant = randi() % 4
+		if trash_variant > 0:
+			is_trash_weird = true
+		if trash_variant == 2:
+			size = Vector3(0.46, 0.34, 0.30)  # Buzzing junk radio
+		elif trash_variant == 3:
+			size = Vector3(0.66, 0.28, 0.52)  # Flat crooked scrap crate
 
 	_col_shape = CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -81,54 +98,97 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 	add_child(_mesh_root)
 
 	_box_mesh = MeshInstance3D.new()
-	if is_trash_weird:
-		# Occasionally "not even a box" — weird cylindrical canister / lumpy parcel!
+	if box_type == "trash" and trash_variant == 1:
+		# Leaky oil canister
 		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.21
-		cyl.bottom_radius = 0.25
-		cyl.height = 0.54
+		cyl.top_radius = 0.20
+		cyl.bottom_radius = 0.23
+		cyl.height = 0.52
 		_box_mesh.mesh = cyl
 		var weird_mat := StandardMaterial3D.new()
-		weird_mat.albedo_color = Color(0.32, 0.31, 0.27)
-		weird_mat.roughness = 0.85
-		weird_mat.metallic = 0.2
+		weird_mat.albedo_color = Color(0.24, 0.26, 0.24)
+		weird_mat.roughness = 0.42
+		weird_mat.metallic = 0.45
 		_box_mesh.material_override = weird_mat
-		# Little warning band
 		var band := MeshInstance3D.new()
 		var bm := CylinderMesh.new()
-		bm.top_radius = 0.238
-		bm.bottom_radius = 0.242
+		bm.top_radius = 0.224
+		bm.bottom_radius = 0.228
 		bm.height = 0.08
 		band.mesh = bm
 		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(0.55, 0.45, 0.35)
-		bmat.roughness = 0.9
+		bmat.albedo_color = Color(0.62, 0.24, 0.16)
+		bmat.roughness = 0.7
 		band.material_override = bmat
 		_box_mesh.add_child(band)
+	elif box_type == "trash" and trash_variant == 2:
+		# Dead-frequency buzzing junk radio with glowing amber dial
+		var bmesh := BoxMesh.new()
+		bmesh.size = size
+		_box_mesh.mesh = bmesh
+		var rmat := StandardMaterial3D.new()
+		if ResourceLoader.exists("res://assets/textures/label_junk_radio.png"):
+			rmat.albedo_texture = load("res://assets/textures/label_junk_radio.png")
+		else:
+			rmat.albedo_color = Color(0.22, 0.24, 0.22)
+		rmat.roughness = 0.55
+		rmat.metallic = 0.35
+		_box_mesh.material_override = rmat
+		var dial_glow := OmniLight3D.new()
+		dial_glow.position = Vector3(0, 0, 0.22)
+		dial_glow.light_color = Color(1.0, 0.62, 0.18)
+		dial_glow.light_energy = 0.28
+		dial_glow.omni_range = 1.6
+		_mesh_root.add_child(dial_glow)
 	else:
 		var bmesh := BoxMesh.new()
 		bmesh.size = size
 		_box_mesh.mesh = bmesh
 		var mat := StandardMaterial3D.new()
 		var tex_path: String = LABEL_PATHS.get(box_type, LABEL_PATHS["trash"])
+		if box_type == "pink":
+			tex_path = PINK_VARIANTS[pink_variant]
 		if ResourceLoader.exists(tex_path):
 			mat.albedo_texture = load(tex_path)
 		else:
 			mat.albedo_color = NightConfigs.BOX_COLORS.get(box_type, Color.GRAY)
-		mat.roughness = 0.78
+		mat.roughness = 0.80
 		if box_type == "pink":
 			mat.emission_enabled = true
-			mat.emission = Color(0.45, 0.08, 0.32)
-			mat.emission_energy_multiplier = 0.22
+			mat.emission = Color(0.55, 0.08, 0.36) if pink_variant != 2 else Color(0.55, 0.05, 0.10)
+			mat.emission_energy_multiplier = 0.32
 		elif box_type == "yellow":
 			mat.emission_enabled = true
-			mat.emission = Color(0.55, 0.46, 0.06)
-			mat.emission_energy_multiplier = 0.14
+			mat.emission = Color(0.95, 0.82, 0.14)
+			mat.emission_energy_multiplier = 0.55
 		_box_mesh.material_override = mat
 
 	_mesh_root.add_child(_box_mesh)
 
-	# Damage crack overlay mesh (slightly oversized)
+	# Pink slightly ajar cracked lid strip on blood/eyes variants!
+	if box_type == "pink" and pink_variant > 0:
+		var lid := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(size.x * 1.01, 0.04, size.z * 0.55)
+		lid.mesh = lm
+		lid.position = Vector3(0, size.y * 0.5 + 0.02, -size.z * 0.18)
+		lid.rotation.x = 0.24
+		var lmat := StandardMaterial3D.new()
+		lmat.albedo_color = Color(0.62, 0.42, 0.52) if pink_variant == 1 else Color(0.45, 0.14, 0.18)
+		lmat.roughness = 0.85
+		lid.material_override = lmat
+		_mesh_root.add_child(lid)
+
+	# Yellow RAD-07 real subtle self-glow light!
+	if box_type == "yellow":
+		_rad_light = OmniLight3D.new()
+		_rad_light.position = Vector3(0, 0.12, 0)
+		_rad_light.light_color = Color(1.0, 0.88, 0.18)
+		_rad_light.light_energy = 0.85
+		_rad_light.omni_range = 3.2
+		_mesh_root.add_child(_rad_light)
+
+	# Damage crack overlay mesh
 	_damage_overlay = MeshInstance3D.new()
 	var om := BoxMesh.new()
 	om.size = size * 1.02
@@ -160,7 +220,7 @@ func _process(delta: float) -> void:
 
 	# Pink anomalous twitch + muffled knocking sound
 	if box_type == "pink" and not _anomaly_triggered:
-		var intensity := 0.012 if is_held else 0.005
+		var intensity := 0.014 if is_held else 0.005
 		_mesh_root.position = _base_mesh_pos + Vector3(
 			randf_range(-intensity, intensity),
 			randf_range(-intensity * 0.5, intensity * 0.5),
@@ -171,23 +231,45 @@ func _process(delta: float) -> void:
 			_tap_timer = randf_range(1.6, 3.2) if is_held else randf_range(3.5, 6.5)
 			AudioManager.play_sfx_3d(
 				"res://assets/sfx/pink_heartbeat_tap.wav",
-				global_position, get_tree().current_scene, -7.0 if is_held else -12.0, 10.0
+				global_position, get_tree().current_scene, -6.5 if is_held else -12.0, 10.0
 			)
+	elif box_type == "trash" and is_held:
+		# Fun subtle side effects on useless trash items!
+		if trash_variant == 1:
+			# Leaky canister wobbles slightly + soft wet drip
+			_mesh_root.position = _base_mesh_pos + Vector3(sin(Time.get_ticks_msec() * 0.008) * 0.018, 0, 0)
+			_junk_fx_timer -= delta
+			if _junk_fx_timer <= 0.0:
+				_junk_fx_timer = randf_range(1.4, 2.4)
+				AudioManager.play_sfx("res://assets/sfx/jeremy_step.wav", -18.0, randf_range(1.5, 1.9))
+		elif trash_variant == 2:
+			# Buzzing junk radio clicks/pops static
+			_mesh_root.position = _base_mesh_pos
+			_junk_fx_timer -= delta
+			if _junk_fx_timer <= 0.0:
+				_junk_fx_timer = randf_range(0.65, 1.5)
+				AudioManager.play_sfx("res://assets/sfx/geiger_tick.wav", -15.0, randf_range(0.55, 1.35))
+		elif trash_variant == 3:
+			# Crooked scrap crate sways slightly
+			_mesh_root.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.08
 	else:
 		_mesh_root.position = _base_mesh_pos
+		_mesh_root.rotation.z = 0.0
 
-	# Yellow radiation Geiger ticking while held
-	if box_type == "yellow" and is_held:
-		_radiation_held_time += delta
-		var limit := GameState.get_radiation_hold_limit()
-		var ratio := clampf(_radiation_held_time / limit, 0.0, 1.0)
-		_geiger_timer -= delta
-		if _geiger_timer <= 0.0:
-			_geiger_timer = lerpf(0.55, 0.08, ratio)
-			AudioManager.play_sfx("res://assets/sfx/geiger_tick.wav", lerpf(-14.0, -3.0, ratio), randf_range(0.9, 1.2))
-	elif box_type == "yellow" and not is_held:
-		# Cool down slowly when placed down
-		_radiation_held_time = max(0.0, _radiation_held_time - delta * 1.4)
+	# Yellow radiation self-glow + Geiger ticking
+	if box_type == "yellow":
+		var ratio := get_radiation_ratio()
+		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * (0.005 + ratio * 0.018))
+		if _rad_light:
+			_rad_light.light_energy = lerpf(0.65, 2.2, ratio) * (0.8 + 0.35 * pulse)
+		if is_held:
+			_radiation_held_time += delta
+			_geiger_timer -= delta
+			if _geiger_timer <= 0.0:
+				_geiger_timer = lerpf(0.55, 0.08, ratio)
+				AudioManager.play_sfx("res://assets/sfx/geiger_tick.wav", lerpf(-14.0, -3.0, ratio), randf_range(0.9, 1.2))
+		else:
+			_radiation_held_time = max(0.0, _radiation_held_time - delta * 1.4)
 
 
 func get_radiation_ratio() -> float:
@@ -235,11 +317,13 @@ func put_on_belt(belt: Node3D) -> void:
 
 
 func get_prompt_label() -> String:
-	if is_trash_weird:
-		return "Pick up [Unidentified Item]"
-	var tag := "DAMAGED " if is_damaged else ""
 	if box_type == "trash":
-		return "Pick up [%sBlank Box]" % tag
+		match trash_variant:
+			1: return "Pick up [Leaky Canister]"
+			2: return "Pick up [Buzzing Radio]"
+			3: return "Pick up [Scrap Crate]"
+			_: return "Pick up [%sBlank Box]" % ("DAMAGED " if is_damaged else "")
+	var tag := "DAMAGED " if is_damaged else ""
 	return "Pick up [%s%s Box]" % [tag, box_type.capitalize()]
 
 
@@ -247,7 +331,6 @@ func _on_body_entered(body: Node) -> void:
 	if is_held or _fall_grace_timer > 0.0:
 		return
 	if not _has_settled_once:
-		# First landing inside chute slot is safe.
 		_has_settled_once = true
 		AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", global_position, get_tree().current_scene, -11.0, 12.0)
 		return
@@ -266,7 +349,6 @@ func _apply_floor_drop_damage() -> void:
 
 	if box_type == "pink":
 		_anomaly_triggered = true
-		# Shatter open with eerie magenta glow + screech
 		AudioManager.play_sfx("res://assets/sfx/pink_break_screech.wav", 2.0)
 		var mat := _box_mesh.material_override as StandardMaterial3D
 		if mat:

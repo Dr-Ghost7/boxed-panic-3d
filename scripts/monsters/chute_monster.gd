@@ -52,10 +52,12 @@ func _build_visuals() -> void:
 	_beacon_mesh.mesh = bm
 	_beacon_mesh.position = Vector3(0, 3.12, 0.16)
 	var bmat := StandardMaterial3D.new()
-	bmat.albedo_color = Color(0.55, 0.08, 0.08)
+	# DARK smoked glass lens when dormant — only lights up brightly when warning!
+	bmat.albedo_color = Color(0.16, 0.04, 0.04)
 	bmat.emission_enabled = true
-	bmat.emission = Color(1.0, 0.08, 0.06)
-	bmat.emission_energy_multiplier = 0.2
+	bmat.emission = Color(1.0, 0.06, 0.04)
+	bmat.emission_energy_multiplier = 0.0
+	bmat.roughness = 0.25
 	_beacon_mesh.material_override = bmat
 	add_child(_beacon_mesh)
 
@@ -196,11 +198,13 @@ func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, pla
 		pressure = minf(grace_duration, pressure + delta)
 		var ratio := pressure / maxf(1.0, grace_duration)
 
-		var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * (0.008 + ratio * 0.014))
-		_beacon_light.light_energy = lerpf(0.8, 3.8, pulse)
+		# Sharp strobe ON/OFF pulse matching the warning beep!
+		var flash_on := sin(Time.get_ticks_msec() * (0.010 + ratio * 0.018)) > 0.12
+		_beacon_light.light_energy = 4.6 if flash_on else 0.0
 		var bmat := _beacon_mesh.material_override as StandardMaterial3D
 		if bmat:
-			bmat.emission_energy_multiplier = lerpf(0.6, 4.0, pulse)
+			bmat.albedo_color = Color(1.0, 0.14, 0.10) if flash_on else Color(0.16, 0.04, 0.04)
+			bmat.emission_energy_multiplier = 6.5 if flash_on else 0.0
 
 		_beep_timer -= delta
 		if _beep_timer <= 0.0:
@@ -235,9 +239,10 @@ func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, pla
 		if pressure <= 0.05:
 			stage = 0
 			_arm_root.visible = false
-			_beacon_light.light_energy = lerpf(_beacon_light.light_energy, 0.0, delta * 5.0)
+			_beacon_light.light_energy = lerpf(_beacon_light.light_energy, 0.0, delta * 8.0)
 			var bmat2 := _beacon_mesh.material_override as StandardMaterial3D
 			if bmat2:
-				bmat2.emission_energy_multiplier = 0.15
+				bmat2.albedo_color = Color(0.16, 0.04, 0.04)
+				bmat2.emission_energy_multiplier = 0.0
 		else:
 			_arm_root.position.z = lerpf(_arm_root.position.z, -0.45, delta * 4.0)

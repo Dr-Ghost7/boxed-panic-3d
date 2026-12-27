@@ -11,6 +11,22 @@ var money: int = 0
 var has_save: bool = false
 var campaign_completed: bool = false
 
+## Persistent Vending Machine candy economy (finite stock, never refills!).
+const MAX_VENDING_STOCK := 24
+var vending_stock: int = MAX_VENDING_STOCK
+var candies_bought: Array = []  # Array of flavor indices (0..7) displayed in/around mug
+
+const CANDY_FLAVORS: Array[Dictionary] = [
+	{"name": "Sour Lime", "col": Color(0.56, 0.72, 0.36)},
+	{"name": "Dusty Cherry", "col": Color(0.72, 0.30, 0.32)},
+	{"name": "Salted Caramel", "col": Color(0.72, 0.54, 0.32)},
+	{"name": "Mint Chalk", "col": Color(0.46, 0.72, 0.66)},
+	{"name": "Faded Peach", "col": Color(0.78, 0.56, 0.44)},
+	{"name": "Stale Grape", "col": Color(0.54, 0.40, 0.64)},
+	{"name": "Iron Lemon", "col": Color(0.78, 0.72, 0.34)},
+	{"name": "Licorice Tar", "col": Color(0.24, 0.22, 0.26)},
+]
+
 ## Simple, flat upgrades — no complicated trees.
 var upgrades: Dictionary = {
 	"extra_rack": 0,      # 0..2 extra buffer rack slots (base 2 -> 3 -> 4)
@@ -59,8 +75,8 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	},
 	{
 		"id": "desk_bobble",
-		"name": "Safety Bobble",
-		"desc": "Sits on your locker shelf.",
+		"name": "Stitched Plushie",
+		"desc": "Sits on your locker shelf. Squeaks.",
 		"costs": [65],
 		"max_level": 1,
 	},
@@ -124,6 +140,8 @@ func reset_new_run() -> void:
 	current_night = 1
 	money = 0
 	campaign_completed = false
+	vending_stock = MAX_VENDING_STOCK
+	candies_bought.clear()
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	clear_dream_snapshot()
@@ -289,6 +307,8 @@ func save_game() -> void:
 		"money": money,
 		"campaign_completed": campaign_completed,
 		"upgrades": upgrades,
+		"vending_stock": vending_stock,
+		"candies_bought": candies_bought,
 		"master_volume": master_volume,
 		"music_volume": music_volume,
 		"mouse_sensitivity": mouse_sensitivity,
@@ -317,6 +337,10 @@ func load_game() -> void:
 	current_night = clampi(int(parsed.get("current_night", 1)), 1, MAX_NIGHT)
 	money = max(0, int(parsed.get("money", 0)))
 	campaign_completed = bool(parsed.get("campaign_completed", false))
+	vending_stock = clampi(int(parsed.get("vending_stock", MAX_VENDING_STOCK)), 0, MAX_VENDING_STOCK)
+	var saved_candies = parsed.get("candies_bought", [])
+	if typeof(saved_candies) == TYPE_ARRAY:
+		candies_bought = saved_candies.duplicate()
 	master_volume = clampf(float(parsed.get("master_volume", 1.15)), 0.0, 2.0)
 	music_volume = clampf(float(parsed.get("music_volume", 1.0)), 0.0, 1.5)
 	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", 0.0024)), 0.0006, 0.008)

@@ -18,10 +18,21 @@ var belt_monster: BeltMonster
 var jeremy: JeremyMonster
 var world_env: WorldEnvironment
 
-# Lighting groups
+# Lighting groups & fixture meshes (so tubes visibly turn OFF during blackout!)
 var hub_lights: Array[OmniLight3D] = []
 var wing_a_lights: Array[OmniLight3D] = []
 var wing_b_lights: Array[OmniLight3D] = []
+var hub_fixtures: Array[StandardMaterial3D] = []
+var wing_a_fixtures: Array[StandardMaterial3D] = []
+var wing_b_fixtures: Array[StandardMaterial3D] = []
+var _incin_fire_light: OmniLight3D
+var _vending_speed_boost: float = 0.0
+var _vending_tint_timer: float = 0.0
+var _candy_root: Node3D
+var _plushie_root: Node3D
+var _plush_squish_t: float = 0.0
+var _vending_snack_meshes: Array[MeshInstance3D] = []
+var _vending_light: OmniLight3D
 var breaker_a_lamp: MeshInstance3D
 var breaker_b_lamp: MeshInstance3D
 var breaker_a_pivot: Node3D
@@ -83,6 +94,7 @@ var active_boxes: Array[BoxItem] = []
 # Materials cache
 var _mat_floor: StandardMaterial3D
 var _mat_wall: StandardMaterial3D
+var _mat_chute_steel: StandardMaterial3D
 var _mat_metal: StandardMaterial3D
 var _mat_dark_metal: StandardMaterial3D
 var _mat_hazard: StandardMaterial3D
@@ -122,18 +134,29 @@ func _create_materials() -> void:
 	_mat_floor = StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/floor_concrete.png"):
 		_mat_floor.albedo_texture = load("res://assets/textures/floor_concrete.png")
-		_mat_floor.uv1_scale = Vector3(6.0, 4.0, 1.0)
+		_mat_floor.uv1_scale = Vector3(11.0, 9.0, 1.0)
 	else:
-		_mat_floor.albedo_color = Color(0.28, 0.30, 0.32)
-	_mat_floor.roughness = 0.88
+		_mat_floor.albedo_color = Color(0.32, 0.33, 0.33)
+	_mat_floor.roughness = 0.96
+	_mat_floor.metallic = 0.0
 
 	_mat_wall = StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/wall_concrete.png"):
 		_mat_wall.albedo_texture = load("res://assets/textures/wall_concrete.png")
 		_mat_wall.uv1_scale = Vector3(3.0, 1.0, 1.0)
 	else:
-		_mat_wall.albedo_color = Color(0.36, 0.38, 0.38)
-	_mat_wall.roughness = 0.92
+		_mat_wall.albedo_color = Color(0.38, 0.39, 0.38)
+	_mat_wall.roughness = 0.95
+	_mat_wall.metallic = 0.0
+
+	_mat_chute_steel = StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/chute_metal.png"):
+		_mat_chute_steel.albedo_texture = load("res://assets/textures/chute_metal.png")
+		_mat_chute_steel.uv1_scale = Vector3(2.0, 2.0, 1.0)
+	else:
+		_mat_chute_steel.albedo_color = Color(0.22, 0.24, 0.26)
+	_mat_chute_steel.metallic = 0.55
+	_mat_chute_steel.roughness = 0.58
 
 	_mat_metal = StandardMaterial3D.new()
 	_mat_metal.albedo_color = Color(0.30, 0.33, 0.36)
@@ -154,7 +177,11 @@ func _create_materials() -> void:
 	_mat_hazard.roughness = 0.75
 
 	_mat_ceil = StandardMaterial3D.new()
-	_mat_ceil.albedo_color = Color(0.15, 0.16, 0.18)
+	if ResourceLoader.exists("res://assets/textures/ceiling_concrete.png"):
+		_mat_ceil.albedo_texture = load("res://assets/textures/ceiling_concrete.png")
+		_mat_ceil.uv1_scale = Vector3(7.0, 5.0, 1.0)
+	else:
+		_mat_ceil.albedo_color = Color(0.24, 0.24, 0.22)
 	_mat_ceil.roughness = 0.96
 
 	_mat_concrete_trim = StandardMaterial3D.new()
@@ -232,31 +259,21 @@ func _make_cyl_solid(pos: Vector3, radius: float, height: float, mat: Material) 
 	return body
 
 
-func _add_ceiling_lamp(pos: Vector3, target_list: Array[OmniLight3D], color: Color = Color(0.88, 0.94, 0.88), energy: float = 2.8, range_m: float = 14.0) -> OmniLight3D:
-	# Hanging conduit rods + industrial steel reflector hood
-	var rod := MeshInstance3D.new()
-	var rm := CylinderMesh.new()
-	rm.top_radius = 0.025
-	rm.bottom_radius = 0.025
-	rm.height = 0.28
-	rod.mesh = rm
-	rod.position = pos + Vector3(0, -0.06, 0)
-	rod.material_override = _mat_dark_metal
-	add_child(rod)
-
+func _add_ceiling_lamp(pos: Vector3, target_list: Array[OmniLight3D], fixture_list: Array[StandardMaterial3D], color: Color = Color(0.88, 0.94, 0.88), energy: float = 2.8, range_m: float = 14.0) -> OmniLight3D:
+	# Flush industrial reflector housing mounted cleanly directly onto the ceiling/truss!
 	var hood := MeshInstance3D.new()
 	var hm := BoxMesh.new()
-	hm.size = Vector3(1.65, 0.08, 0.36)
+	hm.size = Vector3(1.80, 0.08, 0.36)
 	hood.mesh = hm
-	hood.position = pos + Vector3(0, -0.20, 0)
+	hood.position = pos + Vector3(0, -0.06, 0)
 	hood.material_override = _mat_dark_metal
 	add_child(hood)
 
 	var fixture := MeshInstance3D.new()
 	var fm := BoxMesh.new()
-	fm.size = Vector3(1.48, 0.06, 0.22)
+	fm.size = Vector3(1.62, 0.06, 0.22)
 	fixture.mesh = fm
-	fixture.position = pos + Vector3(0, -0.25, 0)
+	fixture.position = pos + Vector3(0, -0.11, 0)
 	var lmat := StandardMaterial3D.new()
 	lmat.albedo_color = Color(0.95, 0.98, 0.95)
 	lmat.emission_enabled = true
@@ -264,9 +281,10 @@ func _add_ceiling_lamp(pos: Vector3, target_list: Array[OmniLight3D], color: Col
 	lmat.emission_energy_multiplier = 2.4
 	fixture.material_override = lmat
 	add_child(fixture)
+	fixture_list.append(lmat)
 
 	var light := OmniLight3D.new()
-	light.position = pos + Vector3(0, -0.58, 0)
+	light.position = pos + Vector3(0, -0.52, 0)
 	light.light_color = color
 	light.light_energy = energy
 	light.omni_range = range_m
@@ -472,15 +490,15 @@ func _build_geometry() -> void:
 	_make_sign_label(Vector3(-5.63, 3.18, 0), PI * 0.5, "WING A", Color(0.75, 0.94, 0.72), 34)
 	_make_sign_label(Vector3(5.63, 3.18, 0), -PI * 0.5, "WING B", Color(0.96, 0.56, 0.60), 34)
 
-	# Ceiling lamps (moody layered lighting)
-	_add_ceiling_lamp(Vector3(0, 4.58, -2.0), hub_lights, Color(0.94, 0.96, 0.88), 3.1, 15.0)
-	_add_ceiling_lamp(Vector3(0, 4.58, 2.8), hub_lights, Color(0.90, 0.88, 0.78), 2.3, 13.0)
+	# Ceiling lamps — aligned symmetrically directly beneath ceiling trusses!
+	_add_ceiling_lamp(Vector3(0, 4.30, -2.2), hub_lights, hub_fixtures, Color(0.94, 0.96, 0.88), 3.0, 15.0)
+	_add_ceiling_lamp(Vector3(0, 4.30, 2.2), hub_lights, hub_fixtures, Color(0.92, 0.90, 0.80), 2.5, 14.0)
 
-	_add_ceiling_lamp(Vector3(-10.2, 4.58, 1.8), wing_a_lights, Color(0.84, 0.95, 0.84), 2.8, 15.0)
-	_add_ceiling_lamp(Vector3(-15.8, 4.58, -2.2), wing_a_lights, Color(0.82, 0.96, 0.86), 2.6, 15.0)
+	_add_ceiling_lamp(Vector3(-10.2, 4.52, 0.0), wing_a_lights, wing_a_fixtures, Color(0.84, 0.95, 0.84), 2.8, 15.0)
+	_add_ceiling_lamp(Vector3(-15.8, 4.52, 0.0), wing_a_lights, wing_a_fixtures, Color(0.82, 0.96, 0.86), 2.6, 15.0)
 
-	_add_ceiling_lamp(Vector3(10.2, 4.58, 1.8), wing_b_lights, Color(0.96, 0.80, 0.78), 2.6, 15.0)
-	_add_ceiling_lamp(Vector3(15.8, 4.58, -2.2), wing_b_lights, Color(0.94, 0.74, 0.82), 2.5, 15.0)
+	_add_ceiling_lamp(Vector3(10.2, 4.52, 0.0), wing_b_lights, wing_b_fixtures, Color(0.96, 0.80, 0.78), 2.6, 15.0)
+	_add_ceiling_lamp(Vector3(15.8, 4.52, 0.0), wing_b_lights, wing_b_fixtures, Color(0.94, 0.74, 0.82), 2.5, 15.0)
 
 
 func _build_wing_doors_and_decon() -> void:
@@ -565,13 +583,13 @@ func _build_wing_doors_and_decon() -> void:
 
 
 func _build_chute_and_rack() -> void:
-	# Massive vertical chute shaft rising solidly to the ceiling!
-	_make_box_solid(Vector3(0, 3.1, -5.65), Vector3(3.6, 3.3, 0.9), _mat_dark_metal, "walls")
+	# Massive vertical riveted-steel chute shaft rising solidly to the ceiling!
+	_make_box_solid(Vector3(0, 3.1, -5.65), Vector3(3.6, 3.3, 0.9), _mat_chute_steel, "walls")
 	# Side steel cheeks framing the chute drop mouth
-	_make_box_solid(Vector3(-1.62, 1.5, -5.45), Vector3(0.36, 1.9, 0.95), _mat_dark_metal, "walls")
-	_make_box_solid(Vector3(1.62, 1.5, -5.45), Vector3(0.36, 1.9, 0.95), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(-1.62, 1.5, -5.45), Vector3(0.36, 1.9, 0.95), _mat_chute_steel, "walls")
+	_make_box_solid(Vector3(1.62, 1.5, -5.45), Vector3(0.36, 1.9, 0.95), _mat_chute_steel, "walls")
 	# Sloped front hood lip (solidly connects to beacon bracket at y = 2.98!)
-	_make_box_solid(Vector3(0, 2.66, -5.32), Vector3(3.6, 0.68, 0.95), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(0, 2.66, -5.32), Vector3(3.6, 0.68, 0.95), _mat_chute_steel, "walls")
 
 	# Dark void inside chute mouth
 	var mouth := MeshInstance3D.new()
@@ -632,24 +650,54 @@ func _build_chute_and_rack() -> void:
 	for i in range(total_rack):
 		rack_slots[i] = null
 
-	# Solid buffer rack frame sealed completely flush to the North wall (no gap behind for boxes!)
-	_make_box_solid(Vector3(4.15, 1.25, -5.62), Vector3(2.05, 2.5, 0.96), _mat_dark_metal, "walls")
-	# Solid side guard panels so dropped boxes can't slip off edges behind the rack
-	_make_box_solid(Vector3(3.16, 1.25, -5.32), Vector3(0.10, 2.5, 0.86), _mat_dark_metal, "walls")
-	_make_box_solid(Vector3(5.14, 1.25, -5.32), Vector3(0.10, 2.5, 0.86), _mat_dark_metal, "walls")
+	# Open-frame industrial steel pallet Buffer Rack (recognizably a real rack!)
+	# Sealed back steel panel flush to North wall so zero boxes can ever fall behind.
+	var mat_rack_orange := StandardMaterial3D.new()
+	mat_rack_orange.albedo_color = Color(0.76, 0.34, 0.12)
+	mat_rack_orange.roughness = 0.58
+	mat_rack_orange.metallic = 0.30
+
+	# Back wall seal sheet (thin panel flush at z = -5.92) + top canopy cap
+	_make_box_solid(Vector3(4.15, 1.25, -5.92), Vector3(2.08, 2.5, 0.14), _mat_chute_steel, "walls")
+	_make_box_solid(Vector3(4.15, 2.48, -5.38), Vector3(2.08, 0.08, 1.12), _mat_dark_metal, "walls")
+
+	# 4 corner upright angle-iron posts + side crossbars
+	for px in [3.16, 5.14]:
+		_make_box_solid(Vector3(px, 1.24, -4.86), Vector3(0.09, 2.48, 0.09), _mat_dark_metal, "walls")
+		_make_box_solid(Vector3(px, 1.24, -5.84), Vector3(0.09, 2.48, 0.09), _mat_dark_metal, "walls")
+		# Side horizontal rail braces keeping boxes inside
+		for by in [0.42, 0.92, 1.38, 1.80, 2.22]:
+			_make_box_solid(Vector3(px, by, -5.35), Vector3(0.06, 0.06, 0.96), _mat_metal, "walls")
+
+	# Two open shelf decks with painted safety-orange front crossbeams
+	for sy in [0.78, 1.66]:
+		_make_box_solid(Vector3(4.15, sy, -5.35), Vector3(1.94, 0.06, 0.92), _mat_chute_steel, "floor")
+		_make_box_solid(Vector3(4.15, sy, -4.87), Vector3(1.98, 0.10, 0.08), mat_rack_orange, "walls")
+	# Center upright divider bar between left/right slots
+	_make_box_solid(Vector3(4.15, 1.24, -5.35), Vector3(0.06, 2.48, 0.92), _mat_dark_metal, "walls")
 
 	for i in range(4):
 		var col_idx := i % 2
 		var row_idx := i / 2
-		var rx := 3.72 + float(col_idx) * 0.86
+		var rx := 3.68 + float(col_idx) * 0.94
 		var ry := 0.82 + float(row_idx) * 0.88
-		_make_box_solid(Vector3(rx, ry - 0.04, -5.22), Vector3(0.76, 0.06, 0.72), _mat_metal, "floor")
 
 		if i < total_rack:
-			var rpos := Vector3(rx, ry + 0.28, -5.18)
+			var rpos := Vector3(rx, ry + 0.28, -5.26)
 			rack_slot_positions.append(rpos)
+			# Subtle rubber mat pad marking each active storage bay
+			var pad := MeshInstance3D.new()
+			var pm := BoxMesh.new()
+			pm.size = Vector3(0.70, 0.015, 0.64)
+			pad.mesh = pm
+			pad.position = Vector3(rx, ry + 0.005, -5.26)
+			var pmat := StandardMaterial3D.new()
+			pmat.albedo_color = Color(0.24, 0.28, 0.30)
+			pad.material_override = pmat
+			add_child(pad)
+
 			var r_inter := Interactable.new()
-			r_inter.setup("rack_slot", Vector3(0.72, 0.68, 0.72), str(i))
+			r_inter.setup("rack_slot", Vector3(0.76, 0.72, 0.76), str(i))
 			r_inter.position = rpos
 			var slot_idx := i
 			r_inter.custom_prompt_fn = func(hb: BoxItem):
@@ -662,8 +710,9 @@ func _build_chute_and_rack() -> void:
 			r_inter.used.connect(func(_i, hb): _interact_rack_slot(slot_idx, hb))
 			add_child(r_inter)
 		else:
-			# Subtle steel blanking bar across locked rack slot
-			_make_box_solid(Vector3(rx, ry + 0.22, -4.88), Vector3(0.68, 0.08, 0.04), _mat_dark_metal, "walls")
+			# Crossed steel lockout bars across unbought rack bays
+			_make_box_solid(Vector3(rx, ry + 0.30, -4.87), Vector3(0.76, 0.06, 0.04), _mat_dark_metal, "walls")
+			_make_box_solid(Vector3(rx, ry + 0.14, -4.87), Vector3(0.76, 0.06, 0.04), _mat_dark_metal, "walls")
 
 
 func _build_wings_and_belts() -> void:
@@ -819,15 +868,96 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 
 
 func _build_exit_and_trash() -> void:
-	# Exit Door on South wall + the single glowing red LED hallway clock
-	_make_box_solid(Vector3(0, 1.4, 5.92), Vector3(1.9, 2.8, 0.24), _mat_dark_metal, "walls")
+	# Clean symmetrical heavy steel double Exit Door (beveled frame, twin leaves, matching framed glass, push-bars, keypad!)
+	_make_box_solid(Vector3(-1.08, 1.44, 5.88), Vector3(0.22, 2.88, 0.30), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(1.08, 1.44, 5.88), Vector3(0.22, 2.88, 0.30), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(0.0, 2.90, 5.88), Vector3(2.38, 0.24, 0.32), _mat_dark_metal, "walls")
+	# Threshold plate on floor
+	_make_box_solid(Vector3(0.0, 0.015, 5.84), Vector3(1.96, 0.03, 0.34), _mat_metal, "floor")
+
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.06, 0.10, 0.11, 0.92)
+	glass_mat.roughness = 0.18
+	glass_mat.metallic = 0.45
+
+	var bar_mat := StandardMaterial3D.new()
+	bar_mat.albedo_color = Color(0.58, 0.60, 0.62)
+	bar_mat.metallic = 0.80
+	bar_mat.roughness = 0.34
+
+	# Twin symmetrical door leaves separated by clean dark center seam
+	for side_x in [-0.49, 0.49]:
+		var leaf := _make_box_solid(Vector3(side_x, 1.40, 5.92), Vector3(0.92, 2.74, 0.14), _mat_chute_steel, "walls")
+		# Bottom kickplate
+		var kick := MeshInstance3D.new()
+		var km := BoxMesh.new()
+		km.size = Vector3(0.86, 0.36, 0.03)
+		kick.mesh = km
+		kick.position = Vector3(0, -1.16, -0.08)
+		kick.material_override = _mat_metal
+		leaf.add_child(kick)
+		# Clean framed upper observation window (no bars overlapping!)
+		var wf := MeshInstance3D.new()
+		var wfm := BoxMesh.new()
+		wfm.size = Vector3(0.38, 0.62, 0.035)
+		wf.mesh = wfm
+		wf.position = Vector3(0, 0.62, -0.075)
+		wf.material_override = _mat_dark_metal
+		leaf.add_child(wf)
+		var wp := MeshInstance3D.new()
+		var wpm := BoxMesh.new()
+		wpm.size = Vector3(0.30, 0.54, 0.04)
+		wp.mesh = wpm
+		wp.position = Vector3(0, 0.62, -0.08)
+		wp.material_override = glass_mat
+		leaf.add_child(wp)
+		# Horizontal crash push-bar on brackets
+		var pbar := MeshInstance3D.new()
+		var pbm := BoxMesh.new()
+		pbm.size = Vector3(0.68, 0.07, 0.06)
+		pbar.mesh = pbm
+		pbar.position = Vector3(0, -0.22, -0.13)
+		pbar.material_override = bar_mat
+		leaf.add_child(pbar)
+		for brx in [-0.28, 0.28]:
+			var br := MeshInstance3D.new()
+			var brm := BoxMesh.new()
+			brm.size = Vector3(0.06, 0.09, 0.06)
+			br.mesh = brm
+			br.position = Vector3(brx, -0.22, -0.09)
+			br.material_override = _mat_dark_metal
+			leaf.add_child(br)
+
+	# Clean wall keycard reader (slim casing + keypad grid + LED strip)
+	var reader := _make_box_solid(Vector3(1.42, 1.32, 5.90), Vector3(0.18, 0.30, 0.08), _mat_dark_metal, "walls")
+	var kpad := MeshInstance3D.new()
+	var kpm := BoxMesh.new()
+	kpm.size = Vector3(0.11, 0.14, 0.02)
+	kpad.mesh = kpm
+	kpad.position = Vector3(0, -0.03, -0.045)
+	kpad.material_override = _mat_metal
+	reader.add_child(kpad)
+	var r_led := MeshInstance3D.new()
+	var rlm := BoxMesh.new()
+	rlm.size = Vector3(0.10, 0.025, 0.02)
+	r_led.mesh = rlm
+	r_led.position = Vector3(0, 0.09, -0.045)
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.25, 0.9, 0.4)
+	rmat.emission_enabled = true
+	rmat.emission = Color(0.25, 0.9, 0.4)
+	rmat.emission_energy_multiplier = 1.6
+	r_led.material_override = rmat
+	reader.add_child(r_led)
+
+	# Single glowing red LED hallway clock above Exit Door
 	clock_south_label_3d = _build_red_hallway_clock(Vector3(0, 3.68, 5.84), PI, 0.82)
 
 	exit_lamp = MeshInstance3D.new()
 	var em := BoxMesh.new()
-	em.size = Vector3(0.48, 0.18, 0.16)
+	em.size = Vector3(0.68, 0.11, 0.08)
 	exit_lamp.mesh = em
-	exit_lamp.position = Vector3(0, 2.74, 5.72)
+	exit_lamp.position = Vector3(0, 2.90, 5.71)
 	var emat := StandardMaterial3D.new()
 	emat.albedo_color = Color(0.85, 0.15, 0.15)
 	emat.emission_enabled = true
@@ -854,57 +984,240 @@ func _build_exit_and_trash() -> void:
 	exit_inter.used.connect(func(_i, _h): _try_exit_shift())
 	add_child(exit_inter)
 
-	# Trash Incinerator Chute (South-East corner of Hub)
-	_make_box_solid(Vector3(4.15, 0.78, 5.42), Vector3(1.42, 1.56, 0.96), _mat_dark_metal, "walls")
+	# Rebuilt Industrial Trash Incinerator (riveted firebox, smokestack to ceiling, iron grate fire, stencil on door — NO floating text!)
+	_make_box_solid(Vector3(4.15, 0.90, 5.36), Vector3(1.56, 1.80, 1.08), _mat_chute_steel, "walls")
+	# Tapered exhaust flue rising straight into the ceiling
+	_make_box_solid(Vector3(4.15, 2.20, 5.56), Vector3(0.92, 0.84, 0.72), _mat_dark_metal, "walls")
+	_make_cyl_solid(Vector3(4.15, 3.60, 5.58), 0.26, 2.1, _mat_dark_metal)
+	# Bottom ash drawer lip
+	_make_box_solid(Vector3(4.15, 0.24, 4.82), Vector3(1.22, 0.26, 0.12), _mat_dark_metal, "walls")
+	# Recessed glowing furnace firebox behind vertical iron grate bars!
 	var t_glow := MeshInstance3D.new()
 	var tm := BoxMesh.new()
-	tm.size = Vector3(0.98, 0.56, 0.14)
+	tm.size = Vector3(1.06, 0.62, 0.08)
 	t_glow.mesh = tm
-	t_glow.position = Vector3(4.15, 1.08, 4.92)
+	t_glow.position = Vector3(4.15, 1.08, 4.81)
 	var tmat := StandardMaterial3D.new()
-	tmat.albedo_color = Color(0.85, 0.42, 0.12)
+	tmat.albedo_color = Color(0.95, 0.42, 0.08)
 	tmat.emission_enabled = true
-	tmat.emission = Color(1.0, 0.36, 0.08)
-	tmat.emission_energy_multiplier = 1.8
+	tmat.emission = Color(1.0, 0.36, 0.06)
+	tmat.emission_energy_multiplier = 2.6
 	t_glow.material_override = tmat
 	add_child(t_glow)
-	_make_sign_label(Vector3(4.15, 1.72, 4.94), PI, "INCINERATOR", Color(1.0, 0.65, 0.32), 24)
+	for bi in range(6):
+		var bx := 3.70 + float(bi) * 0.18
+		_make_box_solid(Vector3(bx, 1.08, 4.76), Vector3(0.04, 0.64, 0.05), _mat_dark_metal, "walls")
+	_incin_fire_light = OmniLight3D.new()
+	_incin_fire_light.position = Vector3(4.15, 1.08, 4.35)
+	_incin_fire_light.light_color = Color(1.0, 0.42, 0.12)
+	_incin_fire_light.light_energy = 1.4
+	_incin_fire_light.omni_range = 4.5
+	add_child(_incin_fire_light)
 
 	var t_inter := Interactable.new()
-	t_inter.setup("trash", Vector3(1.5, 1.7, 1.15))
-	t_inter.position = Vector3(4.15, 0.95, 4.92)
+	t_inter.setup("trash", Vector3(1.6, 1.85, 1.25))
+	t_inter.position = Vector3(4.15, 0.98, 4.82)
 	t_inter.requires_box = true
-	t_inter.prompt_held = "[E] Dump into Trash Incinerator"
+	t_inter.prompt_held = "[E] Dump into Incinerator"
 	t_inter.used.connect(func(_i, hb): _interact_trash(hb))
 	add_child(t_inter)
 
 
 func _build_break_shelf() -> void:
-	_make_box_solid(Vector3(-4.15, 0.86, 5.52), Vector3(1.4, 0.08, 0.68), _mat_metal, "walls")
-	_make_box_solid(Vector3(-4.72, 0.43, 5.52), Vector3(0.08, 0.86, 0.64), _mat_dark_metal, "walls")
-	_make_box_solid(Vector3(-3.58, 0.43, 5.52), Vector3(0.08, 0.86, 0.64), _mat_dark_metal, "walls")
+	# Sturdy industrial locker shelf (South-West corner)
+	_make_box_solid(Vector3(-4.15, 0.86, 5.52), Vector3(1.5, 0.08, 0.72), _mat_chute_steel, "walls")
+	_make_box_solid(Vector3(-4.82, 0.43, 5.52), Vector3(0.08, 0.86, 0.68), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(-3.48, 0.43, 5.52), Vector3(0.08, 0.86, 0.68), _mat_dark_metal, "walls")
+
+	# Detailed hollow ceramic Coffee Mug with C-handle!
 	if int(GameState.upgrades.get("desk_mug", 0)) > 0:
-		var mug := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.09
-		cm.bottom_radius = 0.085
-		cm.height = 0.18
-		mug.mesh = cm
-		mug.position = Vector3(-4.40, 0.99, 5.50)
-		var mmat := StandardMaterial3D.new()
-		mmat.albedo_color = Color(0.92, 0.78, 0.25)
-		mug.material_override = mmat
-		add_child(mug)
+		var mug_root := Node3D.new()
+		mug_root.position = Vector3(-4.42, 0.90, 5.48)
+		add_child(mug_root)
+
+		var mug_mat := StandardMaterial3D.new()
+		mug_mat.albedo_color = Color(0.76, 0.72, 0.62)  # Faded ceramic cream
+		mug_mat.roughness = 0.35
+
+		var band_mat := StandardMaterial3D.new()
+		band_mat.albedo_color = Color(0.58, 0.28, 0.22)
+		band_mat.roughness = 0.42
+
+		# Bottom base disc + hollow ring walls (built from 8 thin curved segments so candies visually sit INSIDE!)
+		var base := MeshInstance3D.new()
+		var b_cyl := CylinderMesh.new()
+		b_cyl.top_radius = 0.105
+		b_cyl.bottom_radius = 0.095
+		b_cyl.height = 0.03
+		base.mesh = b_cyl
+		base.position = Vector3(0, 0.015, 0)
+		base.material_override = mug_mat
+		mug_root.add_child(base)
+
+		for si in range(8):
+			var ang := float(si) * (TAU / 8.0)
+			var wall := MeshInstance3D.new()
+			var wm := BoxMesh.new()
+			wm.size = Vector3(0.088, 0.21, 0.024)
+			wall.mesh = wm
+			wall.position = Vector3(cos(ang) * 0.095, 0.12, sin(ang) * 0.095)
+			wall.rotation.y = -ang + PI * 0.5
+			wall.material_override = mug_mat if si % 2 == 0 else band_mat
+			mug_root.add_child(wall)
+
+		# Ceramic C-handle on side
+		var handle_top := MeshInstance3D.new()
+		var hbm := BoxMesh.new()
+		hbm.size = Vector3(0.06, 0.022, 0.024)
+		handle_top.mesh = hbm
+		handle_top.position = Vector3(-0.125, 0.17, 0)
+		handle_top.material_override = mug_mat
+		mug_root.add_child(handle_top)
+		var handle_bot := MeshInstance3D.new()
+		handle_bot.mesh = hbm
+		handle_bot.position = Vector3(-0.125, 0.07, 0)
+		handle_bot.material_override = mug_mat
+		mug_root.add_child(handle_bot)
+		var handle_side := MeshInstance3D.new()
+		var hsm := BoxMesh.new()
+		hsm.size = Vector3(0.022, 0.12, 0.024)
+		handle_side.mesh = hsm
+		handle_side.position = Vector3(-0.155, 0.12, 0)
+		handle_side.material_override = mug_mat
+		mug_root.add_child(handle_side)
+
+	# Interactive Squeaky Stitched Plushie (replaces pink stretched circle!)
 	if int(GameState.upgrades.get("desk_bobble", 0)) > 0:
-		var bob := MeshInstance3D.new()
-		var sm := SphereMesh.new()
-		sm.radius = 0.12
-		bob.mesh = sm
-		bob.position = Vector3(-3.90, 1.02, 5.50)
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(0.92, 0.35, 0.62)
-		bob.material_override = bmat
-		add_child(bob)
+		_plushie_root = Node3D.new()
+		_plushie_root.position = Vector3(-3.84, 0.90, 5.46)
+		_plushie_root.rotation.y = PI  # Faces toward Hub!
+		add_child(_plushie_root)
+
+		var cloth_mat := StandardMaterial3D.new()
+		cloth_mat.albedo_color = Color(0.62, 0.46, 0.44)  # Dusty muted rose fabric
+		cloth_mat.roughness = 0.96
+
+		var dark_stitch := StandardMaterial3D.new()
+		dark_stitch.albedo_color = Color(0.14, 0.12, 0.12)
+		dark_stitch.roughness = 0.9
+
+		# Plump torso
+		var body := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.17, 0.12)
+		body.mesh = bm
+		body.position = Vector3(0, 0.085, 0)
+		body.material_override = cloth_mat
+		_plushie_root.add_child(body)
+		# Big stitched head
+		var head := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.18, 0.16, 0.15)
+		head.mesh = hm
+		head.position = Vector3(0, 0.24, 0.01)
+		head.rotation.z = -0.08
+		head.material_override = cloth_mat
+		_plushie_root.add_child(head)
+		# Floppy stubby ears
+		for ex in [-0.075, 0.075]:
+			var ear := MeshInstance3D.new()
+			var em := BoxMesh.new()
+			em.size = Vector3(0.055, 0.10, 0.04)
+			ear.mesh = em
+			ear.position = Vector3(ex, 0.34, 0.0)
+			ear.rotation.z = -ex * 3.2
+			ear.material_override = cloth_mat
+			_plushie_root.add_child(ear)
+		# Tiny button eyes
+		for ex in [-0.042, 0.042]:
+			var eye := MeshInstance3D.new()
+			var ebm := BoxMesh.new()
+			ebm.size = Vector3(0.024, 0.024, 0.018)
+			eye.mesh = ebm
+			eye.position = Vector3(ex, 0.25, 0.088)
+			eye.material_override = dark_stitch
+			_plushie_root.add_child(eye)
+		# Stubby arms & legs
+		for sx in [-0.10, 0.10]:
+			var arm := MeshInstance3D.new()
+			var am := BoxMesh.new()
+			am.size = Vector3(0.06, 0.09, 0.06)
+			arm.mesh = am
+			arm.position = Vector3(sx, 0.11, 0.02)
+			arm.rotation.z = sx * 3.5
+			arm.material_override = cloth_mat
+			_plushie_root.add_child(arm)
+
+		var p_inter := Interactable.new()
+		p_inter.setup("plushie", Vector3(0.32, 0.44, 0.30))
+		p_inter.position = Vector3(-3.84, 1.10, 5.46)
+		p_inter.prompt_empty = "[E] Squeak Plushie"
+		p_inter.used.connect(func(_i, _h):
+			_plush_squish_t = 0.28
+			AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -4.0, randf_range(0.92, 1.10))
+		)
+		add_child(p_inter)
+
+	# Persistent wrapped candy pile (inside mug, overflowing onto shelf and floor!)
+	_candy_root = Node3D.new()
+	add_child(_candy_root)
+	_rebuild_candy_pile()
+
+
+func _rebuild_candy_pile() -> void:
+	if not is_instance_valid(_candy_root):
+		return
+	for c in _candy_root.get_children():
+		c.queue_free()
+
+	var rr := RandomNumberGenerator.new()
+	rr.seed = 4242
+	for i in range(GameState.candies_bought.size()):
+		var fidx: int = clampi(int(GameState.candies_bought[i]), 0, GameState.CANDY_FLAVORS.size() - 1)
+		var col: Color = GameState.CANDY_FLAVORS[fidx]["col"]
+
+		var pos: Vector3
+		if i < 6 and int(GameState.upgrades.get("desk_mug", 0)) > 0:
+			# Inside & peeking over the rim of the coffee mug!
+			pos = Vector3(-4.42 + rr.randf_range(-0.048, 0.048), 0.96 + float(i) * 0.028, 5.48 + rr.randf_range(-0.048, 0.048))
+		elif i < 14:
+			# Spilling across the locker shelf!
+			pos = Vector3(-4.42 + rr.randf_range(-0.36, 0.42), 0.925, 5.48 + rr.randf_range(-0.22, 0.22))
+		else:
+			# Overflowed onto the dirty concrete floor beneath the shelf!
+			pos = Vector3(-4.25 + rr.randf_range(-0.85, 0.85), 0.028, 5.0 + rr.randf_range(-0.65, 0.25))
+
+		_spawn_wrapped_candy_mesh(pos, col, Vector3(rr.randf_range(-0.4, 0.4), rr.randf_range(0, TAU), rr.randf_range(-0.4, 0.4)))
+
+
+func _spawn_wrapped_candy_mesh(pos: Vector3, col: Color, rot: Vector3) -> void:
+	var c := Node3D.new()
+	c.position = pos
+	c.rotation = rot
+	_candy_root.add_child(c)
+
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.metallic = 0.65   # Shiny foil/plastic candy wrapper!
+	mat.roughness = 0.16
+
+	var core := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.052, 0.032, 0.036)
+	core.mesh = cm
+	core.material_override = mat
+	c.add_child(core)
+
+	# Pinched wrapper tails on both ends
+	for sx in [-0.036, 0.036]:
+		var tail := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(0.026, 0.018, 0.040)
+		tail.mesh = tm
+		tail.position = Vector3(sx, 0, 0)
+		tail.rotation.z = sx * 6.0
+		tail.material_override = mat
+		c.add_child(tail)
 
 
 func _build_rules_board() -> void:
@@ -960,38 +1273,8 @@ func _build_architectural_details() -> void:
 	_make_box_solid(Vector3(0, 4.46, -2.2), Vector3(12.0, 0.30, 0.28), _mat_dark_metal, "walls")
 	_make_box_solid(Vector3(0, 4.46, 2.2), Vector3(12.0, 0.30, 0.28), _mat_dark_metal, "walls")
 
-	# Grimy floor oil stains & damp puddles
-	if ResourceLoader.exists("res://assets/textures/oil_stain.png"):
-		var oil_tex: Texture2D = load("res://assets/textures/oil_stain.png")
-		var oil_spots := [
-			Vector3(-0.9, 0.008, -3.3),
-			Vector3(1.8, 0.008, -2.8),
-			Vector3(-2.6, 0.008, 1.9),
-			Vector3(-12.6, 0.008, 2.8),
-			Vector3(-15.8, 0.008, 3.1),
-			Vector3(10.6, 0.008, 3.0),
-			Vector3(14.8, 0.008, 2.2),
-		]
-		for op in oil_spots:
-			var d := MeshInstance3D.new()
-			var qm := QuadMesh.new()
-			qm.size = Vector2(randf_range(1.4, 2.6), randf_range(1.4, 2.4))
-			d.mesh = qm
-			d.rotation.x = -PI * 0.5
-			d.rotation.y = randf_range(0, TAU)
-			d.position = op
-			var om := StandardMaterial3D.new()
-			om.albedo_texture = oil_tex
-			om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			om.roughness = 0.25
-			d.material_override = om
-			add_child(d)
-
-	# Extra grounded industrial furnishings (with solid collisions!)
-	# Small steel storage rack in Hub South-West corner area
-	_make_box_solid(Vector3(-4.8, 1.0, 3.9), Vector3(0.75, 2.0, 1.25), _mat_dark_metal, "walls")
-	_make_box_solid(Vector3(-4.72, 1.25, 3.9), Vector3(0.55, 0.45, 0.55), _mat_crate, "walls")
-	_make_box_solid(Vector3(-4.72, 0.45, 4.15), Vector3(0.52, 0.42, 0.48), _mat_crate, "walls")
+	# Retro glowing Vending Machine in the Hub South-West spot (buys cheap useless snacks!)
+	_build_vending_machine(Vector3(-5.12, 0.0, 3.85), PI * 0.5)
 
 	# Rusted steel supply cabinet + stacked crates inside both Wings
 	for wing_sign in [-1.0, 1.0]:
@@ -1284,23 +1567,217 @@ func _update_belts(delta: float) -> void:
 					_score_belt_delivery(belt_id, box)
 
 
+func _build_vending_machine(pos: Vector3, rot_y: float) -> void:
+	# Carved-out recessed cabinet with REAL interior shelves, muted snacks, and dirty glass pane!
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	add_child(root)
+
+	var vmat := StandardMaterial3D.new()
+	vmat.albedo_color = Color(0.36, 0.15, 0.14)  # Faded dusty burgundy steel
+	vmat.roughness = 0.66
+	vmat.metallic = 0.35
+
+	var inner_mat := StandardMaterial3D.new()
+	inner_mat.albedo_color = Color(0.11, 0.12, 0.13)
+	inner_mat.roughness = 0.85
+
+	# Single invisible outer solid collider for player
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	var col := CollisionShape3D.new()
+	var cs := BoxShape3D.new()
+	cs.size = Vector3(1.24, 2.20, 0.88)
+	col.shape = cs
+	sb.position = Vector3(0, 1.10, 0)
+	sb.add_child(col)
+	root.add_child(sb)
+
+	# Outer cabinet built from hollow shell panels carving out the front cavity!
+	var parts := [
+		[Vector3(0, 1.10, -0.34), Vector3(1.24, 2.20, 0.20), vmat],   # Back wall
+		[Vector3(-0.56, 1.10, 0.04), Vector3(0.12, 2.20, 0.72), vmat], # Left wall
+		[Vector3(0.42, 1.10, 0.04), Vector3(0.40, 2.20, 0.72), vmat],  # Right coin/panel pillar
+		[Vector3(0, 2.08, 0.04), Vector3(1.24, 0.24, 0.72), vmat],     # Top header cap
+		[Vector3(-0.14, 0.34, 0.04), Vector3(0.76, 0.68, 0.72), vmat], # Lower bin base
+		[Vector3(-0.14, 1.32, -0.22), Vector3(0.72, 1.28, 0.04), inner_mat], # Dark recess backdrop
+	]
+	for p in parts:
+		var m := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		m.mesh = bm
+		m.position = p[0]
+		m.material_override = p[2]
+		root.add_child(m)
+
+	# 3 interior metal shelves tucked cleanly INSIDE cavity + muted realistic candy/cans!
+	_vending_snack_meshes.clear()
+	var snack_idx := 0
+	for r in range(3):
+		var sy := 1.62 - float(r) * 0.34
+		var shelf := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.72, 0.025, 0.44)
+		shelf.mesh = sm
+		shelf.position = Vector3(-0.14, sy, 0.02)
+		shelf.material_override = _mat_metal
+		root.add_child(shelf)
+
+		for c in range(4):
+			var can := MeshInstance3D.new()
+			var cm := BoxMesh.new()
+			cm.size = Vector3(0.11, 0.14, 0.10)
+			can.mesh = cm
+			can.position = Vector3(-0.37 + float(c) * 0.155, sy + 0.082, 0.04)
+			var fcol: Color = GameState.CANDY_FLAVORS[(r * 4 + c) % GameState.CANDY_FLAVORS.size()]["col"]
+			var smat := StandardMaterial3D.new()
+			smat.albedo_color = fcol.darkened(0.15)  # Muted, grounded, non-neon!
+			smat.roughness = 0.42
+			smat.metallic = 0.25
+			can.material_override = smat
+			# Hide sold items persistently based on stock left!
+			can.visible = (snack_idx < GameState.vending_stock)
+			root.add_child(can)
+			_vending_snack_meshes.append(can)
+			snack_idx += 1
+
+	# Dirty translucent glass cover sitting flush INSIDE the front frame (items NEVER stick out!)
+	var glass := MeshInstance3D.new()
+	var gm := QuadMesh.new()
+	gm.size = Vector2(0.74, 1.28)
+	glass.mesh = gm
+	glass.position = Vector3(-0.14, 1.32, 0.37)
+	var gmat := StandardMaterial3D.new()
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if ResourceLoader.exists("res://assets/textures/glass_dirty.png"):
+		gmat.albedo_texture = load("res://assets/textures/glass_dirty.png")
+	else:
+		gmat.albedo_color = Color(0.70, 0.78, 0.76, 0.28)
+	gmat.roughness = 0.14
+	gmat.metallic = 0.12
+	glass.material_override = gmat
+	root.add_child(glass)
+
+	# Coin slot + tiny muted button grid + bottom pickup recess
+	var coin_plate := MeshInstance3D.new()
+	var cpm := BoxMesh.new()
+	cpm.size = Vector3(0.24, 0.62, 0.03)
+	coin_plate.mesh = cpm
+	coin_plate.position = Vector3(0.42, 1.28, 0.405)
+	coin_plate.material_override = _mat_metal
+	root.add_child(coin_plate)
+
+	var flap := MeshInstance3D.new()
+	var fm := BoxMesh.new()
+	fm.size = Vector3(0.62, 0.24, 0.05)
+	flap.mesh = fm
+	flap.position = Vector3(-0.14, 0.34, 0.40)
+	flap.material_override = _mat_dark_metal
+	root.add_child(flap)
+
+	# Soft interior fluorescent tube lighting the recessed snacks behind dirty glass!
+	_vending_light = OmniLight3D.new()
+	_vending_light.position = Vector3(-0.14, 1.84, 0.16)
+	_vending_light.light_color = Color(0.78, 0.88, 0.82)
+	_vending_light.light_energy = 1.05 if GameState.vending_stock > 0 else 0.18
+	_vending_light.omni_range = 3.2
+	root.add_child(_vending_light)
+
+	var v_inter := Interactable.new()
+	v_inter.setup("vending", Vector3(1.25, 2.0, 0.95))
+	v_inter.position = pos + Vector3(0.45, 1.1, 0)
+	v_inter.custom_prompt_fn = func(_h):
+		if GameState.vending_stock <= 0:
+			return "SOLD OUT (Empty)"
+		return "[E] Buy Candy ($5 · %d left)" % GameState.vending_stock
+	v_inter.used.connect(func(_i, _h): _use_vending_machine())
+	add_child(v_inter)
+
+
+func _use_vending_machine() -> void:
+	if GameState.vending_stock <= 0:
+		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
+		hud.show_toast("Empty. Never gets refilled.", 2.2, Color(0.78, 0.72, 0.68))
+		return
+	if GameState.money < 5:
+		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
+		hud.show_toast("Need $5 banked cash.", 2.2, Color(1.0, 0.52, 0.42))
+		return
+
+	GameState.money -= 5
+	GameState.vending_stock -= 1
+	var fidx := randi() % GameState.CANDY_FLAVORS.size()
+	GameState.candies_bought.append(fidx)
+	GameState.save_game()
+
+	var flavor_name: String = str(GameState.CANDY_FLAVORS[fidx]["name"])
+	var flavor_col: Color = GameState.CANDY_FLAVORS[fidx]["col"]
+
+	# Hide one visible slot inside the glass as it empties!
+	for idx in range(_vending_snack_meshes.size()):
+		_vending_snack_meshes[idx].visible = (idx < GameState.vending_stock)
+	if GameState.vending_stock <= 0 and is_instance_valid(_vending_light):
+		_vending_light.light_energy = 0.16
+
+	_rebuild_candy_pile()
+	AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0, randf_range(1.08, 1.24))
+
+	if GameState.candies_bought.size() > 6 and int(GameState.upgrades.get("desk_mug", 0)) > 0:
+		hud.show_toast("%s candy — mug's overflowing!" % flavor_name, 2.8, flavor_col.lightened(0.28))
+	elif int(GameState.upgrades.get("desk_mug", 0)) > 0:
+		hud.show_toast("Got %s candy (tossed in your mug)." % flavor_name, 2.5, flavor_col.lightened(0.28))
+	else:
+		hud.show_toast("Got %s candy (left on your shelf)." % flavor_name, 2.5, flavor_col.lightened(0.28))
+
+
 func _update_lights(delta: float) -> void:
 	var hub_on := wing_a_power and wing_b_power
+	var hub_target := 2.6 if hub_on else (0.14 if is_blackout else 0.95)
 	for l in hub_lights:
-		var target := 2.6 if hub_on else (0.16 if is_blackout else 0.95)
-		if is_blackout and randf() < 0.02:
-			target = 0.7
-		l.light_energy = lerpf(l.light_energy, target, delta * 10.0)
+		var t := hub_target
+		if is_blackout and randf() < 0.015:
+			t = 0.45
+		l.light_energy = lerpf(l.light_energy, t, delta * 10.0)
+	for fm in hub_fixtures:
+		fm.emission_energy_multiplier = 2.4 if hub_on else 0.0
+		fm.albedo_color = Color(0.95, 0.98, 0.95) if hub_on else Color(0.14, 0.15, 0.16)
+
 	for l in wing_a_lights:
-		var target := 2.6 if wing_a_power else 0.06
+		var target := 2.6 if wing_a_power else 0.05
 		if belt_monster.is_present and belt_monster.target_wing == "A" and randf() < 0.12:
 			target *= 0.22
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
+	for fm in wing_a_fixtures:
+		fm.emission_energy_multiplier = 2.4 if wing_a_power else 0.0
+		fm.albedo_color = Color(0.95, 0.98, 0.95) if wing_a_power else Color(0.14, 0.15, 0.16)
+
 	for l in wing_b_lights:
-		var target := 2.5 if wing_b_power else 0.06
+		var target := 2.5 if wing_b_power else 0.05
 		if belt_monster.is_present and belt_monster.target_wing == "B" and randf() < 0.12:
 			target *= 0.22
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
+	for fm in wing_b_fixtures:
+		fm.emission_energy_multiplier = 2.4 if wing_b_power else 0.0
+		fm.albedo_color = Color(0.95, 0.98, 0.95) if wing_b_power else Color(0.14, 0.15, 0.16)
+
+	if is_instance_valid(_incin_fire_light):
+		_incin_fire_light.light_energy = 1.2 + sin(Time.get_ticks_msec() * 0.011) * 0.35 + randf_range(-0.1, 0.1)
+
+	if _plush_squish_t > 0.0 and is_instance_valid(_plushie_root):
+		_plush_squish_t = maxf(0.0, _plush_squish_t - delta)
+		var sq := sin((_plush_squish_t / 0.28) * PI)
+		_plushie_root.scale = Vector3(1.0 + sq * 0.28, 1.0 - sq * 0.34, 1.0 + sq * 0.28)
+	elif is_instance_valid(_plushie_root):
+		_plushie_root.scale = Vector3.ONE
+
+	if _vending_speed_boost > 0.0:
+		_vending_speed_boost = maxf(0.0, _vending_speed_boost - delta)
+		player.walk_speed = 3.9 if _vending_speed_boost > 0.0 else 3.15
+	if _vending_tint_timer > 0.0:
+		_vending_tint_timer = maxf(0.0, _vending_tint_timer - delta)
+		hud.set_radiation_level(0.35)
 
 	_set_lamp_color(breaker_a_lamp, Color(0.2, 0.95, 0.3) if breaker_a_flipped else Color(1.0, 0.55, 0.08))
 	_set_lamp_color(breaker_b_lamp, Color(0.2, 0.95, 0.3) if breaker_b_flipped else Color(1.0, 0.55, 0.08))
