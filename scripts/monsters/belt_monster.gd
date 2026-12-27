@@ -27,6 +27,8 @@ func _ready() -> void:
 
 func _build_visuals() -> void:
 	_body_root = Node3D.new()
+	# Rotate 180° so snout & eyes face -Z (Godot's look_at forward!)
+	_body_root.rotation.y = PI
 	add_child(_body_root)
 
 	var hide_mat := StandardMaterial3D.new()
@@ -240,20 +242,24 @@ func tick_monster(delta: float, player_pos: Vector3, _player_in_wing: bool) -> v
 	_life_timer += delta
 	_body_root.position.y = sin(_life_timer * 5.0) * 0.032
 	_jaw.rotation.x = 0.24 + abs(sin(_life_timer * 3.8)) * 0.20
-	_head.rotation.z = sin(_life_timer * 2.5) * 0.16
-	if randf() < 0.045:
-		_head.rotation.y = randf_range(-0.38, 0.38)
-	else:
-		_head.rotation.y = lerpf(_head.rotation.y, 0.0, delta * 8.0)
-
 	var to_player := player_pos - global_position
 	to_player.y = 0
 	var dist := to_player.length()
 
+	# Crane neck smoothly toward the player (clamped to +/-90° = 180° total arc!)
+	if dist > 0.1:
+		var world_dir := to_player.normalized()
+		var local_dir := (_body_root.global_transform.basis.inverse() * world_dir)
+		var target_yaw := atan2(local_dir.x, local_dir.z)
+		target_yaw = clampf(target_yaw, -PI * 0.5, PI * 0.5)
+		_head.rotation.y = lerpf(_head.rotation.y, target_yaw, delta * 5.0)
+	else:
+		_head.rotation.y = lerpf(_head.rotation.y, 0.0, delta * 4.0)
+
 	_snarl_timer -= delta
 	if _snarl_timer <= 0.0:
-		_snarl_timer = randf_range(2.6, 4.4)
-		AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -4.0, 20.0, randf_range(0.84, 1.15))
+		_snarl_timer = randf_range(2.0, 3.3)
+		AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -1.0, 26.0, randf_range(0.80, 1.12))
 
 	if dist < 2.25:
 		AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 2.0, 1.25)

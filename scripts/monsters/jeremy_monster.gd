@@ -27,6 +27,8 @@ func _ready() -> void:
 
 func _build_visuals() -> void:
 	_visual = Node3D.new()
+	# Rotate model 180° so face, collar, tie, and glowing white eyes face -Z (Godot's look_at forward!)
+	_visual.rotation.y = PI
 	add_child(_visual)
 
 	var suit_mat := StandardMaterial3D.new()

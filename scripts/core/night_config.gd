@@ -92,7 +92,7 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
 				"boss_lines": [
-					"Alright, you actually showed back up. Wing B's unlocked tonight — they turned the Red belt back on.",
+					"Alright, you actually showed back up. Bumped you to $9 a box for sticking around. Wing B's unlocked tonight — they turned the Red belt back on.",
 					"Heads up, those red crates weigh like wet cement. Also... if you hear wet scraping inside a wing, back out and yank the decon lever beside the door.",
 					"Wait till the purge finishes before walking back in. I hate paperwork.",
 				],
@@ -131,7 +131,7 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
 				"boss_lines": [
-					"Yeah so they opened the Pink line. Do NOT drop those. Not once. Rack's right next to you if your hands are full.",
+					"Yeah so they opened the Pink line — $10 a box now. Do NOT drop those. Not once. Rack's right next to you if your hands are full.",
 					"Breaker panels keep tripping lately too — they're way back in the far corners of both wings. If lights drop, you know the drill.",
 					"And if you see somebody tall standing in the dark... don't say hi.",
 				],
@@ -170,7 +170,7 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
 				"boss_lines": [
-					"Maintenance swore the grid's patched. Yeah, right. Watch the belt lights too — motors keep seizing up.",
+					"Small bump to $11 a box tonight. Maintenance swore the grid's patched. Yeah, right. Watch the belt lights too — motors keep seizing up.",
 					"Oh, and if you hear the chute beep when nothing dropped... just ignore it. Happens all the time. Supposedly.",
 				],
 			}
@@ -208,7 +208,7 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
 				"boss_lines": [
-					"Heavy manifest tonight, sorry man. Power's probably gonna tank twice. Keep running if you wake up somewhere yellow.",
+					"Heavy manifest tonight, sorry man. They're paying $12 a box though. Power's probably gonna tank twice — keep running if you wake up somewhere yellow.",
 				],
 			}
 		6:
@@ -245,7 +245,7 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
 				"boss_lines": [
-					"Day guy didn't punch in again. Look, I don't even know who's sending half these crates anymore. Just get to four.",
+					"Day guy didn't punch in again. Look, they bumped pay to $14 a box. I don't even know who's sending half these crates anymore — just get to four.",
 				],
 			}
 		_:
@@ -282,6 +282,6 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
 				"boss_lines": [
-					"Last night on your sheet, kid. Chute's been rattling since noon. Finish the drop and walk out — don't look back.",
+					"Last night on your sheet, kid — $16 a box, final shift. Chute's been rattling since noon. Finish the drop and walk out — don't look back.",
 				],
 			}

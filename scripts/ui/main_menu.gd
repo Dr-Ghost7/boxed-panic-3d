@@ -4,7 +4,7 @@ extends Control
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music(AudioManager.MENU_MUSIC, -3.0)
+	AudioManager.play_music(AudioManager.MENU_MUSIC, 2.0)
 
 	# Dark concrete industrial backdrop
 	var bg := ColorRect.new()

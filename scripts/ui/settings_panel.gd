@@ -43,7 +43,7 @@ func _ready() -> void:
 	vb.add_child(title)
 
 	# Master Volume
-	var m_row := _make_slider_row("Master Volume", 0.0, 1.5, 0.05, GameState.master_volume)
+	var m_row := _make_slider_row("Master Volume", 0.0, 2.0, 0.05, GameState.master_volume)
 	_master_slider = m_row["slider"]
 	_master_val = m_row["label"]
 	_master_slider.value_changed.connect(func(v: float):
@@ -56,7 +56,7 @@ func _ready() -> void:
 	vb.add_child(m_row["node"])
 
 	# Music Volume
-	var mu_row := _make_slider_row("Music Volume", 0.0, 1.0, 0.05, GameState.music_volume)
+	var mu_row := _make_slider_row("Music Volume", 0.0, 1.5, 0.05, GameState.music_volume)
 	_music_slider = mu_row["slider"]
 	_music_val = mu_row["label"]
 	_music_slider.value_changed.connect(func(v: float):

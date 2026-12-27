@@ -108,7 +108,7 @@ func _ready() -> void:
 	_spawn_player_and_hud()
 	_setup_events()
 
-	AudioManager.play_music(AudioManager.INGAME_MUSIC, -7.0)
+	AudioManager.play_music(AudioManager.INGAME_MUSIC, 1.0)
 
 	if GameState.returning_from_dream:
 		_restore_from_dream()
@@ -632,7 +632,11 @@ func _build_chute_and_rack() -> void:
 	for i in range(total_rack):
 		rack_slots[i] = null
 
-	_make_box_solid(Vector3(4.15, 1.2, -5.45), Vector3(1.95, 2.4, 0.82), _mat_dark_metal, "walls")
+	# Solid buffer rack frame sealed completely flush to the North wall (no gap behind for boxes!)
+	_make_box_solid(Vector3(4.15, 1.25, -5.62), Vector3(2.05, 2.5, 0.96), _mat_dark_metal, "walls")
+	# Solid side guard panels so dropped boxes can't slip off edges behind the rack
+	_make_box_solid(Vector3(3.16, 1.25, -5.32), Vector3(0.10, 2.5, 0.86), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(5.14, 1.25, -5.32), Vector3(0.10, 2.5, 0.86), _mat_dark_metal, "walls")
 
 	for i in range(4):
 		var col_idx := i % 2
@@ -1466,7 +1470,7 @@ func _on_chute_monster_ate_box(slot_idx: int) -> void:
 	chute_slots[slot_idx] = null
 	var pen := int(cfg.get("wrong_penalty", 15))
 	total_penalties += pen
-	AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
+	AudioManager.play_sfx_3d("res://assets/sfx/chute_clunk.wav", Vector3(0, 1.5, -4.8), self, 0.0, 22.0, 0.65)
 	player.add_shake(0.14)
 
 
@@ -1543,7 +1547,7 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 	elif box.box_type == belt_id:
 		sorted_count += 1
 		shift_pay += pay
-		AudioManager.play_sfx(AudioManager.ACCEPT_SFX, -8.0)
+		AudioManager.play_sfx(AudioManager.ACCEPT_SFX, -3.5)
 		hud.show_toast("+ $%d (%s)" % [pay, belt_id.capitalize()], 1.6, Color(0.48, 1.0, 0.62))
 	else:
 		wrong_count += 1

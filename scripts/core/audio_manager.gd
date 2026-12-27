@@ -62,7 +62,7 @@ func play_music(path: String, volume_db: float = -4.0) -> void:
 
 
 func apply_music_gain(gain: float) -> void:
-	_music_gain = clampf(gain, 0.0, 1.0)
+	_music_gain = clampf(gain, 0.0, 1.5)
 	if _music_player != null:
 		_music_player.volume_db = -80.0 if _music_gain <= 0.005 else (_base_music_db + linear_to_db(_music_gain))
 

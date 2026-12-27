@@ -93,8 +93,8 @@ var last_shift_won: bool = false
 
 ## Runtime settings (saved persistently).
 var mouse_sensitivity: float = 0.0024
-var master_volume: float = 1.0  # 0.0 .. 1.5 (loud & clear by default)
-var music_volume: float = 0.85  # 0.0 .. 1.0
+var master_volume: float = 1.15  # 0.0 .. 2.0 (loud & clear out of the box)
+var music_volume: float = 1.0   # 0.0 .. 1.5
 var keybinds: Dictionary = {}
 
 const REBIND_ACTIONS: Array[Dictionary] = [
@@ -250,8 +250,8 @@ func set_action_bind(action: String, event: InputEvent) -> void:
 
 
 func reset_default_settings() -> void:
-	master_volume = 1.0
-	music_volume = 0.85
+	master_volume = 1.15
+	music_volume = 1.0
 	mouse_sensitivity = 0.0024
 	keybinds.clear()
 	for entry in REBIND_ACTIONS:
@@ -317,8 +317,8 @@ func load_game() -> void:
 	current_night = clampi(int(parsed.get("current_night", 1)), 1, MAX_NIGHT)
 	money = max(0, int(parsed.get("money", 0)))
 	campaign_completed = bool(parsed.get("campaign_completed", false))
-	master_volume = clampf(float(parsed.get("master_volume", 1.0)), 0.0, 1.5)
-	music_volume = clampf(float(parsed.get("music_volume", 0.85)), 0.0, 1.0)
+	master_volume = clampf(float(parsed.get("master_volume", 1.15)), 0.0, 2.0)
+	music_volume = clampf(float(parsed.get("music_volume", 1.0)), 0.0, 1.5)
 	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", 0.0024)), 0.0006, 0.008)
 	var saved_keys = parsed.get("keybinds", {})
 	if typeof(saved_keys) == TYPE_DICTIONARY:
