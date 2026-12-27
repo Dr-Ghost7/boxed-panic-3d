@@ -1,0 +1,436 @@
+extends CanvasLayer
+class_name GameHUD
+## Clean, airy industrial HUD + flashy Glitch/Error Death Overlay.
+
+signal briefing_finished()
+signal resume_requested()
+signal restart_night_requested()
+signal return_menu_requested()
+
+var _crosshair: ColorRect
+var _prompt_label: Label
+var _clock_label: Label
+var _quota_label: Label
+var _cash_label: Label
+var _night_label: Label
+var _toast_label: Label
+var _rad_overlay: ColorRect
+var _danger_overlay: ColorRect
+var _static_overlay: ColorRect
+
+var _glitch_root: Control
+var _glitch_bars: Array[ColorRect] = []
+var _glitch_title: Label
+var _glitch_code: Label
+var _glitch_timer: float = 0.0
+var _glitch_active: bool = false
+
+var _briefing_panel: PanelContainer
+var _briefing_text: Label
+var _briefing_lines: Array = []
+var _briefing_idx: int = 0
+var _briefing_active: bool = false
+
+var _pause_panel: PanelContainer
+var _toast_timer: float = 0.0
+var _static_timer: float = 0.0
+var _flash_alpha: float = 0.0
+
+
+func _ready() -> void:
+	layer = 5
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+	_rad_overlay = _make_overlay(Color(0.88, 0.78, 0.12, 0.0))
+	_danger_overlay = _make_overlay(Color(0.75, 0.06, 0.08, 0.0))
+	_static_overlay = _make_overlay(Color(0.95, 0.95, 0.98, 0.0))
+
+	# Minimal crosshair dot
+	_crosshair = ColorRect.new()
+	_crosshair.size = Vector2(4, 4)
+	_crosshair.color = Color(0.96, 0.96, 0.92, 0.82)
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.offset_left = -2
+	_crosshair.offset_top = -2
+	_crosshair.offset_right = 2
+	_crosshair.offset_bottom = 2
+	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_crosshair)
+
+	# Clean contextual prompt below crosshair
+	_prompt_label = Label.new()
+	_prompt_label.set_anchors_preset(Control.PRESET_CENTER)
+	_prompt_label.offset_left = -260
+	_prompt_label.offset_right = 260
+	_prompt_label.offset_top = 34
+	_prompt_label.offset_bottom = 68
+	_prompt_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.add_theme_font_size_override("font_size", 18)
+	_prompt_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.78))
+	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_prompt_label.add_theme_constant_override("outline_size", 4)
+	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_prompt_label)
+
+	# Airy minimal top-left shift card
+	var card := PanelContainer.new()
+	card.position = Vector2(22, 20)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var csb := StyleBoxFlat.new()
+	csb.bg_color = Color(0.05, 0.06, 0.07, 0.56)
+	csb.border_color = Color(0.82, 0.68, 0.28, 0.42)
+	csb.set_border_width_all(1)
+	csb.set_content_margin_all(12)
+	csb.set_corner_radius_all(4)
+	card.add_theme_stylebox_override("panel", csb)
+	add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(vb)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 16)
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(top_row)
+
+	_clock_label = _make_hud_label("22:00", 28, Color(0.98, 0.96, 0.90))
+	_night_label = _make_hud_label("NIGHT 1", 14, Color(0.90, 0.78, 0.40))
+	_night_label.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+	top_row.add_child(_clock_label)
+	top_row.add_child(_night_label)
+
+	var bot_row := HBoxContainer.new()
+	bot_row.add_theme_constant_override("separation", 16)
+	bot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(bot_row)
+
+	_quota_label = _make_hud_label("0 / 11", 16, Color(0.70, 0.94, 0.74))
+	_cash_label = _make_hud_label("$0", 16, Color(0.84, 0.88, 0.82))
+	bot_row.add_child(_quota_label)
+	bot_row.add_child(_cash_label)
+
+	# Tiny unobtrusive top-right pause badge
+	var esc := _make_hud_label("ESC Menu · F Light", 13, Color(0.78, 0.80, 0.78, 0.62))
+	esc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	esc.offset_left = -190
+	esc.offset_right = -22
+	esc.offset_top = 20
+	esc.offset_bottom = 42
+	esc.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(esc)
+
+	# Spacious center-top toast
+	_toast_label = Label.new()
+	_toast_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_toast_label.offset_top = 34
+	_toast_label.offset_bottom = 72
+	_toast_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 19)
+	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+	_toast_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_toast_label.add_theme_constant_override("outline_size", 4)
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_toast_label)
+
+	_build_briefing_panel()
+	_build_pause_panel()
+	_build_glitch_overlay()
+
+
+func _make_overlay(col: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = col
+	r.set_anchors_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+	return r
+
+
+func _make_hud_label(txt: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_constant_override("outline_size", 3)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+func _build_briefing_panel() -> void:
+	_briefing_panel = PanelContainer.new()
+	_briefing_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_briefing_panel.offset_left = 180
+	_briefing_panel.offset_right = -180
+	_briefing_panel.offset_top = -175
+	_briefing_panel.offset_bottom = -42
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.06, 0.07, 0.88)
+	sb.border_color = Color(0.88, 0.72, 0.24, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(22)
+	sb.set_corner_radius_all(4)
+	_briefing_panel.add_theme_stylebox_override("panel", sb)
+	_briefing_panel.visible = false
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	_briefing_panel.add_child(vb)
+
+	var header := Label.new()
+	header.text = "● PA INTERCOM"
+	header.add_theme_font_size_override("font_size", 13)
+	header.add_theme_color_override("font_color", Color(0.95, 0.76, 0.25))
+	vb.add_child(header)
+
+	_briefing_text = Label.new()
+	_briefing_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_briefing_text.add_theme_font_size_override("font_size", 18)
+	_briefing_text.add_theme_color_override("font_color", Color(0.95, 0.95, 0.90))
+	vb.add_child(_briefing_text)
+
+	var foot := Label.new()
+	foot.text = "[SPACE / E] Continue"
+	foot.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+	foot.add_theme_font_size_override("font_size", 13)
+	foot.add_theme_color_override("font_color", Color(0.72, 0.72, 0.66))
+	vb.add_child(foot)
+
+	add_child(_briefing_panel)
+
+
+func _build_pause_panel() -> void:
+	_pause_panel = PanelContainer.new()
+	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_pause_panel.offset_left = -190
+	_pause_panel.offset_right = 190
+	_pause_panel.offset_top = -155
+	_pause_panel.offset_bottom = 155
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.07, 0.08, 0.94)
+	sb.border_color = Color(0.78, 0.68, 0.30, 0.85)
+	sb.set_border_width_all(2)
+	sb.set_content_margin_all(26)
+	sb.set_corner_radius_all(4)
+	_pause_panel.add_theme_stylebox_override("panel", sb)
+	_pause_panel.visible = false
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	_pause_panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "PAUSED"
+	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 26)
+	vb.add_child(title)
+
+	var note := Label.new()
+	note.text = "Leaving mid-shift restarts\nthis night from 22:00."
+	note.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	note.add_theme_font_size_override("font_size", 14)
+	note.add_theme_color_override("font_color", Color(0.72, 0.72, 0.68))
+	vb.add_child(note)
+
+	var btn_resume := Button.new()
+	btn_resume.text = "Resume Shift"
+	btn_resume.custom_minimum_size = Vector2(0, 38)
+	btn_resume.pressed.connect(func(): emit_signal("resume_requested"))
+	vb.add_child(btn_resume)
+
+	var btn_restart := Button.new()
+	btn_restart.text = "Restart Night"
+	btn_restart.custom_minimum_size = Vector2(0, 38)
+	btn_restart.pressed.connect(func(): emit_signal("restart_night_requested"))
+	vb.add_child(btn_restart)
+
+	var btn_menu := Button.new()
+	btn_menu.text = "Main Menu"
+	btn_menu.custom_minimum_size = Vector2(0, 38)
+	btn_menu.pressed.connect(func(): emit_signal("return_menu_requested"))
+	vb.add_child(btn_menu)
+
+	add_child(_pause_panel)
+
+
+func _build_glitch_overlay() -> void:
+	_glitch_root = Control.new()
+	_glitch_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glitch_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glitch_root.visible = false
+	add_child(_glitch_root)
+
+	# Dark flashing base
+	var gbg := ColorRect.new()
+	gbg.color = Color(0.14, 0.01, 0.02, 0.78)
+	gbg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	gbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glitch_root.add_child(gbg)
+
+	# Horizontal glitch tear bars
+	for i in range(18):
+		var bar := ColorRect.new()
+		bar.color = Color(1.0, 0.12, 0.15, 0.65)
+		bar.size = Vector2(1280, 18)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_glitch_root.add_child(bar)
+		_glitch_bars.append(bar)
+
+	# Big flashing error title
+	_glitch_title = Label.new()
+	_glitch_title.set_anchors_preset(Control.PRESET_CENTER)
+	_glitch_title.offset_left = -420
+	_glitch_title.offset_right = 420
+	_glitch_title.offset_top = -54
+	_glitch_title.offset_bottom = 14
+	_glitch_title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_glitch_title.text = "FATAL ERROR"
+	_glitch_title.add_theme_font_size_override("font_size", 62)
+	_glitch_title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.96))
+	_glitch_title.add_theme_color_override("font_outline_color", Color(0.95, 0.05, 0.08))
+	_glitch_title.add_theme_constant_override("outline_size", 8)
+	_glitch_root.add_child(_glitch_title)
+
+	_glitch_code = Label.new()
+	_glitch_code.set_anchors_preset(Control.PRESET_CENTER)
+	_glitch_code.offset_left = -380
+	_glitch_code.offset_right = 380
+	_glitch_code.offset_top = 24
+	_glitch_code.offset_bottom = 68
+	_glitch_code.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_glitch_code.text = "ERR_0x04 // SIGNAL LOST"
+	_glitch_code.add_theme_font_size_override("font_size", 24)
+	_glitch_code.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
+	_glitch_root.add_child(_glitch_code)
+
+
+func start_briefing(lines: Array) -> void:
+	if lines.is_empty():
+		emit_signal("briefing_finished")
+		return
+	_briefing_lines = lines.duplicate()
+	_briefing_idx = 0
+	_briefing_active = true
+	_briefing_text.text = str(_briefing_lines[0])
+	_briefing_panel.visible = true
+	AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -6.0)
+
+
+func is_briefing_active() -> bool:
+	return _briefing_active
+
+
+func trigger_death_glitch(err_title: String, duration: float = 1.15) -> void:
+	_glitch_active = true
+	_glitch_timer = duration
+	_glitch_title.text = err_title
+	_glitch_root.visible = true
+	_crosshair.visible = false
+	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _briefing_active:
+		if event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
+			_briefing_idx += 1
+			if _briefing_idx >= _briefing_lines.size():
+				_briefing_active = false
+				_briefing_panel.visible = false
+				emit_signal("briefing_finished")
+			else:
+				_briefing_text.text = str(_briefing_lines[_briefing_idx])
+				AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -10.0, 1.08)
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			_toast_label.text = ""
+
+	if _glitch_active:
+		_glitch_timer -= delta
+		var vp_size := get_viewport().get_visible_rect().size
+		for bar in _glitch_bars:
+			var col_choice: int = randi() % 4
+			if col_choice == 0:
+				bar.color = Color(1.0, 0.08, 0.14, randf_range(0.35, 0.90))
+			elif col_choice == 1:
+				bar.color = Color(0.96, 0.98, 1.0, randf_range(0.35, 0.85))
+			elif col_choice == 2:
+				bar.color = Color(0.08, 0.92, 1.0, randf_range(0.25, 0.72))
+			else:
+				bar.color = Color(0.02, 0.02, 0.02, randf_range(0.55, 0.92))
+			bar.position = Vector2(randf_range(-120, 120), randf_range(0, vp_size.y))
+			bar.size = Vector2(vp_size.x + randf_range(60, 220), randf_range(4, 38))
+		_glitch_title.position.x = (vp_size.x - _glitch_title.size.x) * 0.5 + randf_range(-24, 24)
+		_glitch_title.position.y = vp_size.y * 0.5 - 54 + randf_range(-12, 12)
+		_glitch_title.visible = randf() > 0.14
+		var codes := [
+			"ERR_0x04 // SIGNAL LOST",
+			"SUBLEVEL_04 :: NO PULSE",
+			"FATAL // FEED TERMINATED",
+			"0xDEAD // SHIFT VOID",
+		]
+		if randf() < 0.35:
+			_glitch_code.text = codes[randi() % codes.size()]
+		if _glitch_timer <= 0.0:
+			_glitch_active = false
+
+	if _static_timer > 0.0:
+		_static_timer -= delta
+		_static_overlay.color = Color(randf_range(0.7, 1.0), randf_range(0.7, 1.0), randf_range(0.75, 1.0), clampf(_static_timer * 1.4, 0.0, 0.85))
+	elif _flash_alpha > 0.0:
+		_flash_alpha = maxf(0.0, _flash_alpha - delta * 1.8)
+		_static_overlay.color.a = _flash_alpha
+	else:
+		_static_overlay.color.a = 0.0
+
+
+func set_prompt(txt: String) -> void:
+	_prompt_label.text = txt
+
+
+func update_stats(night_title: String, clock_str: String, sorted: int, quota: int, cash: int, quota_met: bool, exit_open: bool) -> void:
+	_night_label.text = night_title
+	_clock_label.text = clock_str
+	if exit_open:
+		_quota_label.text = "EXIT OPEN"
+		_quota_label.add_theme_color_override("font_color", Color(0.35, 1.0, 0.55))
+	elif quota_met:
+		_quota_label.text = "QUOTA OK (WAIT 02:50+)"
+		_quota_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.42))
+	else:
+		_quota_label.text = "QUOTA %d/%d" % [sorted, quota]
+		_quota_label.add_theme_color_override("font_color", Color(0.72, 0.94, 0.76))
+	_cash_label.text = "$%d" % cash
+
+
+func show_toast(msg: String, duration: float = 3.0, col: Color = Color(1.0, 0.85, 0.45)) -> void:
+	_toast_label.text = msg
+	_toast_label.add_theme_color_override("font_color", col)
+	_toast_timer = duration
+
+
+func set_radiation_level(ratio: float) -> void:
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.015)
+	_rad_overlay.color.a = clampf(ratio * (0.28 + 0.14 * pulse), 0.0, 0.48)
+
+
+func set_danger_level(ratio: float) -> void:
+	_danger_overlay.color.a = clampf(ratio * 0.45, 0.0, 0.5)
+
+
+func trigger_static(duration: float = 0.55) -> void:
+	_static_timer = duration
+
+
+func trigger_flash(alpha: float = 0.8) -> void:
+	_flash_alpha = alpha
+
+
+func set_paused(paused: bool) -> void:
+	_pause_panel.visible = paused
+	_crosshair.visible = not paused

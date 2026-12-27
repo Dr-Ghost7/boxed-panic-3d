@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://c5qf7xo5fk2nn"
+path="res://.godot/imported/BoxedPanic Mainmenu.mp3-348284dc58e6372a892a825115d32fea.mp3str"
+
+[deps]
+
+source_file="res://assets/audio/BoxedPanic Mainmenu.mp3"
+dest_files=["res://.godot/imported/BoxedPanic Mainmenu.mp3-348284dc58e6372a892a825115d32fea.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4
