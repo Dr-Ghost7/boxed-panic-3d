@@ -4,7 +4,7 @@ extends Control
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music(AudioManager.MENU_MUSIC, -8.0)
+	AudioManager.play_music(AudioManager.MENU_MUSIC, -3.0)
 
 	# Dark concrete industrial backdrop
 	var bg := ColorRect.new()
@@ -84,6 +84,16 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 	)
 	vb.add_child(btn_new)
+
+	var settings := SettingsPanel.new()
+	settings.visible = false
+	add_child(settings)
+
+	var btn_settings := _make_btn("SETTINGS", Color(0.24, 0.28, 0.34))
+	btn_settings.pressed.connect(func():
+		settings.visible = true
+	)
+	vb.add_child(btn_settings)
 
 	var btn_quit := _make_btn("QUIT", Color(0.32, 0.14, 0.14))
 	btn_quit.pressed.connect(func(): get_tree().quit())

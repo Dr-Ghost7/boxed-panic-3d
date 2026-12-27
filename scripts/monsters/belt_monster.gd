@@ -1,21 +1,21 @@
 extends Node3D
 class_name BeltMonster
-## Ugly dog-like hunched creature that appears on an active conveyor belt.
-## Getting too close or interacting with its belt kills you.
-## Leave that wing for ~5.5 seconds and it slinks away.
+## Detailed grotesque hunched dog-like creature on a conveyor belt.
+## No cartoonish round eyes — deep-set angled sockets with thin glowing slits,
+## jagged spine blades, exposed curved ribs, crooked jaw, sharp teeth, reverse-joint clawed legs.
 
 signal killed_player()
 signal retreated()
 
 var is_present: bool = false
 var target_belt_id: String = ""
-var target_wing: String = ""  # "A" or "B"
+var target_wing: String = ""
 
 var _body_root: Node3D
 var _head: Node3D
+var _jaw: Node3D
 var _legs: Array[Node3D] = []
 var _snarl_timer: float = 1.5
-var _leave_room_timer: float = 0.0
 var _life_timer: float = 0.0
 var _eye_light: OmniLight3D
 
@@ -29,95 +29,185 @@ func _build_visuals() -> void:
 	_body_root = Node3D.new()
 	add_child(_body_root)
 
-	var flesh_mat := StandardMaterial3D.new()
-	flesh_mat.albedo_color = Color(0.16, 0.12, 0.13)
-	flesh_mat.roughness = 0.42
+	var hide_mat := StandardMaterial3D.new()
+	hide_mat.albedo_color = Color(0.11, 0.09, 0.10)
+	hide_mat.roughness = 0.38
+	hide_mat.rim_enabled = true
+	hide_mat.rim = 0.35
+
+	var raw_mat := StandardMaterial3D.new()
+	raw_mat.albedo_color = Color(0.26, 0.08, 0.09)
+	raw_mat.roughness = 0.32
 
 	var bone_mat := StandardMaterial3D.new()
-	bone_mat.albedo_color = Color(0.72, 0.68, 0.60)
-	bone_mat.roughness = 0.6
+	bone_mat.albedo_color = Color(0.68, 0.62, 0.52)
+	bone_mat.roughness = 0.55
 
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.95, 0.90, 0.65)
-	eye_mat.emission_enabled = true
-	eye_mat.emission = Color(1.0, 0.78, 0.25)
-	eye_mat.emission_energy_multiplier = 4.5
+	var eye_slit_mat := StandardMaterial3D.new()
+	eye_slit_mat.albedo_color = Color(1.0, 0.85, 0.45)
+	eye_slit_mat.emission_enabled = true
+	eye_slit_mat.emission = Color(1.0, 0.68, 0.18)
+	eye_slit_mat.emission_energy_multiplier = 4.0
 
-	# Hunched torso
-	var torso := MeshInstance3D.new()
-	var tm := CapsuleMesh.new()
-	tm.radius = 0.28
-	tm.height = 1.05
-	torso.mesh = tm
-	torso.rotation.x = PI * 0.5
-	torso.position = Vector3(0, 0.52, 0)
-	torso.material_override = flesh_mat
-	_body_root.add_child(torso)
+	# Gaunt hunched chest & narrower abdomen (angular, malnourished dog silhouette)
+	var chest := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.48, 0.38, 0.64)
+	chest.mesh = cm
+	chest.position = Vector3(0, 0.58, 0.18)
+	chest.rotation.x = 0.14
+	chest.material_override = hide_mat
+	_body_root.add_child(chest)
 
-	# Exposed spine ribs
+	var pelvis := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.32, 0.28, 0.54)
+	pelvis.mesh = pm
+	pelvis.position = Vector3(0, 0.46, -0.34)
+	pelvis.rotation.x = -0.18
+	pelvis.material_override = hide_mat
+	_body_root.add_child(pelvis)
+
+	# Exposed gaunt rib slats along both sides
 	for i in range(4):
-		var rib := MeshInstance3D.new()
-		var rm := TorusMesh.new()
-		rm.inner_radius = 0.18
-		rm.outer_radius = 0.24
-		rib.mesh = rm
-		rib.position = Vector3(0, 0.58, -0.3 + float(i) * 0.2)
-		rib.scale = Vector3(1.1, 0.85, 0.4)
-		rib.material_override = bone_mat
-		_body_root.add_child(rib)
+		var rz := -0.04 + float(i) * 0.15
+		for sx in [-1.0, 1.0]:
+			var rib := MeshInstance3D.new()
+			var rbm := BoxMesh.new()
+			rbm.size = Vector3(0.05, 0.26, 0.04)
+			rib.mesh = rbm
+			rib.position = Vector3(0.24 * sx, 0.56, rz)
+			rib.rotation.z = -0.25 * sx
+			rib.material_override = bone_mat
+			_body_root.add_child(rib)
 
-	# Head with sunken glowing eyes & crooked jaw
+	# Jagged dorsal spine blades down its back
+	for i in range(6):
+		var sp := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.04, 0.14 + (0.06 if i == 2 or i == 3 else 0.0), 0.08)
+		sp.mesh = sm
+		sp.position = Vector3(0, 0.78 - abs(float(i) - 2.0) * 0.04, 0.42 - float(i) * 0.16)
+		sp.rotation.x = -0.45
+		sp.material_override = bone_mat
+		_body_root.add_child(sp)
+
+	# Raw dark scar strip down spine
+	var scar := MeshInstance3D.new()
+	var scm := BoxMesh.new()
+	scm.size = Vector3(0.14, 0.06, 0.88)
+	scar.mesh = scm
+	scar.position = Vector3(0, 0.72, 0.0)
+	scar.material_override = raw_mat
+	_body_root.add_child(scar)
+
+	# Elongated twisted snout / skull + separate lower jaw
 	_head = Node3D.new()
-	_head.position = Vector3(0, 0.58, 0.62)
+	_head.position = Vector3(0, 0.62, 0.56)
 	_body_root.add_child(_head)
 
-	var skull := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.36, 0.28, 0.42)
-	skull.mesh = sm
-	skull.material_override = flesh_mat
-	_head.add_child(skull)
+	var cranium := MeshInstance3D.new()
+	var crm := BoxMesh.new()
+	crm.size = Vector3(0.32, 0.20, 0.34)
+	cranium.mesh = crm
+	cranium.position = Vector3(0, 0.06, 0.06)
+	cranium.material_override = hide_mat
+	_head.add_child(cranium)
 
-	for sx in [-0.09, 0.09]:
-		var eye := MeshInstance3D.new()
-		var em := SphereMesh.new()
-		em.radius = 0.036
-		eye.mesh = em
-		eye.position = Vector3(sx, 0.05, 0.21)
-		eye.material_override = eye_mat
-		_head.add_child(eye)
+	var snout := MeshInstance3D.new()
+	var snm := BoxMesh.new()
+	snm.size = Vector3(0.20, 0.12, 0.32)
+	snout.mesh = snm
+	snout.position = Vector3(0, 0.03, 0.32)
+	snout.material_override = hide_mat
+	_head.add_child(snout)
 
-	# Teeth
-	for tx in [-0.08, -0.025, 0.025, 0.08]:
-		var tooth := MeshInstance3D.new()
-		var tcm := BoxMesh.new()
-		tcm.size = Vector3(0.024, 0.06, 0.024)
-		tooth.mesh = tcm
-		tooth.position = Vector3(tx, -0.10, 0.19)
-		tooth.material_override = bone_mat
-		_head.add_child(tooth)
+	# Thin recessed angry eye slits (NOT spheres!)
+	for sx in [-0.088, 0.088]:
+		var slit := MeshInstance3D.new()
+		var slm := BoxMesh.new()
+		slm.size = Vector3(0.056, 0.014, 0.02)
+		slit.mesh = slm
+		slit.position = Vector3(sx, 0.085, 0.235)
+		slit.rotation.z = -0.22 if sx < 0 else 0.22
+		slit.material_override = eye_slit_mat
+		_head.add_child(slit)
 
-	# Four spindly crouched legs
-	for lp in [Vector3(-0.30, 0.44, 0.34), Vector3(0.30, 0.44, 0.34), Vector3(-0.32, 0.44, -0.34), Vector3(0.32, 0.44, -0.34)]:
+	# Hinged lower jaw with jagged bone teeth
+	_jaw = Node3D.new()
+	_jaw.position = Vector3(0, -0.04, 0.16)
+	_jaw.rotation.x = 0.28
+	_head.add_child(_jaw)
+
+	var mandible := MeshInstance3D.new()
+	var mm := BoxMesh.new()
+	mm.size = Vector3(0.18, 0.07, 0.28)
+	mandible.mesh = mm
+	mandible.position = Vector3(0, -0.02, 0.14)
+	mandible.material_override = raw_mat
+	_jaw.add_child(mandible)
+
+	for tx in [-0.07, -0.025, 0.025, 0.07]:
+		var tooth_u := MeshInstance3D.new()
+		var tm := BoxMesh.new()
+		tm.size = Vector3(0.018, 0.065, 0.018)
+		tooth_u.mesh = tm
+		tooth_u.position = Vector3(tx, -0.03, 0.42)
+		tooth_u.material_override = bone_mat
+		_head.add_child(tooth_u)
+
+		var tooth_l := MeshInstance3D.new()
+		tooth_l.mesh = tm
+		tooth_l.position = Vector3(tx, 0.03, 0.25)
+		tooth_l.material_override = bone_mat
+		_jaw.add_child(tooth_l)
+
+	# Reverse-joint jagged legs with splayed claws
+	var leg_offsets := [
+		Vector3(-0.28, 0.50, 0.36),
+		Vector3(0.28, 0.50, 0.36),
+		Vector3(-0.26, 0.46, -0.44),
+		Vector3(0.26, 0.46, -0.44),
+	]
+	for lp in leg_offsets:
 		var piv := Node3D.new()
 		piv.position = lp
-		var leg := MeshInstance3D.new()
-		var lm := CylinderMesh.new()
-		lm.top_radius = 0.06
-		lm.bottom_radius = 0.03
-		lm.height = 0.52
-		leg.mesh = lm
-		leg.position = Vector3(0, -0.22, 0)
-		leg.material_override = flesh_mat
-		piv.add_child(leg)
+
+		var thigh := MeshInstance3D.new()
+		var thm := BoxMesh.new()
+		thm.size = Vector3(0.10, 0.32, 0.12)
+		thigh.mesh = thm
+		thigh.position = Vector3(0, -0.14, -0.05)
+		thigh.rotation.x = 0.35
+		thigh.material_override = hide_mat
+		piv.add_child(thigh)
+
+		var shin := MeshInstance3D.new()
+		var shm := BoxMesh.new()
+		shm.size = Vector3(0.065, 0.34, 0.07)
+		shin.mesh = shm
+		shin.position = Vector3(0, -0.34, 0.03)
+		shin.rotation.x = -0.28
+		shin.material_override = hide_mat
+		piv.add_child(shin)
+
+		for ci in [-0.025, 0.0, 0.025]:
+			var claw := MeshInstance3D.new()
+			var clm := BoxMesh.new()
+			clm.size = Vector3(0.015, 0.025, 0.09)
+			claw.mesh = clm
+			claw.position = Vector3(ci, -0.48, 0.12)
+			claw.material_override = bone_mat
+			piv.add_child(claw)
+
 		_body_root.add_child(piv)
 		_legs.append(piv)
 
 	_eye_light = OmniLight3D.new()
-	_eye_light.position = Vector3(0, 0.72, 0.85)
-	_eye_light.light_color = Color(1.0, 0.75, 0.35)
-	_eye_light.light_energy = 0.75
-	_eye_light.omni_range = 4.0
+	_eye_light.position = Vector3(0, 0.68, 0.92)
+	_eye_light.light_color = Color(1.0, 0.65, 0.25)
+	_eye_light.light_energy = 0.65
+	_eye_light.omni_range = 4.2
 	_body_root.add_child(_eye_light)
 
 
@@ -128,10 +218,9 @@ func spawn_on_belt(belt_id: String, wing: String, world_pos: Vector3, face_dir: 
 	global_position = world_pos
 	look_at(world_pos + face_dir, Vector3.UP)
 	visible = true
-	_leave_room_timer = 0.0
 	_life_timer = 0.0
 	_snarl_timer = 0.6
-	AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -1.0, 22.0)
+	AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -3.0, 22.0)
 
 
 func banish() -> void:
@@ -149,25 +238,23 @@ func tick_monster(delta: float, player_pos: Vector3, _player_in_wing: bool) -> v
 		return
 
 	_life_timer += delta
-	# Creepy hunched breathing & head twitch
-	_body_root.position.y = sin(_life_timer * 5.2) * 0.035
-	_head.rotation.z = sin(_life_timer * 2.7) * 0.14
-	if randf() < 0.04:
-		_head.rotation.y = randf_range(-0.35, 0.35)
+	_body_root.position.y = sin(_life_timer * 5.0) * 0.032
+	_jaw.rotation.x = 0.24 + abs(sin(_life_timer * 3.8)) * 0.20
+	_head.rotation.z = sin(_life_timer * 2.5) * 0.16
+	if randf() < 0.045:
+		_head.rotation.y = randf_range(-0.38, 0.38)
 	else:
 		_head.rotation.y = lerpf(_head.rotation.y, 0.0, delta * 8.0)
 
-	# Keep eyes vaguely tracking player
 	var to_player := player_pos - global_position
 	to_player.y = 0
 	var dist := to_player.length()
 
 	_snarl_timer -= delta
 	if _snarl_timer <= 0.0:
-		_snarl_timer = randf_range(2.8, 4.8)
-		AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -5.0, 18.0, randf_range(0.85, 1.15))
+		_snarl_timer = randf_range(2.6, 4.4)
+		AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -4.0, 20.0, randf_range(0.84, 1.15))
 
-	# Kill if player walks right up to the belt hound
 	if dist < 2.25:
 		AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 2.0, 1.25)
 		emit_signal("killed_player")

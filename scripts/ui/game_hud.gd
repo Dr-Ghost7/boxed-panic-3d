@@ -26,12 +26,14 @@ var _glitch_timer: float = 0.0
 var _glitch_active: bool = false
 
 var _briefing_panel: PanelContainer
+var _briefing_speaker: Label
 var _briefing_text: Label
 var _briefing_lines: Array = []
 var _briefing_idx: int = 0
 var _briefing_active: bool = false
 
 var _pause_panel: PanelContainer
+var _settings_panel: SettingsPanel
 var _toast_timer: float = 0.0
 var _static_timer: float = 0.0
 var _flash_alpha: float = 0.0
@@ -179,11 +181,12 @@ func _build_briefing_panel() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	_briefing_panel.add_child(vb)
 
-	var header := Label.new()
-	header.text = "● PA INTERCOM"
-	header.add_theme_font_size_override("font_size", 13)
-	header.add_theme_color_override("font_color", Color(0.95, 0.76, 0.25))
-	vb.add_child(header)
+	_briefing_speaker = Label.new()
+	_briefing_speaker.text = "MARV  ·  NIGHT SUPERVISOR"
+	_briefing_speaker.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_briefing_speaker.add_theme_font_size_override("font_size", 14)
+	_briefing_speaker.add_theme_color_override("font_color", Color(0.95, 0.76, 0.28))
+	vb.add_child(_briefing_speaker)
 
 	_briefing_text = Label.new()
 	_briefing_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -240,6 +243,15 @@ func _build_pause_panel() -> void:
 	btn_resume.pressed.connect(func(): emit_signal("resume_requested"))
 	vb.add_child(btn_resume)
 
+	var btn_settings := Button.new()
+	btn_settings.text = "Settings"
+	btn_settings.custom_minimum_size = Vector2(0, 38)
+	btn_settings.pressed.connect(func():
+		_pause_panel.visible = false
+		_settings_panel.visible = true
+	)
+	vb.add_child(btn_settings)
+
 	var btn_restart := Button.new()
 	btn_restart.text = "Restart Night"
 	btn_restart.custom_minimum_size = Vector2(0, 38)
@@ -253,6 +265,14 @@ func _build_pause_panel() -> void:
 	vb.add_child(btn_menu)
 
 	add_child(_pause_panel)
+
+	_settings_panel = SettingsPanel.new()
+	_settings_panel.visible = false
+	_settings_panel.closed.connect(func():
+		if get_tree().paused:
+			_pause_panel.visible = true
+	)
+	add_child(_settings_panel)
 
 
 func _build_glitch_overlay() -> void:
@@ -306,10 +326,11 @@ func _build_glitch_overlay() -> void:
 	_glitch_root.add_child(_glitch_code)
 
 
-func start_briefing(lines: Array) -> void:
+func start_briefing(lines: Array, speaker_name: String = "MARV  ·  NIGHT SUPERVISOR") -> void:
 	if lines.is_empty():
 		emit_signal("briefing_finished")
 		return
+	_briefing_speaker.text = speaker_name
 	_briefing_lines = lines.duplicate()
 	_briefing_idx = 0
 	_briefing_active = true
@@ -400,7 +421,7 @@ func update_stats(night_title: String, clock_str: String, sorted: int, quota: in
 		_quota_label.text = "EXIT OPEN"
 		_quota_label.add_theme_color_override("font_color", Color(0.35, 1.0, 0.55))
 	elif quota_met:
-		_quota_label.text = "QUOTA OK (WAIT 02:50+)"
+		_quota_label.text = "QUOTA DONE"
 		_quota_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.42))
 	else:
 		_quota_label.text = "QUOTA %d/%d" % [sorted, quota]
@@ -433,4 +454,6 @@ func trigger_flash(alpha: float = 0.8) -> void:
 
 func set_paused(paused: bool) -> void:
 	_pause_panel.visible = paused
+	if not paused and _settings_panel:
+		_settings_panel.visible = false
 	_crosshair.visible = not paused

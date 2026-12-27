@@ -21,7 +21,7 @@ var flashlight: SpotLight3D
 
 var held_box: BoxItem = null
 var controls_locked: bool = false
-var flashlight_on: bool = true
+var flashlight_on: bool = false
 var blackout_active: bool = false
 var monster_proximity: float = 0.0  # 0..1 for flashlight flicker & dread
 

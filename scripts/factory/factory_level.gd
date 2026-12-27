@@ -29,8 +29,9 @@ var breaker_b_pivot: Node3D
 var shutter_lever_pivot: Node3D
 var exit_lamp: MeshInstance3D
 var exit_light: OmniLight3D
-var clock_label_3d: Label3D
-var quota_label_3d: Label3D
+var clock_south_label_3d: Label3D
+var clock_south_glow: OmniLight3D
+var _recent_box_types: Array[String] = []
 
 # Automatic Wing Doors & Decontamination state
 var doors: Dictionary = {}  # "A" / "B" -> {panel, open_pos, closed_pos, is_open, sealed, decon_timer, decon_lamp, decon_pivot, decon_light, gas_mesh}
@@ -63,6 +64,8 @@ var quota_announced: bool = false
 var exit_unlocked_announced: bool = false
 var wing_a_power: bool = true
 var wing_b_power: bool = true
+var breaker_a_flipped: bool = true
+var breaker_b_flipped: bool = true
 var is_blackout: bool = false
 var is_paused: bool = false
 var _shift_closing: bool = false
@@ -105,14 +108,14 @@ func _ready() -> void:
 	_spawn_player_and_hud()
 	_setup_events()
 
-	AudioManager.play_music(AudioManager.INGAME_MUSIC, -14.0)
+	AudioManager.play_music(AudioManager.INGAME_MUSIC, -7.0)
 
 	if GameState.returning_from_dream:
 		_restore_from_dream()
 	else:
 		player.controls_locked = true
 		player.release_mouse()
-		hud.start_briefing(cfg.get("boss_lines", []))
+		hud.start_briefing(cfg.get("boss_lines", []), str(cfg.get("boss_speaker", "MARV  ·  NIGHT SUPERVISOR")))
 
 
 func _create_materials() -> void:
@@ -286,7 +289,8 @@ func _make_sign_label(pos: Vector3, rot_y: float, txt: String, col: Color, size:
 	return l
 
 
-## Builds a chunky, well-designed industrial lever cabinet with a pivoting handle & status lamp!
+## Builds a chunky machined industrial lever cabinet with rectangular guard,
+## recessed LED indicator strip, and angled T-handle lever (no weird spheres/cylinders!).
 func _build_lever_station(pos: Vector3, rot_y: float, accent_col: Color, lamp_col: Color) -> Dictionary:
 	var root := Node3D.new()
 	root.position = pos
@@ -296,7 +300,7 @@ func _build_lever_station(pos: Vector3, rot_y: float, accent_col: Color, lamp_co
 	# Heavy steel back cabinet
 	var cab := MeshInstance3D.new()
 	var cm := BoxMesh.new()
-	cm.size = Vector3(0.46, 0.72, 0.16)
+	cm.size = Vector3(0.46, 0.74, 0.16)
 	cab.mesh = cm
 	cab.material_override = _mat_dark_metal
 	root.add_child(cab)
@@ -306,25 +310,25 @@ func _build_lever_station(pos: Vector3, rot_y: float, accent_col: Color, lamp_co
 	sb.collision_layer = 1
 	var col := CollisionShape3D.new()
 	var cs := BoxShape3D.new()
-	cs.size = Vector3(0.46, 0.72, 0.18)
+	cs.size = Vector3(0.46, 0.74, 0.18)
 	col.shape = cs
 	sb.add_child(col)
 	root.add_child(sb)
 
-	# Hazard bezel trim plate
+	# Painted face plate
 	var plate := MeshInstance3D.new()
 	var pm := BoxMesh.new()
-	pm.size = Vector3(0.36, 0.56, 0.04)
+	pm.size = Vector3(0.36, 0.58, 0.04)
 	plate.mesh = pm
 	plate.position = Vector3(0, -0.02, 0.09)
 	var pmat := StandardMaterial3D.new()
 	pmat.albedo_color = accent_col
-	pmat.roughness = 0.55
-	pmat.metallic = 0.35
+	pmat.roughness = 0.62
+	pmat.metallic = 0.30
 	plate.material_override = pmat
 	root.add_child(plate)
 
-	# Slot track in middle of plate
+	# Recessed slot track
 	var slot := MeshInstance3D.new()
 	var sm := BoxMesh.new()
 	sm.size = Vector3(0.08, 0.34, 0.05)
@@ -333,12 +337,12 @@ func _build_lever_station(pos: Vector3, rot_y: float, accent_col: Color, lamp_co
 	slot.material_override = _mat_dark_metal
 	root.add_child(slot)
 
-	# Glass status indicator dome at top
+	# Flush rectangular LED indicator bar (no floating round ball!)
 	var lamp := MeshInstance3D.new()
-	var lm := SphereMesh.new()
-	lm.radius = 0.065
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.24, 0.055, 0.04)
 	lamp.mesh = lm
-	lamp.position = Vector3(0, 0.24, 0.11)
+	lamp.position = Vector3(0, 0.22, 0.105)
 	var lmat := StandardMaterial3D.new()
 	lmat.albedo_color = lamp_col
 	lmat.emission_enabled = true
@@ -347,38 +351,78 @@ func _build_lever_station(pos: Vector3, rot_y: float, accent_col: Color, lamp_co
 	lamp.material_override = lmat
 	root.add_child(lamp)
 
-	# Hinged lever arm pivot + cylindrical T-handle grip
+	# Hinged flat steel lever arm + chunky rectangular grip bar
 	var pivot := Node3D.new()
-	pivot.position = Vector3(0, -0.08, 0.11)
-	pivot.rotation.x = -0.65  # Up / Armed position
+	pivot.position = Vector3(0, -0.06, 0.11)
+	pivot.rotation.x = -0.60
 	root.add_child(pivot)
 
 	var arm := MeshInstance3D.new()
-	var am := CylinderMesh.new()
-	am.top_radius = 0.022
-	am.bottom_radius = 0.026
-	am.height = 0.38
+	var am := BoxMesh.new()
+	am.size = Vector3(0.036, 0.042, 0.28)
 	arm.mesh = am
-	arm.position = Vector3(0, 0.0, 0.19)
-	arm.rotation.x = PI * 0.5
+	arm.position = Vector3(0, 0.0, 0.14)
 	arm.material_override = _mat_metal
 	pivot.add_child(arm)
 
 	var grip := MeshInstance3D.new()
-	var gm := CylinderMesh.new()
-	gm.top_radius = 0.036
-	gm.bottom_radius = 0.036
-	gm.height = 0.22
+	var gm := BoxMesh.new()
+	gm.size = Vector3(0.18, 0.065, 0.065)
 	grip.mesh = gm
-	grip.position = Vector3(0, 0.0, 0.38)
-	grip.rotation.z = PI * 0.5
+	grip.position = Vector3(0, 0.0, 0.28)
 	var gmat := StandardMaterial3D.new()
-	gmat.albedo_color = accent_col.darkened(0.1)
-	gmat.roughness = 0.65
+	gmat.albedo_color = accent_col.darkened(0.20)
+	gmat.roughness = 0.72
 	grip.material_override = gmat
 	pivot.add_child(grip)
 
 	return {"root": root, "pivot": pivot, "lamp": lamp}
+
+
+## Builds a glowing red LED hallway digital clock housing mounted flush on a wall.
+func _build_red_hallway_clock(pos: Vector3, rot_y: float, scale_factor: float = 1.0) -> Label3D:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	root.scale = Vector3.ONE * scale_factor
+	add_child(root)
+
+	var box := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(2.35, 0.74, 0.22)
+	box.mesh = bm
+	box.material_override = _mat_dark_metal
+	root.add_child(box)
+
+	var screen := MeshInstance3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(2.16, 0.56, 0.04)
+	screen.mesh = sm
+	screen.position = Vector3(0, 0, 0.10)
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color(0.05, 0.01, 0.01)
+	smat.roughness = 0.25
+	screen.material_override = smat
+	root.add_child(screen)
+
+	var lbl := Label3D.new()
+	lbl.position = Vector3(0, 0, 0.13)
+	lbl.text = "22:00"
+	lbl.font_size = 76
+	lbl.modulate = Color(1.0, 0.14, 0.12)
+	lbl.outline_size = 4
+	lbl.outline_modulate = Color(0.35, 0.0, 0.0)
+	lbl.pixel_size = 0.0058
+	root.add_child(lbl)
+
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, -0.05, 0.48)
+	glow.light_color = Color(1.0, 0.14, 0.10)
+	glow.light_energy = 0.75 * scale_factor
+	glow.omni_range = 4.5 * scale_factor
+	root.add_child(glow)
+	clock_south_glow = glow
+	return lbl
 
 
 func _build_geometry() -> void:
@@ -424,9 +468,9 @@ func _build_geometry() -> void:
 		_make_box_solid(Vector3(wx, 1.55, 1.88), Vector3(0.68, 3.15, 0.24), _mat_dark_metal, "walls")
 		_make_box_solid(Vector3(wx, 3.18, 0), Vector3(0.68, 0.26, 4.0), _mat_dark_metal, "walls")
 
-	# Doorway signs
-	_make_sign_label(Vector3(-5.65, 3.65, 0), PI * 0.5, "◀ WING A  [GREEN / YELLOW]", Color(0.75, 0.96, 0.72), 34)
-	_make_sign_label(Vector3(5.65, 3.65, 0), -PI * 0.5, "WING B  [RED / PINK] ▶", Color(0.98, 0.55, 0.62), 34)
+	# Compact bulkhead wing labels (flush on steel lintels, no floating mid-air text!)
+	_make_sign_label(Vector3(-5.63, 3.18, 0), PI * 0.5, "WING A", Color(0.75, 0.94, 0.72), 34)
+	_make_sign_label(Vector3(5.63, 3.18, 0), -PI * 0.5, "WING B", Color(0.96, 0.56, 0.60), 34)
 
 	# Ceiling lamps (moody layered lighting)
 	_add_ceiling_lamp(Vector3(0, 4.58, -2.0), hub_lights, Color(0.94, 0.96, 0.88), 3.1, 15.0)
@@ -470,7 +514,6 @@ func _build_wing_doors_and_decon() -> void:
 		var lx := -5.70 if wing == "A" else 5.70
 		var lrot := PI * 0.5 if wing == "A" else -PI * 0.5
 		var lparts := _build_lever_station(Vector3(lx, 1.38, 2.75), lrot, Color(0.86, 0.56, 0.14), Color(0.2, 0.92, 0.3))
-		_make_sign_label(Vector3(lx + (0.04 if wing == "A" else -0.04), 1.98, 2.75), lrot, "DECON PURGE\nWING %s" % wing, Color(0.98, 0.78, 0.32), 24)
 
 		var d_inter := Interactable.new()
 		d_inter.setup("decon", Vector3(0.65, 1.1, 0.85), wing)
@@ -561,15 +604,11 @@ func _build_chute_and_rack() -> void:
 		pad.material_override = pmat
 		add_child(pad)
 
-	# Overhead digital Shift Clock + Quota Signboard mounted flush above the chute hood
-	_make_box_solid(Vector3(0, 3.92, -5.42), Vector3(3.2, 0.96, 0.24), _mat_dark_metal, "walls")
-	clock_label_3d = _make_sign_label(Vector3(0, 4.06, -5.27), 0.0, "22:00", Color(1.0, 0.88, 0.36), 62)
-	quota_label_3d = _make_sign_label(Vector3(0, 3.68, -5.27), 0.0, "QUOTA 0/%d" % int(cfg.get("quota", 11)), Color(0.62, 0.95, 0.68), 30)
+	# (Only one red hallway clock is kept — mounted above the South Exit Door.)
 
 	# Designed Emergency Shutter Lever right next to the chute
 	var sh := _build_lever_station(Vector3(2.26, 1.38, -5.88), 0.0, Color(0.84, 0.18, 0.16), Color(0.95, 0.65, 0.20))
 	shutter_lever_pivot = sh["pivot"]
-	_make_sign_label(Vector3(2.26, 1.98, -5.82), 0.0, "CHUTE\nSHUTTER", Color(0.98, 0.56, 0.48), 24)
 
 	var lever_inter := Interactable.new()
 	lever_inter.setup("shutter_lever", Vector3(0.65, 1.05, 0.65))
@@ -594,7 +633,6 @@ func _build_chute_and_rack() -> void:
 		rack_slots[i] = null
 
 	_make_box_solid(Vector3(4.15, 1.2, -5.45), Vector3(1.95, 2.4, 0.82), _mat_dark_metal, "walls")
-	_make_sign_label(Vector3(4.15, 2.60, -5.00), 0.0, "BUFFER RACK (%d)" % total_rack, Color(0.82, 0.90, 0.98), 26)
 
 	for i in range(4):
 		var col_idx := i % 2
@@ -620,7 +658,8 @@ func _build_chute_and_rack() -> void:
 			r_inter.used.connect(func(_i, hb): _interact_rack_slot(slot_idx, hb))
 			add_child(r_inter)
 		else:
-			_make_sign_label(Vector3(rx, ry + 0.28, -4.84), 0.0, "LOCKED", Color(0.55, 0.52, 0.48), 22)
+			# Subtle steel blanking bar across locked rack slot
+			_make_box_solid(Vector3(rx, ry + 0.22, -4.88), Vector3(0.68, 0.08, 0.04), _mat_dark_metal, "walls")
 
 
 func _build_wings_and_belts() -> void:
@@ -641,22 +680,20 @@ func _build_wings_and_belts() -> void:
 	var ba := _build_lever_station(Vector3(-19.86, 1.42, -6.55), PI * 0.5, Color(0.88, 0.72, 0.18), Color(0.2, 0.95, 0.3))
 	breaker_a_lamp = ba["lamp"]
 	breaker_a_pivot = ba["pivot"]
-	_make_sign_label(Vector3(-19.80, 2.04, -6.55), PI * 0.5, "BREAKER A", Color(0.95, 0.84, 0.38), 28)
 	var ba_inter := Interactable.new()
 	ba_inter.setup("breaker", Vector3(0.75, 1.15, 0.95), "A")
 	ba_inter.position = Vector3(-19.55, 1.42, -6.55)
-	ba_inter.custom_prompt_fn = func(_h): return "[E] FLIP BREAKER A (Restore Power!)" if not wing_a_power else ""
+	ba_inter.custom_prompt_fn = func(_h): return "[E] FLIP BREAKER A" if not breaker_a_flipped else ""
 	ba_inter.used.connect(func(_i, _h): _flip_breaker("A"))
 	add_child(ba_inter)
 
 	var bb := _build_lever_station(Vector3(19.86, 1.42, -6.55), -PI * 0.5, Color(0.88, 0.72, 0.18), Color(0.2, 0.95, 0.3))
 	breaker_b_lamp = bb["lamp"]
 	breaker_b_pivot = bb["pivot"]
-	_make_sign_label(Vector3(19.80, 2.04, -6.55), -PI * 0.5, "BREAKER B", Color(0.95, 0.84, 0.38), 28)
 	var bb_inter := Interactable.new()
 	bb_inter.setup("breaker", Vector3(0.75, 1.15, 0.95), "B")
 	bb_inter.position = Vector3(19.55, 1.42, -6.55)
-	bb_inter.custom_prompt_fn = func(_h): return "[E] FLIP BREAKER B (Restore Power!)" if not wing_b_power else ""
+	bb_inter.custom_prompt_fn = func(_h): return "[E] FLIP BREAKER B" if not breaker_b_flipped else ""
 	bb_inter.used.connect(func(_i, _h): _flip_breaker("B"))
 	add_child(bb_inter)
 
@@ -727,16 +764,15 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 	var label_txt := "%s BELT" % belt_id.to_upper() if is_active else "%s [OFFLINE]" % belt_id.to_upper()
 	_make_sign_label(Vector3(center_pos.x, 2.55, end_z + 0.25), 0.0, label_txt, col if is_active else Color(0.45, 0.45, 0.45), 44)
 
-	# Safety guard bollards flanking the South loading end
-	for bx in [-width * 0.72, width * 0.72]:
-		_make_cyl_solid(Vector3(center_pos.x + bx, 0.45, center_pos.z + length * 0.5 + 0.18), 0.10, 0.9, _mat_hazard)
+	# Low hazard steel floor bumper curb flush with belt frame (no weird tall round bollards!)
+	_make_box_solid(Vector3(center_pos.x, 0.14, center_pos.z + length * 0.5 + 0.08), Vector3(width + 0.24, 0.28, 0.16), _mat_hazard, "walls")
 
-	# Jam / status lamp at the loading end
+	# Flush rectangular status LED strip on front bumper face (no floating ball!)
 	var jam_lamp := MeshInstance3D.new()
-	var jlm := SphereMesh.new()
-	jlm.radius = 0.13
+	var jlm := BoxMesh.new()
+	jlm.size = Vector3(0.76, 0.10, 0.08)
 	jam_lamp.mesh = jlm
-	jam_lamp.position = Vector3(center_pos.x, 1.18, center_pos.z + length * 0.5 - 0.22)
+	jam_lamp.position = Vector3(center_pos.x, 0.68, center_pos.z + length * 0.5 + 0.02)
 	var jmat := StandardMaterial3D.new()
 	jmat.albedo_color = col if is_active else Color(0.2, 0.2, 0.2)
 	jmat.emission_enabled = true
@@ -779,9 +815,9 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 
 
 func _build_exit_and_trash() -> void:
-	# Exit Door on South wall
+	# Exit Door on South wall + the single glowing red LED hallway clock
 	_make_box_solid(Vector3(0, 1.4, 5.92), Vector3(1.9, 2.8, 0.24), _mat_dark_metal, "walls")
-	_make_sign_label(Vector3(0, 3.05, 5.74), PI, "EXIT / PAYOUT DOOR", Color(0.92, 0.92, 0.88), 34)
+	clock_south_label_3d = _build_red_hallway_clock(Vector3(0, 3.68, 5.84), PI, 0.82)
 
 	exit_lamp = MeshInstance3D.new()
 	var em := BoxMesh.new()
@@ -810,9 +846,7 @@ func _build_exit_and_trash() -> void:
 		var quota := int(cfg.get("quota", 11))
 		if sorted_count < quota:
 			return "Locked — Quota: %d / %d" % [sorted_count, quota]
-		if not _is_exit_time_open():
-			return "Quota Met — Exit Unlocks Near End of Shift"
-		return "[E] Clock Out & Collect Pay ($%d)" % max(0, shift_pay - total_penalties)
+		return "[E] Clock Out ($%d)" % max(0, shift_pay - total_penalties)
 	exit_inter.used.connect(func(_i, _h): _try_exit_shift())
 	add_child(exit_inter)
 
@@ -830,7 +864,7 @@ func _build_exit_and_trash() -> void:
 	tmat.emission_energy_multiplier = 1.8
 	t_glow.material_override = tmat
 	add_child(t_glow)
-	_make_sign_label(Vector3(4.15, 1.82, 4.94), PI, "TRASH INCINERATOR\n(Unmarked / Broken)", Color(1.0, 0.65, 0.32), 26)
+	_make_sign_label(Vector3(4.15, 1.72, 4.94), PI, "INCINERATOR", Color(1.0, 0.65, 0.32), 24)
 
 	var t_inter := Interactable.new()
 	t_inter.setup("trash", Vector3(1.5, 1.7, 1.15))
@@ -845,7 +879,6 @@ func _build_break_shelf() -> void:
 	_make_box_solid(Vector3(-4.15, 0.86, 5.52), Vector3(1.4, 0.08, 0.68), _mat_metal, "walls")
 	_make_box_solid(Vector3(-4.72, 0.43, 5.52), Vector3(0.08, 0.86, 0.64), _mat_dark_metal, "walls")
 	_make_box_solid(Vector3(-3.58, 0.43, 5.52), Vector3(0.08, 0.86, 0.64), _mat_dark_metal, "walls")
-	_make_sign_label(Vector3(-4.15, 1.38, 5.82), PI, "YOUR LOCKER", Color(0.76, 0.78, 0.74), 24)
 	if int(GameState.upgrades.get("desk_mug", 0)) > 0:
 		var mug := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
@@ -923,6 +956,47 @@ func _build_architectural_details() -> void:
 	_make_box_solid(Vector3(0, 4.46, -2.2), Vector3(12.0, 0.30, 0.28), _mat_dark_metal, "walls")
 	_make_box_solid(Vector3(0, 4.46, 2.2), Vector3(12.0, 0.30, 0.28), _mat_dark_metal, "walls")
 
+	# Grimy floor oil stains & damp puddles
+	if ResourceLoader.exists("res://assets/textures/oil_stain.png"):
+		var oil_tex: Texture2D = load("res://assets/textures/oil_stain.png")
+		var oil_spots := [
+			Vector3(-0.9, 0.008, -3.3),
+			Vector3(1.8, 0.008, -2.8),
+			Vector3(-2.6, 0.008, 1.9),
+			Vector3(-12.6, 0.008, 2.8),
+			Vector3(-15.8, 0.008, 3.1),
+			Vector3(10.6, 0.008, 3.0),
+			Vector3(14.8, 0.008, 2.2),
+		]
+		for op in oil_spots:
+			var d := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(randf_range(1.4, 2.6), randf_range(1.4, 2.4))
+			d.mesh = qm
+			d.rotation.x = -PI * 0.5
+			d.rotation.y = randf_range(0, TAU)
+			d.position = op
+			var om := StandardMaterial3D.new()
+			om.albedo_texture = oil_tex
+			om.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			om.roughness = 0.25
+			d.material_override = om
+			add_child(d)
+
+	# Extra grounded industrial furnishings (with solid collisions!)
+	# Small steel storage rack in Hub South-West corner area
+	_make_box_solid(Vector3(-4.8, 1.0, 3.9), Vector3(0.75, 2.0, 1.25), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(-4.72, 1.25, 3.9), Vector3(0.55, 0.45, 0.55), _mat_crate, "walls")
+	_make_box_solid(Vector3(-4.72, 0.45, 4.15), Vector3(0.52, 0.42, 0.48), _mat_crate, "walls")
+
+	# Rusted steel supply cabinet + stacked crates inside both Wings
+	for wing_sign in [-1.0, 1.0]:
+		_make_box_solid(Vector3(7.4 * wing_sign, 0.95, 6.6), Vector3(1.6, 1.9, 0.72), _mat_metal, "walls")
+		_make_box_solid(Vector3(13.0 * wing_sign, 0.36, 6.7), Vector3(0.95, 0.72, 0.95), _mat_crate, "walls")
+		_make_box_solid(Vector3(13.0 * wing_sign, 0.98, 6.7), Vector3(0.72, 0.54, 0.72), _mat_crate, "walls")
+		# Wall vent louver panel high up
+		_make_box_solid(Vector3(13.0 * wing_sign, 3.2, -7.46), Vector3(1.8, 0.65, 0.14), _mat_dark_metal, "walls")
+
 
 func _build_monsters() -> void:
 	chute_monster = ChuteMonster.new()
@@ -935,7 +1009,6 @@ func _build_monsters() -> void:
 
 	belt_monster = BeltMonster.new()
 	belt_monster.killed_player.connect(func(): _trigger_game_over("TORN APART ON THE LINE", "You got too close to the Belt Hound. Pull that wing's Decontamination Lever!"))
-	belt_monster.retreated.connect(func(): hud.show_toast("Decontamination complete. Wing clear.", 2.8, Color(0.55, 1.0, 0.65)))
 	add_child(belt_monster)
 
 	jeremy = JeremyMonster.new()
@@ -999,9 +1072,8 @@ func _setup_events() -> void:
 
 
 func _is_exit_time_open() -> bool:
-	var dur: float = float(cfg.get("shift_duration", 210.0))
-	var frac: float = float(cfg.get("exit_unlock_fraction", 0.82))
-	return (elapsed_time / maxf(1.0, dur)) >= frac
+	# Door unlocks immediately once quota is met!
+	return sorted_count >= int(cfg.get("quota", 11))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1029,30 +1101,24 @@ func _process(delta: float) -> void:
 	if elapsed_time >= dur:
 		elapsed_time = dur
 		if sorted_count >= int(cfg.get("quota", 11)):
-			_trigger_game_over("SHIFT ENDED BEFORE CLOCK-OUT", "You hit quota, but didn't exit before 04:00!")
+			_trigger_game_over("FIRED", "You finished the quota, but never clocked out before 04:00.")
 		else:
-			_trigger_game_over("TERMINATED — MISSED QUOTA", "You sorted %d / %d boxes before 04:00. You're fired." % [sorted_count, int(cfg.get("quota", 11))])
+			_trigger_game_over("FIRED", "Shift ended at 04:00. Quota missed (%d / %d)." % [sorted_count, int(cfg.get("quota", 11))])
 		return
 
+	# Hour-wise shift clock only (22:00 -> 23:00 -> 00:00 -> ... -> 04:00)
 	var pct := clampf(elapsed_time / dur, 0.0, 1.0)
-	var total_mins := int(pct * 360.0)
-	var hr := (int(cfg.get("start_hour", 22)) + total_mins / 60) % 24
-	var mn := total_mins % 60
-	var clock_str := "%02d:%02d" % [hr, mn]
+	var whole_hours := mini(5, int(pct * 6.0))
+	var hr := (int(cfg.get("start_hour", 22)) + whole_hours) % 24
 	var quota: int = int(cfg.get("quota", 11))
 	var quota_met := sorted_count >= quota
-	var exit_open := quota_met and _is_exit_time_open()
+	var exit_open := quota_met
+	var clock_str := "--:--" if quota_met else "%02d:00" % hr
 
-	clock_label_3d.text = clock_str
-	if exit_open:
-		quota_label_3d.text = "EXIT OPEN!"
-		quota_label_3d.modulate = Color(0.32, 1.0, 0.52)
-	elif quota_met:
-		quota_label_3d.text = "QUOTA OK · STAND BY"
-		quota_label_3d.modulate = Color(0.95, 0.88, 0.42)
-	else:
-		quota_label_3d.text = "QUOTA %d/%d" % [sorted_count, quota]
-		quota_label_3d.modulate = Color(0.62, 0.95, 0.68)
+	if is_instance_valid(clock_south_label_3d):
+		clock_south_label_3d.text = "" if quota_met else clock_str
+	if is_instance_valid(clock_south_glow):
+		clock_south_glow.light_energy = 0.0 if quota_met else 0.65
 
 	hud.update_stats("NIGHT %d" % int(cfg["night"]), clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), quota_met, exit_open)
 
@@ -1068,8 +1134,10 @@ func _process(delta: float) -> void:
 			events_done.append(ev["id"])
 			_fire_event(ev["type"])
 
-	# Chute spawning
-	if rush_queue > 0:
+	# Chute spawning — STOP immediately once quota is met! (No bonus spam.)
+	if sorted_count >= quota:
+		rush_queue = 0
+	elif rush_queue > 0:
 		rush_timer -= delta
 		if rush_timer <= 0.0:
 			rush_timer = 2.1
@@ -1085,13 +1153,14 @@ func _process(delta: float) -> void:
 	chute_monster.paused_by_blackout = is_blackout
 	chute_monster.tick_monster(delta, _is_chute_full(), _get_oldest_chute_slot(), player.global_position)
 
-	# Belt hound
+	# Belt hound (never overlaps with Lights Out or an imminent blackout)
 	if bool(cfg.get("belt_monster_enabled", false)):
 		if not belt_monster.is_present:
-			_belt_monster_timer -= delta
-			if _belt_monster_timer <= 0.0 and not is_blackout:
-				_belt_monster_timer = float(cfg.get("belt_monster_interval", 48.0)) * randf_range(0.85, 1.2)
-				_try_spawn_belt_monster()
+			if not is_blackout and not _is_blackout_imminent(18.0):
+				_belt_monster_timer -= delta
+				if _belt_monster_timer <= 0.0:
+					_belt_monster_timer = float(cfg.get("belt_monster_interval", 48.0)) * randf_range(0.85, 1.2)
+					_try_spawn_belt_monster()
 		else:
 			belt_monster.tick_monster(delta, player.global_position, false)
 
@@ -1135,13 +1204,12 @@ func _update_doors_and_decon(delta: float) -> void:
 				d["sealed"] = false if (wing == "A" or bool(cfg.get("wing_b_open", true))) else true
 				if belt_monster.is_present and belt_monster.target_wing == wing:
 					belt_monster.banish()
-				else:
-					hud.show_toast("Wing %s purge finished. Clear." % wing, 2.2, Color(0.68, 0.94, 0.72))
 				_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3))
 		else:
 			_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3) if not d["sealed"] else Color(0.95, 0.22, 0.18))
 
-		var should_open: bool = (not d["sealed"]) and dist_to_door < 2.75
+		# During Lights Out, keep automatic doors wide OPEN so you can run freely!
+		var should_open: bool = (not d["sealed"]) and (is_blackout or dist_to_door < 2.75)
 		if should_open != bool(d["is_open"]):
 			d["is_open"] = should_open
 			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", door_pos, self, -8.0, 18.0, 1.0 if should_open else 0.92)
@@ -1157,8 +1225,8 @@ func _update_levers(delta: float) -> void:
 	else:
 		shutter_lever_pivot.rotation.x = lerpf(shutter_lever_pivot.rotation.x, -0.65, delta * 6.0)
 
-	breaker_a_pivot.rotation.x = lerpf(breaker_a_pivot.rotation.x, -0.65 if wing_a_power else 0.68, delta * 10.0)
-	breaker_b_pivot.rotation.x = lerpf(breaker_b_pivot.rotation.x, -0.65 if wing_b_power else 0.68, delta * 10.0)
+	breaker_a_pivot.rotation.x = lerpf(breaker_a_pivot.rotation.x, -0.65 if breaker_a_flipped else 0.68, delta * 10.0)
+	breaker_b_pivot.rotation.x = lerpf(breaker_b_pivot.rotation.x, -0.65 if breaker_b_flipped else 0.68, delta * 10.0)
 
 	for wing in doors.keys():
 		var d: Dictionary = doors[wing]
@@ -1178,7 +1246,6 @@ func _trigger_decontamination(wing: String) -> void:
 	d["is_open"] = false
 	d["decon_timer"] = 6.5 if (belt_monster.is_present and belt_monster.target_wing == wing) else 3.5
 	AudioManager.play_sfx_3d("res://assets/sfx/decon_hiss.wav", Vector3(-8.0 if wing == "A" else 8.0, 2.0, 0), self, -3.0, 24.0)
-	hud.show_toast("SEALING & PURGING WING %s..." % wing, 3.2, Color(1.0, 0.66, 0.24))
 	player.add_shake(0.05)
 
 
@@ -1231,20 +1298,17 @@ func _update_lights(delta: float) -> void:
 			target *= 0.22
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
 
-	_set_lamp_color(breaker_a_lamp, Color(0.2, 0.95, 0.3) if wing_a_power else Color(1.0, 0.55, 0.08))
-	_set_lamp_color(breaker_b_lamp, Color(0.2, 0.95, 0.3) if wing_b_power else Color(1.0, 0.55, 0.08))
+	_set_lamp_color(breaker_a_lamp, Color(0.2, 0.95, 0.3) if breaker_a_flipped else Color(1.0, 0.55, 0.08))
+	_set_lamp_color(breaker_b_lamp, Color(0.2, 0.95, 0.3) if breaker_b_flipped else Color(1.0, 0.55, 0.08))
 
 	var quota_met := sorted_count >= int(cfg.get("quota", 11))
-	var exit_open := quota_met and _is_exit_time_open()
+	var exit_open := quota_met
 	if quota_met and not quota_announced:
 		quota_announced = true
-		if not exit_open:
-			hud.show_toast("Quota met! Keep sorting for bonus pay until Exit unlocks.", 4.0, Color(0.95, 0.88, 0.42))
-	if exit_open and not exit_unlocked_announced:
 		exit_unlocked_announced = true
+		AudioManager.stop_music()
 		AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -3.0)
-		hud.show_toast("EXIT DOOR UNLOCKED — Clock out before 04:00!", 4.8, Color(0.38, 1.0, 0.56))
-	_set_lamp_color(exit_lamp, Color(0.2, 1.0, 0.4) if exit_open else (Color(0.95, 0.78, 0.20) if quota_met else Color(1.0, 0.18, 0.14)))
+	_set_lamp_color(exit_lamp, Color(0.2, 1.0, 0.4) if exit_open else Color(1.0, 0.18, 0.14))
 	exit_light.light_color = Color(0.2, 1.0, 0.4) if exit_open else Color(1.0, 0.18, 0.14)
 
 
@@ -1258,26 +1322,37 @@ func _set_lamp_color(lamp: MeshInstance3D, col: Color) -> void:
 		mat.emission_energy_multiplier = 2.0
 
 
+func _is_blackout_imminent(window_sec: float) -> bool:
+	for ev in _scheduled_events:
+		if str(ev["type"]) == "lights_out" and not events_done.has(ev["id"]):
+			var time_until: float = float(ev["at"]) - elapsed_time
+			if time_until >= 0.0 and time_until <= window_sec:
+				return true
+	return false
+
+
 func _fire_event(ev_type: String) -> void:
 	match ev_type:
 		"lights_out":
+			# Never overlap Lights Out with an active Belt Hound!
+			if belt_monster.is_present:
+				belt_monster.banish()
 			is_blackout = true
 			wing_a_power = false
 			wing_b_power = false
+			breaker_a_flipped = false
+			breaker_b_flipped = false
 			player.blackout_active = true
 			AudioManager.play_sfx("res://assets/sfx/power_down.wav", -1.0)
 			player.add_shake(0.08)
 			if bool(cfg.get("jeremy_enabled", false)):
 				var sx := 14.0 if player.global_position.x < 0 else -14.0
 				jeremy.summon(Vector3(sx, 0.0, randf_range(-1.5, 3.5)), 1.48 + float(int(cfg["night"])) * 0.07)
-				hud.show_toast("POWER OUT! Flip BOTH corner breakers... something is in the dark.", 5.0, Color(0.95, 0.32, 0.42))
-			else:
-				hud.show_toast("POWER OUT! Flip BOTH corner breakers in Wing A & Wing B!", 4.8, Color(1.0, 0.42, 0.32))
 		"rush":
-			rush_queue = 3
-			rush_timer = 0.6
-			AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -2.0, 0.85)
-			hud.show_toast("CHUTE SURGE! 3 boxes incoming!", 3.6, Color(1.0, 0.72, 0.28))
+			if sorted_count < int(cfg.get("quota", 11)):
+				rush_queue = 3
+				rush_timer = 0.6
+				AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -3.0, 0.85)
 		"jam":
 			var cands: Array = []
 			for bid in belts.keys():
@@ -1287,25 +1362,25 @@ func _fire_event(ev_type: String) -> void:
 				var pick: String = cands[randi() % cands.size()]
 				belts[pick]["jammed"] = true
 				AudioManager.play_sfx("res://assets/sfx/chute_clunk.wav", -1.0, 0.72)
-				hud.show_toast("%s Belt JAMMED! Reset it at the belt." % pick.capitalize(), 4.0, Color(1.0, 0.62, 0.22))
 
 
 func _flip_breaker(wing: String) -> void:
-	if wing == "A" and not wing_a_power:
-		wing_a_power = true
+	if wing == "A" and not breaker_a_flipped:
+		breaker_a_flipped = true
 		AudioManager.play_sfx("res://assets/sfx/breaker_flip.wav", -2.0)
-		hud.show_toast("Wing A breaker ON.", 2.2, Color(0.55, 1.0, 0.65))
-	elif wing == "B" and not wing_b_power:
-		wing_b_power = true
+	elif wing == "B" and not breaker_b_flipped:
+		breaker_b_flipped = true
 		AudioManager.play_sfx("res://assets/sfx/breaker_flip.wav", -2.0)
-		hud.show_toast("Wing B breaker ON.", 2.2, Color(0.55, 1.0, 0.65))
 
-	if is_blackout and wing_a_power and wing_b_power:
+	# BOTH breakers must be flipped before ANY electricity/lights return!
+	if is_blackout and breaker_a_flipped and breaker_b_flipped:
+		wing_a_power = true
+		wing_b_power = true
 		is_blackout = false
 		player.blackout_active = false
 		jeremy.dismiss()
-		hud.trigger_flash(0.35)
-		hud.show_toast("POWER RESTORED!", 2.8, Color(0.45, 1.0, 0.58))
+		_belt_monster_timer = maxf(_belt_monster_timer, 14.0)  # Grace buffer before hound can spawn
+		hud.trigger_flash(0.45)
 
 
 func _is_chute_full() -> bool:
@@ -1324,16 +1399,38 @@ func _get_oldest_chute_slot() -> int:
 
 func _roll_box_type() -> String:
 	var weights: Dictionary = cfg.get("weights", {"green": 100})
+	# Anti-streak safeguard so no box type (e.g. yellow on Night 1) gets starved by RNG!
+	var filtered: Dictionary = {}
+	for k in weights.keys():
+		var streak := (_recent_box_types.size() >= 2 and _recent_box_types[-1] == str(k) and _recent_box_types[-2] == str(k))
+		if not streak or weights.size() <= 1:
+			filtered[k] = int(weights[k])
+	if filtered.is_empty():
+		filtered = weights
+
 	var total := 0
-	for w in weights.values():
+	for w in filtered.values():
 		total += int(w)
 	var r: int = randi() % maxi(1, total)
 	var acc := 0
-	for k in weights.keys():
-		acc += int(weights[k])
+	var chosen := "green"
+	for k in filtered.keys():
+		acc += int(filtered[k])
 		if r < acc:
-			return str(k)
-	return "green"
+			chosen = str(k)
+			break
+
+	# On Night 1 guarantee at least 2 yellow boxes early on (boxes #2 and #5)
+	if int(cfg.get("night", 1)) == 1:
+		if chute_total_spawned == 1:
+			chosen = "yellow"
+		elif chute_total_spawned == 4:
+			chosen = "yellow"
+
+	_recent_box_types.append(chosen)
+	if _recent_box_types.size() > 4:
+		_recent_box_types.pop_front()
+	return chosen
 
 
 func _spawn_chute_box(forced_type: String = "") -> BoxItem:
@@ -1352,9 +1449,6 @@ func _spawn_chute_box(forced_type: String = "") -> BoxItem:
 	box.global_position = chute_slot_positions[slot_idx] + Vector3(0, 0.45, 0)
 	box.chute_slot_index = slot_idx
 	box.anomaly_broken.connect(_on_pink_anomaly_broken)
-	box.box_damaged.connect(func(_b):
-		hud.show_toast("Box damaged! (4 drops) — Trash it!", 3.2, Color(1.0, 0.45, 0.35))
-	)
 	chute_slots[slot_idx] = box
 	active_boxes.append(box)
 	chute_total_spawned += 1
@@ -1372,9 +1466,8 @@ func _on_chute_monster_ate_box(slot_idx: int) -> void:
 	chute_slots[slot_idx] = null
 	var pen := int(cfg.get("wrong_penalty", 15))
 	total_penalties += pen
-	hud.show_toast("CHUTE LURKER dragged a box inside! (-$%d)" % pen, 3.6, Color(1.0, 0.32, 0.32))
 	AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-	player.add_shake(0.12)
+	player.add_shake(0.14)
 
 
 func _on_player_interacted(target: Node, held_box: BoxItem) -> void:
@@ -1420,7 +1513,6 @@ func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
 	if bdata["jammed"]:
 		bdata["jammed"] = false
 		AudioManager.play_sfx("res://assets/sfx/breaker_flip.wav", -3.0, 1.2)
-		hud.show_toast("%s Belt cleared!" % belt_id.capitalize(), 2.2, Color(0.55, 1.0, 0.65))
 		return
 	if held_box == null:
 		return
@@ -1494,7 +1586,6 @@ func _try_spawn_belt_monster() -> void:
 	var pos: Vector3 = pick["center"] + Vector3(0, 0.36, 1.8)
 	var face: Vector3 = Vector3(0, 0, 1)  # Faces South toward the doorway!
 	belt_monster.spawn_on_belt(pick["id"], pick["wing"], pos, face)
-	hud.show_toast("Noise in Wing %s... check carefully." % pick["wing"], 3.0, Color(0.96, 0.56, 0.44))
 
 
 func _on_pink_anomaly_broken(_box: BoxItem) -> void:
@@ -1554,6 +1645,8 @@ func _restore_from_dream() -> void:
 	is_blackout = false
 	wing_a_power = true
 	wing_b_power = true
+	breaker_a_flipped = true
+	breaker_b_flipped = true
 
 	for s in GameState.dream_return_boxes_state:
 		var box := BoxItem.new()
@@ -1588,10 +1681,6 @@ func _try_exit_shift() -> void:
 	if sorted_count < quota:
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
 		hud.show_toast("Sort %d more box(es) first." % (quota - sorted_count), 2.6, Color(1.0, 0.52, 0.42))
-		return
-	if not _is_exit_time_open():
-		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
-		hud.show_toast("Door releases near the end of your shift. Keep sorting for bonus pay!", 3.2, Color(0.95, 0.84, 0.36))
 		return
 
 	_shift_closing = true

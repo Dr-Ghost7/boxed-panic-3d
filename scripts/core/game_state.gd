@@ -25,43 +25,43 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{
 		"id": "extra_rack",
 		"name": "Extra Rack Slot",
-		"desc": "+1 temporary storage slot beside the chute.",
-		"costs": [90, 160],
+		"desc": "+1 temp storage slot beside the chute.",
+		"costs": [110, 210],
 		"max_level": 2,
 	},
 	{
 		"id": "lead_gloves",
 		"name": "Lead-Lined Gloves",
-		"desc": "Hold Yellow radiation boxes +4s longer.",
-		"costs": [80, 150],
+		"desc": "Hold Yellow boxes +4s longer.",
+		"costs": [95, 185],
 		"max_level": 2,
 	},
 	{
 		"id": "heavy_straps",
 		"name": "Lift Straps",
-		"desc": "Carry Heavy Red boxes noticeably faster.",
-		"costs": [75, 140],
+		"desc": "Move faster carrying Red boxes.",
+		"costs": [90, 170],
 		"max_level": 2,
 	},
 	{
 		"id": "wide_beam",
 		"name": "Halogen Headlamp",
-		"desc": "Brighter, wider flashlight during blackouts.",
-		"costs": [65],
+		"desc": "Stronger beam in the dark.",
+		"costs": [85],
 		"max_level": 1,
 	},
 	{
 		"id": "desk_mug",
-		"name": "Employee Mug",
-		"desc": "A warm little mug for your break corner.",
-		"costs": [30],
+		"name": "Old Coffee Mug",
+		"desc": "For your shelf by the exit.",
+		"costs": [45],
 		"max_level": 1,
 	},
 	{
 		"id": "desk_bobble",
 		"name": "Safety Bobble",
-		"desc": "Watches you sort from the exit shelf.",
-		"costs": [45],
+		"desc": "Sits on your locker shelf.",
+		"costs": [65],
 		"max_level": 1,
 	},
 ]
@@ -91,12 +91,33 @@ var end_reason_title: String = ""
 var end_reason_body: String = ""
 var last_shift_won: bool = false
 
-## Runtime mouse sensitivity.
+## Runtime settings (saved persistently).
 var mouse_sensitivity: float = 0.0024
+var master_volume: float = 1.0  # 0.0 .. 1.5 (loud & clear by default)
+var music_volume: float = 0.85  # 0.0 .. 1.0
+var keybinds: Dictionary = {}
+
+const REBIND_ACTIONS: Array[Dictionary] = [
+	{"action": "move_forward", "label": "Move Forward"},
+	{"action": "move_back", "label": "Move Back"},
+	{"action": "move_left", "label": "Move Left"},
+	{"action": "move_right", "label": "Move Right"},
+	{"action": "sprint", "label": "Sprint"},
+	{"action": "interact", "label": "Interact / Grab"},
+	{"action": "drop", "label": "Drop Box"},
+	{"action": "flashlight", "label": "Flashlight"},
+]
+
+var _default_events: Dictionary = {}
 
 
 func _ready() -> void:
+	for entry in REBIND_ACTIONS:
+		var act: String = entry["action"]
+		_default_events[act] = InputMap.action_get_events(act).duplicate()
 	load_game()
+	apply_audio_settings()
+	apply_keybinds()
 
 
 func reset_new_run() -> void:
@@ -178,12 +199,100 @@ func try_buy_upgrade(item_id: String) -> bool:
 	return true
 
 
+func apply_audio_settings() -> void:
+	var bus_idx := AudioServer.get_bus_index("Master")
+	if bus_idx >= 0:
+		if master_volume <= 0.005:
+			AudioServer.set_bus_mute(bus_idx, true)
+		else:
+			AudioServer.set_bus_mute(bus_idx, false)
+			AudioServer.set_bus_volume_db(bus_idx, linear_to_db(master_volume) + 3.0)
+	if AudioManager:
+		AudioManager.apply_music_gain(music_volume)
+
+
+func apply_keybinds() -> void:
+	for entry in REBIND_ACTIONS:
+		var act: String = entry["action"]
+		if not keybinds.has(act):
+			continue
+		var data = keybinds[act]
+		if typeof(data) != TYPE_DICTIONARY:
+			continue
+		var kind: String = str(data.get("kind", ""))
+		var code: int = int(data.get("code", 0))
+		if kind == "key" and code > 0:
+			InputMap.action_erase_events(act)
+			var ev := InputEventKey.new()
+			ev.physical_keycode = code as Key
+			InputMap.action_add_event(act, ev)
+		elif kind == "mouse" and code > 0:
+			InputMap.action_erase_events(act)
+			var evm := InputEventMouseButton.new()
+			evm.button_index = code as MouseButton
+			InputMap.action_add_event(act, evm)
+
+
+func set_action_bind(action: String, event: InputEvent) -> void:
+	if event is InputEventKey:
+		var ek := event as InputEventKey
+		var code: int = ek.physical_keycode if ek.physical_keycode != 0 else ek.keycode
+		if code == 0:
+			return
+		keybinds[action] = {"kind": "key", "code": code}
+	elif event is InputEventMouseButton:
+		var em := event as InputEventMouseButton
+		keybinds[action] = {"kind": "mouse", "code": int(em.button_index)}
+	else:
+		return
+	apply_keybinds()
+	save_game()
+
+
+func reset_default_settings() -> void:
+	master_volume = 1.0
+	music_volume = 0.85
+	mouse_sensitivity = 0.0024
+	keybinds.clear()
+	for entry in REBIND_ACTIONS:
+		var act: String = entry["action"]
+		InputMap.action_erase_events(act)
+		if _default_events.has(act):
+			for ev in _default_events[act]:
+				InputMap.action_add_event(act, ev)
+	apply_audio_settings()
+	save_game()
+
+
+func get_action_bind_label(action: String) -> String:
+	var events := InputMap.action_get_events(action)
+	if events.is_empty():
+		return "Unbound"
+	var ev := events[0]
+	if ev is InputEventKey:
+		var ek := ev as InputEventKey
+		var code: int = ek.physical_keycode if ek.physical_keycode != 0 else ek.keycode
+		return OS.get_keycode_string(code as Key)
+	if ev is InputEventMouseButton:
+		var em := ev as InputEventMouseButton
+		match em.button_index:
+			MOUSE_BUTTON_LEFT: return "Left Click"
+			MOUSE_BUTTON_RIGHT: return "Right Click"
+			MOUSE_BUTTON_MIDDLE: return "Middle Click"
+			_: return "Mouse %d" % int(em.button_index)
+	return ev.as_text()
+
+
 func save_game() -> void:
 	var payload := {
 		"current_night": current_night,
 		"money": money,
 		"campaign_completed": campaign_completed,
 		"upgrades": upgrades,
+		"master_volume": master_volume,
+		"music_volume": music_volume,
+		"mouse_sensitivity": mouse_sensitivity,
+		"keybinds": keybinds,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -208,6 +317,12 @@ func load_game() -> void:
 	current_night = clampi(int(parsed.get("current_night", 1)), 1, MAX_NIGHT)
 	money = max(0, int(parsed.get("money", 0)))
 	campaign_completed = bool(parsed.get("campaign_completed", false))
+	master_volume = clampf(float(parsed.get("master_volume", 1.0)), 0.0, 1.5)
+	music_volume = clampf(float(parsed.get("music_volume", 0.85)), 0.0, 1.0)
+	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", 0.0024)), 0.0006, 0.008)
+	var saved_keys = parsed.get("keybinds", {})
+	if typeof(saved_keys) == TYPE_DICTIONARY:
+		keybinds = saved_keys.duplicate(true)
 	var saved_upgrades = parsed.get("upgrades", {})
 	if typeof(saved_upgrades) == TYPE_DICTIONARY:
 		for k in upgrades.keys():

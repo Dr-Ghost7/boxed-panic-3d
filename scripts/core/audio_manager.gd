@@ -6,6 +6,8 @@ var _music_player: AudioStreamPlayer
 var _ambience_player: AudioStreamPlayer
 var _sfx_cache: Dictionary = {}
 var _current_music_path: String = ""
+var _base_music_db: float = -4.0
+var _music_gain: float = 0.85
 
 const MENU_MUSIC := "res://assets/audio/BoxedPanic Mainmenu.mp3"
 const INGAME_MUSIC := "res://assets/audio/Ingame.mp3"
@@ -44,17 +46,25 @@ func load_sound(path: String) -> AudioStream:
 	return stream
 
 
-func play_music(path: String, volume_db: float = -10.0) -> void:
+func play_music(path: String, volume_db: float = -4.0) -> void:
+	_base_music_db = volume_db
+	var final_db: float = -80.0 if _music_gain <= 0.005 else (volume_db + linear_to_db(_music_gain))
 	if _current_music_path == path and _music_player.playing:
-		_music_player.volume_db = volume_db
+		_music_player.volume_db = final_db
 		return
 	var stream := load_sound(path)
 	if not stream:
 		return
 	_current_music_path = path
 	_music_player.stream = stream
-	_music_player.volume_db = volume_db
+	_music_player.volume_db = final_db
 	_music_player.play()
+
+
+func apply_music_gain(gain: float) -> void:
+	_music_gain = clampf(gain, 0.0, 1.0)
+	if _music_player != null:
+		_music_player.volume_db = -80.0 if _music_gain <= 0.005 else (_base_music_db + linear_to_db(_music_gain))
 
 
 func stop_music() -> void:
