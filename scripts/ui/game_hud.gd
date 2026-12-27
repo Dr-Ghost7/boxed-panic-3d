@@ -9,6 +9,8 @@ signal return_menu_requested()
 
 var _crosshair: ColorRect
 var _prompt_label: Label
+var _repair_bar_bg: ColorRect
+var _repair_bar_fill: ColorRect
 var _clock_label: Label
 var _quota_label: Label
 var _cash_label: Label
@@ -19,6 +21,7 @@ var _danger_overlay: ColorRect
 var _static_overlay: ColorRect
 
 var _glitch_root: Control
+var _glitch_bg: ColorRect
 var _glitch_bars: Array[ColorRect] = []
 var _glitch_title: Label
 var _glitch_code: Label
@@ -73,6 +76,25 @@ func _ready() -> void:
 	_prompt_label.add_theme_constant_override("outline_size", 4)
 	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_prompt_label)
+
+	# Clean timed repair progress bar (only visible while holding E to fix a jammed belt!)
+	_repair_bar_bg = ColorRect.new()
+	_repair_bar_bg.set_anchors_preset(Control.PRESET_CENTER)
+	_repair_bar_bg.offset_left = -90
+	_repair_bar_bg.offset_right = 90
+	_repair_bar_bg.offset_top = 70
+	_repair_bar_bg.offset_bottom = 80
+	_repair_bar_bg.color = Color(0.08, 0.09, 0.10, 0.85)
+	_repair_bar_bg.visible = false
+	_repair_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_repair_bar_bg)
+
+	_repair_bar_fill = ColorRect.new()
+	_repair_bar_fill.color = Color(0.96, 0.72, 0.22)
+	_repair_bar_fill.size = Vector2(0, 8)
+	_repair_bar_fill.position = Vector2(1, 1)
+	_repair_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_repair_bar_bg.add_child(_repair_bar_fill)
 
 	# Airy minimal top-left shift card
 	var card := PanelContainer.new()
@@ -207,60 +229,60 @@ func _build_briefing_panel() -> void:
 func _build_pause_panel() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -190
-	_pause_panel.offset_right = 190
-	_pause_panel.offset_top = -155
-	_pause_panel.offset_bottom = 155
+	_pause_panel.offset_left = -210
+	_pause_panel.offset_right = 210
+	_pause_panel.offset_top = -185
+	_pause_panel.offset_bottom = 185
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.08, 0.94)
-	sb.border_color = Color(0.78, 0.68, 0.30, 0.85)
+	sb.bg_color = Color(0.055, 0.06, 0.07, 0.95)
+	sb.border_color = Color(0.88, 0.70, 0.24, 0.88)
 	sb.set_border_width_all(2)
-	sb.set_content_margin_all(26)
-	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(28)
+	sb.set_corner_radius_all(3)
 	_pause_panel.add_theme_stylebox_override("panel", sb)
 	_pause_panel.visible = false
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 12)
 	_pause_panel.add_child(vb)
+
+	var sub := Label.new()
+	sub.text = "SUB-LEVEL 04  //  SHIFT HOLD"
+	sub.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 11)
+	sub.add_theme_color_override("font_color", Color(0.88, 0.70, 0.24, 0.85))
+	vb.add_child(sub)
 
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92))
 	vb.add_child(title)
 
 	var note := Label.new()
 	note.text = "Leaving mid-shift restarts\nthis night from 22:00."
 	note.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 14)
-	note.add_theme_color_override("font_color", Color(0.72, 0.72, 0.68))
+	note.add_theme_font_size_override("font_size", 13)
+	note.add_theme_color_override("font_color", Color(0.70, 0.72, 0.68))
 	vb.add_child(note)
 
-	var btn_resume := Button.new()
-	btn_resume.text = "Resume Shift"
-	btn_resume.custom_minimum_size = Vector2(0, 38)
+	var btn_resume := _make_pause_btn("RESUME SHIFT", Color(0.16, 0.28, 0.20), Color(0.45, 0.86, 0.54))
 	btn_resume.pressed.connect(func(): emit_signal("resume_requested"))
 	vb.add_child(btn_resume)
 
-	var btn_settings := Button.new()
-	btn_settings.text = "Settings"
-	btn_settings.custom_minimum_size = Vector2(0, 38)
+	var btn_settings := _make_pause_btn("SETTINGS", Color(0.11, 0.12, 0.14), Color(0.88, 0.70, 0.24))
 	btn_settings.pressed.connect(func():
 		_pause_panel.visible = false
 		_settings_panel.visible = true
 	)
 	vb.add_child(btn_settings)
 
-	var btn_restart := Button.new()
-	btn_restart.text = "Restart Night"
-	btn_restart.custom_minimum_size = Vector2(0, 38)
+	var btn_restart := _make_pause_btn("RESTART NIGHT", Color(0.12, 0.12, 0.14), Color(0.88, 0.70, 0.24))
 	btn_restart.pressed.connect(func(): emit_signal("restart_night_requested"))
 	vb.add_child(btn_restart)
 
-	var btn_menu := Button.new()
-	btn_menu.text = "Main Menu"
-	btn_menu.custom_minimum_size = Vector2(0, 38)
+	var btn_menu := _make_pause_btn("MAIN MENU", Color(0.20, 0.09, 0.09), Color(0.86, 0.34, 0.32))
 	btn_menu.pressed.connect(func(): emit_signal("return_menu_requested"))
 	vb.add_child(btn_menu)
 
@@ -275,6 +297,27 @@ func _build_pause_panel() -> void:
 	add_child(_settings_panel)
 
 
+func _make_pause_btn(txt: String, bg: Color, accent: Color) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(0, 40)
+	b.add_theme_font_size_override("font_size", 15)
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = bg
+	norm.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+	norm.border_width_left = 4
+	norm.border_width_top = 1
+	norm.border_width_right = 1
+	norm.border_width_bottom = 1
+	norm.set_corner_radius_all(2)
+	b.add_theme_stylebox_override("normal", norm)
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = bg.lightened(0.18)
+	hov.border_color = accent
+	b.add_theme_stylebox_override("hover", hov)
+	return b
+
+
 func _build_glitch_overlay() -> void:
 	_glitch_root = Control.new()
 	_glitch_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -282,12 +325,12 @@ func _build_glitch_overlay() -> void:
 	_glitch_root.visible = false
 	add_child(_glitch_root)
 
-	# Dark flashing base
-	var gbg := ColorRect.new()
-	gbg.color = Color(0.14, 0.01, 0.02, 0.78)
-	gbg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	gbg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_glitch_root.add_child(gbg)
+	# 100% opaque deep red/dark base covering the entire game world behind the glitch!
+	_glitch_bg = ColorRect.new()
+	_glitch_bg.color = Color(0.26, 0.01, 0.02, 1.0)
+	_glitch_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_glitch_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glitch_root.add_child(_glitch_bg)
 
 	# Horizontal glitch tear bars
 	for i in range(18):
@@ -373,6 +416,8 @@ func _process(delta: float) -> void:
 
 	if _glitch_active:
 		_glitch_timer -= delta
+		# Pulse opaque crimson / near-black backdrop so the game world never bleeds through
+		_glitch_bg.color = Color(0.32, 0.01, 0.02, 1.0) if randf() > 0.35 else Color(0.04, 0.0, 0.01, 1.0)
 		var vp_size := get_viewport().get_visible_rect().size
 		for bar in _glitch_bars:
 			var col_choice: int = randi() % 4
@@ -412,6 +457,12 @@ func _process(delta: float) -> void:
 
 func set_prompt(txt: String) -> void:
 	_prompt_label.text = txt
+
+
+func set_repair_progress(ratio: float) -> void:
+	var r := clampf(ratio, 0.0, 1.0)
+	_repair_bar_bg.visible = (r > 0.005)
+	_repair_bar_fill.size.x = 178.0 * r
 
 
 func update_stats(night_title: String, clock_str: String, sorted: int, quota: int, cash: int, quota_met: bool, exit_open: bool) -> void:

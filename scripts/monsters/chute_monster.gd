@@ -112,7 +112,7 @@ func _build_visuals() -> void:
 	palm.material_override = skin_mat
 	_hand_root.add_child(palm)
 
-	# Five oversized jointed crooked fingers ending in dark sharp claws
+	# Five oversized gaunt pale crooked fingers (no painted nails/claws — just creepy blunt fingertips!)
 	for i in range(5):
 		var pivot := Node3D.new()
 		var x_off := -0.18 + float(i) * 0.09
@@ -121,7 +121,7 @@ func _build_visuals() -> void:
 
 		var seg1 := MeshInstance3D.new()
 		var s1m := BoxMesh.new()
-		s1m.size = Vector3(0.052, 0.048, 0.28 + (0.06 if i == 2 else 0.0))
+		s1m.size = Vector3(0.056, 0.050, 0.28 + (0.06 if i == 2 else 0.0))
 		seg1.mesh = s1m
 		seg1.position = Vector3(0, 0, s1m.size.z * 0.5)
 		seg1.material_override = skin_mat
@@ -129,21 +129,12 @@ func _build_visuals() -> void:
 
 		var seg2 := MeshInstance3D.new()
 		var s2m := BoxMesh.new()
-		s2m.size = Vector3(0.038, 0.038, 0.22)
+		s2m.size = Vector3(0.044, 0.042, 0.25)
 		seg2.mesh = s2m
-		seg2.position = Vector3(0, -0.05, s1m.size.z + 0.08)
+		seg2.position = Vector3(0, -0.05, s1m.size.z + 0.09)
 		seg2.rotation.x = 0.42
 		seg2.material_override = skin_mat
 		pivot.add_child(seg2)
-
-		var claw := MeshInstance3D.new()
-		var clm := BoxMesh.new()
-		clm.size = Vector3(0.024, 0.026, 0.14)
-		claw.mesh = clm
-		claw.position = Vector3(0, -0.14, s1m.size.z + 0.20)
-		claw.rotation.x = 0.72
-		claw.material_override = claw_mat
-		pivot.add_child(claw)
 
 		_hand_root.add_child(pivot)
 		_fingers.append(pivot)

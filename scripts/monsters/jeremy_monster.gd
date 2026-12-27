@@ -1,8 +1,9 @@
 extends Node3D
 class_name JeremyMonster
-## Jeremy (The Darkness): Towering, unnaturally thin shadow entity in a tattered suit.
-## No cartoonish round eyes — deep dark eye sockets with tiny razor-thin cold white glints,
-## crooked head tilt, elongated clawed arms, tattered coattails, and erratic twitching!
+## Jeremy (The Darkness): Towering, gaunt shadow entity in a tattered suit.
+## Fixed: no white chest squares, soft radial shadow blob (no square quad!),
+## animated jerking monster stride (legs + clawed arms + sudden full-body twitches),
+## eyes correctly facing -Z (toward the player!).
 
 signal touched_player()
 
@@ -11,13 +12,17 @@ var move_speed: float = 1.62
 var grace_pause: float = 0.0
 
 var _visual: Node3D
+var _torso_pivot: Node3D
 var _head_pivot: Node3D
 var _left_arm: Node3D
 var _right_arm: Node3D
+var _left_leg: Node3D
+var _right_leg: Node3D
 var _drone_player: AudioStreamPlayer3D
 var _step_timer: float = 0.0
-var _hover_t: float = 0.0
-var _twitch_timer: float = 1.2
+var _stride_t: float = 0.0
+var _twitch_timer: float = 0.45
+var _twitch_burst: float = 0.0
 
 
 func _ready() -> void:
@@ -27,7 +32,7 @@ func _ready() -> void:
 
 func _build_visuals() -> void:
 	_visual = Node3D.new()
-	# Rotate model 180° so face, collar, tie, and glowing white eyes face -Z (Godot's look_at forward!)
+	# Rotate 180° so face, eyes, and front silhouette face -Z (Godot look_at forward!)
 	_visual.rotation.y = PI
 	add_child(_visual)
 
@@ -39,110 +44,97 @@ func _build_visuals() -> void:
 	coat_mat.albedo_color = Color(0.028, 0.026, 0.036)
 	coat_mat.roughness = 0.88
 	coat_mat.rim_enabled = true
-	coat_mat.rim = 0.55
-
-	var shirt_mat := StandardMaterial3D.new()
-	shirt_mat.albedo_color = Color(0.50, 0.50, 0.55)
-	shirt_mat.emission_enabled = true
-	shirt_mat.emission = Color(0.24, 0.26, 0.30)
-	shirt_mat.emission_energy_multiplier = 0.38
+	coat_mat.rim = 0.50
 
 	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.06, 0.055, 0.065)
+	skin_mat.albedo_color = Color(0.055, 0.052, 0.062)
 	skin_mat.roughness = 0.65
 	skin_mat.rim_enabled = true
-	skin_mat.rim = 0.72
+	skin_mat.rim = 0.65
 
-	var glint_mat := StandardMaterial3D.new()
-	glint_mat.albedo_color = Color(0.95, 0.97, 1.0)
-	glint_mat.emission_enabled = true
-	glint_mat.emission = Color(0.88, 0.94, 1.0)
-	glint_mat.emission_energy_multiplier = 4.2
-
-	# Subtle dark shadow pool on floor beneath him
+	# Soft radial-gradient shadow pool on floor (NO square quad!)
 	var aura := MeshInstance3D.new()
-	var am_q := QuadMesh.new()
-	am_q.size = Vector2(1.65, 1.65)
-	aura.mesh = am_q
+	var aq := QuadMesh.new()
+	aq.size = Vector2(1.9, 1.9)
+	aura.mesh = aq
 	aura.rotation.x = -PI * 0.5
 	aura.position = Vector3(0, 0.02, 0)
 	var amat := StandardMaterial3D.new()
-	amat.albedo_color = Color(0.0, 0.0, 0.0, 0.65)
 	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if ResourceLoader.exists("res://assets/textures/shadow_blob.png"):
+		amat.albedo_texture = load("res://assets/textures/shadow_blob.png")
+	else:
+		amat.albedo_color = Color(0, 0, 0, 0.0)
 	aura.material_override = amat
 	_visual.add_child(aura)
 
-	# Long gaunt rectangular trouser legs (sharper silhouette than cylinders)
-	for lx in [-0.14, 0.14]:
-		var leg := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.13, 1.42, 0.14)
-		leg.mesh = lm
-		leg.position = Vector3(lx, 0.71, 0)
-		leg.material_override = suit_mat
-		_visual.add_child(leg)
+	# Animated hip-pivoted gaunt legs for creepy stalking stride!
+	_left_leg = _build_leg(-0.15, suit_mat)
+	_right_leg = _build_leg(0.15, suit_mat)
+	_visual.add_child(_left_leg)
+	_visual.add_child(_right_leg)
 
-	# Narrow hunched torso + jagged tattered coattails
+	# Upper body pivot for hunched twitches
+	_torso_pivot = Node3D.new()
+	_torso_pivot.position = Vector3(0, 1.38, 0)
+	_visual.add_child(_torso_pivot)
+
 	var torso := MeshInstance3D.new()
 	var tm := BoxMesh.new()
-	tm.size = Vector3(0.52, 1.02, 0.26)
+	tm.size = Vector3(0.50, 1.00, 0.25)
 	torso.mesh = tm
-	torso.position = Vector3(0, 1.84, 0.02)
-	torso.rotation.x = 0.09
+	torso.position = Vector3(0, 0.46, 0.02)
+	torso.rotation.x = 0.11
 	torso.material_override = coat_mat
-	_visual.add_child(torso)
+	_torso_pivot.add_child(torso)
 
-	# Tattered coat flaps hanging asymmetrically
-	for fx in [-0.20, 0.0, 0.18]:
+	# Two clean split coattails hanging behind hips
+	for fx in [-0.135, 0.135]:
 		var flap := MeshInstance3D.new()
 		var fm := BoxMesh.new()
-		fm.size = Vector3(0.16, 0.62 if fx != 0.0 else 0.48, 0.04)
+		fm.size = Vector3(0.20, 0.60, 0.035)
 		flap.mesh = fm
-		flap.position = Vector3(fx, 1.12, -0.13)
-		flap.rotation.z = fx * 0.28
+		flap.position = Vector3(fx, -0.24, -0.13)
+		flap.rotation.z = fx * 0.24
 		flap.material_override = coat_mat
-		_visual.add_child(flap)
+		_torso_pivot.add_child(flap)
 
-	# Sloping sharp shoulder pads
+	# Sharp sloping shoulders
 	for sx in [-0.28, 0.28]:
 		var sh := MeshInstance3D.new()
 		var sm := BoxMesh.new()
-		sm.size = Vector3(0.22, 0.16, 0.26)
+		sm.size = Vector3(0.20, 0.15, 0.24)
 		sh.mesh = sm
-		sh.position = Vector3(sx, 2.26, 0.04)
+		sh.position = Vector3(sx, 0.88, 0.04)
 		sh.rotation.z = -sx * 0.48
 		sh.material_override = coat_mat
-		_visual.add_child(sh)
+		_torso_pivot.add_child(sh)
 
-	# Faint dirty collar & crooked tie
-	var collar := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.14, 0.24, 0.03)
-	collar.mesh = cm
-	collar.position = Vector3(0, 2.20, 0.16)
-	collar.material_override = shirt_mat
-	_visual.add_child(collar)
+	# Subtle dark charcoal lapel V-trim (NO glowing white squares on chest!)
+	var lapel_mat := StandardMaterial3D.new()
+	lapel_mat.albedo_color = Color(0.10, 0.10, 0.12)
+	lapel_mat.roughness = 0.82
+	for lx in [-0.075, 0.075]:
+		var lap := MeshInstance3D.new()
+		var lpm := BoxMesh.new()
+		lpm.size = Vector3(0.055, 0.36, 0.025)
+		lap.mesh = lpm
+		lap.position = Vector3(lx, 0.72, 0.16)
+		lap.rotation.z = 0.22 if lx < 0 else -0.22
+		lap.material_override = lapel_mat
+		_torso_pivot.add_child(lap)
 
-	var tie := MeshInstance3D.new()
-	var tim := BoxMesh.new()
-	tim.size = Vector3(0.035, 0.44, 0.038)
-	tie.mesh = tim
-	tie.position = Vector3(0.01, 1.98, 0.17)
-	tie.rotation.z = 0.08
-	tie.material_override = suit_mat
-	_visual.add_child(tie)
-
-	# Impossibly long hanging arms with sharp clawed finger tips
+	# Impossibly long clawed arms
 	_left_arm = _build_arm(-0.34, coat_mat, skin_mat)
 	_right_arm = _build_arm(0.34, coat_mat, skin_mat)
-	_visual.add_child(_left_arm)
-	_visual.add_child(_right_arm)
+	_torso_pivot.add_child(_left_arm)
+	_torso_pivot.add_child(_right_arm)
 
-	# Crooked long neck + angular skull-like head with SLIT eye glints
+	# Crooked long neck + angular skull-like head with 2 crisp glowing white eyes
 	_head_pivot = Node3D.new()
-	_head_pivot.position = Vector3(0, 2.38, 0.06)
-	_head_pivot.rotation.z = 0.18  # Eerie permanent tilt
-	_visual.add_child(_head_pivot)
+	_head_pivot.position = Vector3(0, 1.00, 0.06)
+	_head_pivot.rotation.z = 0.18
+	_torso_pivot.add_child(_head_pivot)
 
 	var neck := MeshInstance3D.new()
 	var nm := BoxMesh.new()
@@ -160,16 +152,60 @@ func _build_visuals() -> void:
 	skull.material_override = skin_mat
 	_head_pivot.add_child(skull)
 
-	# Two crisp cold glowing white eyes deep in the shadow face (unmistakable in the dark!)
+	# Creepy dark shadow-suit fedora perched slightly tilted over his glowing eyes!
+	var hat_root := Node3D.new()
+	hat_root.position = Vector3(0, 0.48, 0.02)
+	hat_root.rotation = Vector3(-0.08, 0.0, 0.06)
+	_head_pivot.add_child(hat_root)
+
+	var hat_mat := StandardMaterial3D.new()
+	hat_mat.albedo_color = Color(0.022, 0.020, 0.028)
+	hat_mat.roughness = 0.88
+	hat_mat.rim_enabled = true
+	hat_mat.rim = 0.55
+
+	var band_mat := StandardMaterial3D.new()
+	band_mat.albedo_color = Color(0.09, 0.08, 0.11)
+	band_mat.roughness = 0.72
+
+	var brim := MeshInstance3D.new()
+	var brm := CylinderMesh.new()
+	brm.top_radius = 0.29
+	brm.bottom_radius = 0.30
+	brm.height = 0.022
+	brim.mesh = brm
+	brim.material_override = hat_mat
+	hat_root.add_child(brim)
+
+	var crown := MeshInstance3D.new()
+	var crm := CylinderMesh.new()
+	crm.top_radius = 0.125
+	crm.bottom_radius = 0.155
+	crm.height = 0.21
+	crown.mesh = crm
+	crown.position = Vector3(0, 0.11, -0.01)
+	crown.material_override = hat_mat
+	hat_root.add_child(crown)
+
+	var band := MeshInstance3D.new()
+	var bndm := CylinderMesh.new()
+	bndm.top_radius = 0.150
+	bndm.bottom_radius = 0.158
+	bndm.height = 0.036
+	band.mesh = bndm
+	band.position = Vector3(0, 0.028, -0.01)
+	band.material_override = band_mat
+	hat_root.add_child(band)
+
 	var eye_glint_mat := StandardMaterial3D.new()
 	eye_glint_mat.albedo_color = Color(1.0, 1.0, 1.0)
 	eye_glint_mat.emission_enabled = true
 	eye_glint_mat.emission = Color(0.95, 0.98, 1.0)
 	eye_glint_mat.emission_energy_multiplier = 7.5
-	for ex in [-0.068, 0.068]:
+	for ex in [-0.066, 0.066]:
 		var eye := MeshInstance3D.new()
 		var em := BoxMesh.new()
-		em.size = Vector3(0.058, 0.022, 0.018)
+		em.size = Vector3(0.056, 0.022, 0.018)
 		eye.mesh = em
 		eye.position = Vector3(ex, 0.35, 0.148)
 		eye.rotation.z = 0.08 if ex < 0 else -0.08
@@ -183,7 +219,6 @@ func _build_visuals() -> void:
 	face_glow.omni_range = 2.6
 	_head_pivot.add_child(face_glow)
 
-	# Ambient spatial drone
 	_drone_player = AudioStreamPlayer3D.new()
 	_drone_player.max_distance = 26.0
 	_drone_player.unit_size = 4.5
@@ -198,9 +233,22 @@ func _build_visuals() -> void:
 	)
 
 
+func _build_leg(x_off: float, suit_mat: Material) -> Node3D:
+	var piv := Node3D.new()
+	piv.position = Vector3(x_off, 1.38, 0)
+	var leg := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.13, 1.40, 0.14)
+	leg.mesh = lm
+	leg.position = Vector3(0, -0.70, 0)
+	leg.material_override = suit_mat
+	piv.add_child(leg)
+	return piv
+
+
 func _build_arm(x_off: float, coat_mat: Material, skin_mat: Material) -> Node3D:
 	var piv := Node3D.new()
-	piv.position = Vector3(x_off, 2.22, 0.04)
+	piv.position = Vector3(x_off, 0.84, 0.04)
 
 	var sleeve := MeshInstance3D.new()
 	var sm := BoxMesh.new()
@@ -210,7 +258,6 @@ func _build_arm(x_off: float, coat_mat: Material, skin_mat: Material) -> Node3D:
 	sleeve.material_override = coat_mat
 	piv.add_child(sleeve)
 
-	# Long gaunt wrist + sharp fingers
 	var hand := MeshInstance3D.new()
 	var hm := BoxMesh.new()
 	hm.size = Vector3(0.08, 0.18, 0.05)
@@ -253,22 +300,38 @@ func tick_jeremy(delta: float, player_pos: Vector3) -> float:
 	if not is_active:
 		return 0.0
 
-	_hover_t += delta
-	_visual.position.y = sin(_hover_t * 2.0) * 0.03
+	_stride_t += delta * (4.4 if grace_pause <= 0.0 else 1.2)
 
-	# Unsettling sudden head-snap twitch
+	# Sharp unsettling full-body monster twitches!
 	_twitch_timer -= delta
 	if _twitch_timer <= 0.0:
-		_twitch_timer = randf_range(0.65, 2.2)
-		_head_pivot.rotation.z = randf_range(-0.42, 0.42)
-		_head_pivot.rotation.y = randf_range(-0.22, 0.22)
+		_twitch_timer = randf_range(0.35, 1.35)
+		_twitch_burst = randf_range(0.08, 0.20)
+		_head_pivot.rotation.z = randf_range(-0.55, 0.55)
+		_head_pivot.rotation.y = randf_range(-0.35, 0.35)
+		_torso_pivot.rotation.z = randf_range(-0.18, 0.18)
+	elif _twitch_burst > 0.0:
+		_twitch_burst -= delta
+		_head_pivot.position.x = randf_range(-0.045, 0.045)
 	else:
-		_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.18, delta * 3.0)
-		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, 0.0, delta * 3.5)
+		_head_pivot.position.x = lerpf(_head_pivot.position.x, 0.0, delta * 14.0)
+		_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.18, delta * 3.5)
+		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, 0.0, delta * 4.0)
+		_torso_pivot.rotation.z = lerpf(_torso_pivot.rotation.z, sin(_stride_t * 0.5) * 0.06, delta * 5.0)
 
-	# Creepy slow arm sway
-	_left_arm.rotation.x = sin(_hover_t * 1.6) * 0.10
-	_right_arm.rotation.x = -sin(_hover_t * 1.6) * 0.10
+	# Creepy asymmetric monster stride & reaching arms!
+	var moving := grace_pause <= 0.0
+	var amp := 0.52 if moving else 0.04
+	_left_leg.rotation.x = sin(_stride_t) * amp
+	_right_leg.rotation.x = -sin(_stride_t) * amp
+	_torso_pivot.position.y = 1.38 + abs(sin(_stride_t)) * (0.09 if moving else 0.02)
+
+	# Long clawed arms swing forward & jerk slightly while chasing
+	var arm_reach := -0.45 if moving else -0.05
+	_left_arm.rotation.x = arm_reach + sin(_stride_t + 0.4) * (0.48 if moving else 0.08)
+	_right_arm.rotation.x = arm_reach - sin(_stride_t + 0.9) * (0.52 if moving else 0.08)
+	_left_arm.rotation.z = 0.08 + sin(_stride_t * 1.4) * 0.12
+	_right_arm.rotation.z = -0.08 - sin(_stride_t * 1.3) * 0.12
 
 	var target := Vector3(player_pos.x, global_position.y, player_pos.z)
 	var diff := target - global_position
@@ -281,13 +344,12 @@ func tick_jeremy(delta: float, player_pos: Vector3) -> float:
 		return clampf(1.0 - (dist / 16.0), 0.0, 0.6)
 
 	if dist > 0.05:
-		# Subtle stuttering glide movement
-		var stutter := 1.0 + (0.35 if sin(_hover_t * 9.0) > 0.85 else -0.08)
+		var stutter := 1.0 + (0.42 if sin(_stride_t * 2.1) > 0.82 else -0.10)
 		global_position += diff.normalized() * move_speed * stutter * delta
 
 	_step_timer -= delta
 	if _step_timer <= 0.0 and dist > 1.2:
-		_step_timer = 0.92
+		_step_timer = 0.72
 		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -7.0, 20.0)
 
 	if dist < 1.22:

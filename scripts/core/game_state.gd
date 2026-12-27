@@ -101,6 +101,8 @@ var dream_return_dream_count: int = 0
 var dream_return_events_done: Array = []
 var dream_return_wing_a_power: bool = true
 var dream_return_wing_b_power: bool = true
+var dream_return_vending_spent: int = 0
+var dream_return_candies: Array = []
 
 ## Game over / ending reason displayed on the status screen.
 var end_reason_title: String = ""
@@ -152,7 +154,12 @@ func reset_new_run() -> void:
 
 func commit_shift_victory(summary: Dictionary) -> void:
 	var net_pay: int = int(summary.get("net_pay", 0))
-	money = max(0, money + net_pay)
+	var v_spent: int = int(summary.get("vending_spent", 0))
+	var new_candies: Array = summary.get("new_candies", [])
+	money = max(0, money - v_spent + net_pay)
+	vending_stock = clampi(vending_stock - new_candies.size(), 0, MAX_VENDING_STOCK)
+	for c in new_candies:
+		candies_bought.append(c)
 	last_shift_summary = summary.duplicate(true)
 	last_shift_won = true
 	clear_dream_snapshot()
@@ -182,6 +189,8 @@ func clear_dream_snapshot() -> void:
 	dream_return_boxes_state.clear()
 	dream_return_rack_state.clear()
 	dream_return_events_done.clear()
+	dream_return_vending_spent = 0
+	dream_return_candies.clear()
 
 
 func get_rack_slot_count() -> int:

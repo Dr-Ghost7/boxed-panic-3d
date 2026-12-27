@@ -24,22 +24,29 @@ func _ready() -> void:
 	offset_bottom = 255
 
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.07, 0.08, 0.97)
-	sb.border_color = Color(0.84, 0.68, 0.24, 0.90)
+	sb.bg_color = Color(0.055, 0.06, 0.07, 0.96)
+	sb.border_color = Color(0.88, 0.70, 0.24, 0.90)
 	sb.set_border_width_all(2)
-	sb.set_content_margin_all(22)
-	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(26)
+	sb.set_corner_radius_all(3)
 	add_theme_stylebox_override("panel", sb)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	add_child(vb)
 
+	var sub_h := Label.new()
+	sub_h.text = "SUB-LEVEL 04  //  CONFIGURATION"
+	sub_h.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	sub_h.add_theme_font_size_override("font_size", 11)
+	sub_h.add_theme_color_override("font_color", Color(0.88, 0.70, 0.24, 0.85))
+	vb.add_child(sub_h)
+
 	var title := Label.new()
 	title.text = "SETTINGS"
 	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", Color(0.95, 0.86, 0.48))
+	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92))
 	vb.add_child(title)
 
 	# Master Volume
@@ -117,9 +124,7 @@ func _ready() -> void:
 	bottom.add_theme_constant_override("separation", 16)
 	vb.add_child(bottom)
 
-	var btn_reset := Button.new()
-	btn_reset.text = "Reset Defaults"
-	btn_reset.custom_minimum_size = Vector2(150, 36)
+	var btn_reset := _make_cfg_btn("RESET DEFAULTS", Color(0.14, 0.14, 0.16), Color(0.68, 0.70, 0.72))
 	btn_reset.pressed.connect(func():
 		_listening_action = ""
 		GameState.reset_default_settings()
@@ -127,15 +132,34 @@ func _ready() -> void:
 	)
 	bottom.add_child(btn_reset)
 
-	var btn_done := Button.new()
-	btn_done.text = "Done"
-	btn_done.custom_minimum_size = Vector2(150, 36)
+	var btn_done := _make_cfg_btn("DONE", Color(0.16, 0.28, 0.20), Color(0.88, 0.70, 0.24))
 	btn_done.pressed.connect(func():
 		_listening_action = ""
 		visible = false
 		emit_signal("closed")
 	)
 	bottom.add_child(btn_done)
+
+
+func _make_cfg_btn(txt: String, bg: Color, accent: Color) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.custom_minimum_size = Vector2(168, 38)
+	b.add_theme_font_size_override("font_size", 14)
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = bg
+	norm.border_color = Color(accent.r, accent.g, accent.b, 0.62)
+	norm.border_width_left = 4
+	norm.border_width_top = 1
+	norm.border_width_right = 1
+	norm.border_width_bottom = 1
+	norm.set_corner_radius_all(2)
+	b.add_theme_stylebox_override("normal", norm)
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = bg.lightened(0.18)
+	hov.border_color = accent
+	b.add_theme_stylebox_override("hover", hov)
+	return b
 
 
 func _make_slider_row(label_txt: String, min_v: float, max_v: float, step_v: float, init_v: float) -> Dictionary:

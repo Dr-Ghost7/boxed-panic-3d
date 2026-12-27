@@ -1,16 +1,17 @@
 extends Node3D
-## Spiced-up Surreal Backrooms / Dreamcore escape maze!
-## Twisting L-bends, side dead-end alcoves with decoy red doors, flickering fluorescent
-## ceiling panels, distant knocking cues, and Jeremy stalking with glowing white eyes.
+## Medium-sized Dark Backrooms Escape Maze.
+## Airtight perimeter, 3 identical EXIT doors (2 locked decoys, 1 randomized real exit!),
+## dark damp lighting where your flashlight [F] matters, and Jeremy stalking with his hat.
 
 var player: PlayerController
 var jeremy: JeremyMonster
 var _closing: bool = false
-var _elapsed: float = 0.0
 var _knock_timer: float = 4.5
 var _flicker_lights: Array[OmniLight3D] = []
 var _flicker_panels: Array[MeshInstance3D] = []
-var _exit_pos: Vector3 = Vector3(12.0, 0.0, -34.0)
+var _prompt_label: Label
+var _msg_label: Label
+var _msg_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -25,18 +26,18 @@ func _setup_env() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.62, 0.56, 0.28)
+	env.background_color = Color(0.055, 0.05, 0.022)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.84, 0.78, 0.44)
-	env.ambient_light_energy = 0.65
+	env.ambient_light_color = Color(0.24, 0.22, 0.11)
+	env.ambient_light_energy = 0.20
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.52, 0.25)
-	env.fog_density = 0.088
+	env.fog_light_color = Color(0.08, 0.072, 0.032)
+	env.fog_density = 0.090
 	we.environment = env
 	add_child(we)
 
 
-func _make_block(pos: Vector3, size: Vector3, mat: Material) -> void:
+func _make_block(pos: Vector3, size: Vector3, mat: Material) -> StaticBody3D:
 	var b := StaticBody3D.new()
 	b.position = pos
 	b.collision_layer = 1
@@ -52,14 +53,15 @@ func _make_block(pos: Vector3, size: Vector3, mat: Material) -> void:
 	m.material_override = mat
 	b.add_child(m)
 	add_child(b)
+	return b
 
 
-func _add_ceiling_lamp(pos: Vector3, flicker: bool = false) -> void:
+func _add_ceiling_lamp(pos: Vector3, energy: float = 0.45, flicker: bool = false) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = pos + Vector3(0, -0.14, 0)
-	lamp.light_color = Color(1.0, 0.94, 0.66)
-	lamp.light_energy = 1.9
-	lamp.omni_range = 10.5
+	lamp.light_color = Color(0.95, 0.88, 0.52)
+	lamp.light_energy = energy
+	lamp.omni_range = 8.2
 	add_child(lamp)
 
 	var panel := MeshInstance3D.new()
@@ -68,10 +70,10 @@ func _add_ceiling_lamp(pos: Vector3, flicker: bool = false) -> void:
 	panel.mesh = pm
 	panel.position = pos
 	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color(1.0, 0.98, 0.85)
+	lmat.albedo_color = Color(0.90, 0.86, 0.62)
 	lmat.emission_enabled = true
-	lmat.emission = Color(1.0, 0.95, 0.72)
-	lmat.emission_energy_multiplier = 2.4
+	lmat.emission = Color(0.92, 0.84, 0.50)
+	lmat.emission_energy_multiplier = 0.85 if energy > 0.2 else 0.12
 	panel.material_override = lmat
 	add_child(panel)
 
@@ -80,11 +82,95 @@ func _add_ceiling_lamp(pos: Vector3, flicker: bool = false) -> void:
 		_flicker_panels.append(panel)
 
 
+func _build_backrooms_door(pos: Vector3, rot_y: float, is_real: bool) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = rot_y
+	add_child(root)
+
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.18, 0.17, 0.15)
+	frame_mat.roughness = 0.75
+
+	var door_mat := StandardMaterial3D.new()
+	door_mat.albedo_color = Color(0.30, 0.28, 0.24)
+	door_mat.roughness = 0.82
+
+	var metal_mat := StandardMaterial3D.new()
+	metal_mat.albedo_color = Color(0.60, 0.62, 0.60)
+	metal_mat.metallic = 0.7
+	metal_mat.roughness = 0.35
+
+	for fx in [-0.72, 0.72]:
+		var jamb := MeshInstance3D.new()
+		var jm := BoxMesh.new()
+		jm.size = Vector3(0.14, 2.38, 0.18)
+		jamb.mesh = jm
+		jamb.position = Vector3(fx, 1.19, 0.08)
+		jamb.material_override = frame_mat
+		root.add_child(jamb)
+
+	var head := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(1.58, 0.16, 0.20)
+	head.mesh = hm
+	head.position = Vector3(0, 2.34, 0.08)
+	head.material_override = frame_mat
+	root.add_child(head)
+
+	var leaf := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(1.30, 2.26, 0.08)
+	leaf.mesh = lm
+	leaf.position = Vector3(0, 1.13, 0.06)
+	leaf.material_override = door_mat
+	root.add_child(leaf)
+
+	var push := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.95, 0.08, 0.06)
+	push.mesh = pm
+	push.position = Vector3(0, 1.05, 0.13)
+	push.material_override = metal_mat
+	root.add_child(push)
+
+	var sign_box := MeshInstance3D.new()
+	var sbm := BoxMesh.new()
+	sbm.size = Vector3(0.92, 0.30, 0.06)
+	sign_box.mesh = sbm
+	sign_box.position = Vector3(0, 2.66, 0.06)
+	sign_box.material_override = frame_mat
+	root.add_child(sign_box)
+
+	var lbl := Label3D.new()
+	lbl.position = Vector3(0, 2.66, 0.10)
+	lbl.text = "EXIT"
+	lbl.font_size = 58
+	lbl.outline_size = 0
+	lbl.modulate = Color(0.88, 0.86, 0.78)
+	lbl.pixel_size = 0.0044
+	root.add_child(lbl)
+
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, 2.55, 0.65)
+	glow.light_color = Color(0.88, 0.84, 0.68)
+	glow.light_energy = 0.45
+	glow.omni_range = 4.5
+	root.add_child(glow)
+
+	var inter := Interactable.new()
+	inter.setup("backrooms_door", Vector3(1.6, 2.4, 0.75))
+	inter.position = Vector3(0, 1.2, 0.25)
+	inter.prompt_empty = "[E] Try Door"
+	inter.used.connect(func(_i, _h): _try_door(is_real))
+	root.add_child(inter)
+
+
 func _build_maze() -> void:
 	var wp_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/dream_wallpaper.png"):
 		wp_mat.albedo_texture = load("res://assets/textures/dream_wallpaper.png")
-		wp_mat.uv1_scale = Vector3(12.0, 2.0, 1.0)
+		wp_mat.uv1_scale = Vector3(14.0, 2.0, 1.0)
 	else:
 		wp_mat.albedo_color = Color(0.78, 0.70, 0.38)
 	wp_mat.roughness = 0.92
@@ -92,162 +178,158 @@ func _build_maze() -> void:
 	var cp_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/dream_carpet.png"):
 		cp_mat.albedo_texture = load("res://assets/textures/dream_carpet.png")
-		cp_mat.uv1_scale = Vector3(14.0, 22.0, 1.0)
+		cp_mat.uv1_scale = Vector3(18.0, 22.0, 1.0)
 	else:
 		cp_mat.albedo_color = Color(0.56, 0.48, 0.25)
 	cp_mat.roughness = 0.98
 
 	var ceil_mat := StandardMaterial3D.new()
-	ceil_mat.albedo_color = Color(0.80, 0.76, 0.56)
+	ceil_mat.albedo_color = Color(0.68, 0.64, 0.46)
 	ceil_mat.roughness = 0.95
 
-	var door_mat := StandardMaterial3D.new()
-	door_mat.albedo_color = Color(0.16, 0.19, 0.16)
+	# Medium expanded airtight footprint: x: -24..24 (48m wide), z: -38..16 (54m long!)
+	_make_block(Vector3(0, -0.25, -11.0), Vector3(50.0, 0.5, 56.0), cp_mat)
+	_make_block(Vector3(0, 3.35, -11.0), Vector3(50.0, 0.5, 56.0), ceil_mat)
 
-	# Huge floor & ceiling slab covering the whole twisting layout (x: -16..18, z: -40..16)
-	_make_block(Vector3(1.0, -0.25, -12.0), Vector3(36.0, 0.5, 58.0), cp_mat)
-	_make_block(Vector3(1.0, 3.35, -12.0), Vector3(36.0, 0.5, 58.0), ceil_mat)
+	# Solid outer perimeter walls extending past every corner (impossible to fall off!)
+	_make_block(Vector3(0, 1.55, 16.5), Vector3(50.0, 3.8, 0.6), wp_mat)    # South
+	_make_block(Vector3(0, 1.55, -38.5), Vector3(50.0, 3.8, 0.6), wp_mat)   # North
+	_make_block(Vector3(-24.5, 1.55, -11.0), Vector3(0.6, 3.8, 56.0), wp_mat) # West
+	_make_block(Vector3(24.5, 1.55, -11.0), Vector3(0.6, 3.8, 56.0), wp_mat)  # East
 
-	# Outer boundary walls
-	_make_block(Vector3(1.0, 1.55, 16.0), Vector3(36.0, 3.6, 0.4), wp_mat)
-	_make_block(Vector3(1.0, 1.55, -39.5), Vector3(36.0, 3.6, 0.4), wp_mat)
-	_make_block(Vector3(-16.5, 1.55, -12.0), Vector3(0.4, 3.6, 56.0), wp_mat)
-	_make_block(Vector3(18.5, 1.55, -12.0), Vector3(0.4, 3.6, 56.0), wp_mat)
+	# Start hallway walls (x: -4..4, z: -4..16.5) opening into the central pillared hall!
+	_make_block(Vector3(-4.0, 1.55, 6.2), Vector3(0.45, 3.6, 20.6), wp_mat)
+	_make_block(Vector3(4.0, 1.55, 6.2), Vector3(0.45, 3.6, 20.6), wp_mat)
 
-	# Liminal hallway partitions creating a tense S-curve route with dead-end decoy wings:
-	# Segment 1 (spawn at x=0, z=0 -> run North toward z=-14, forcing a LEFT jog around divider!)
-	_make_block(Vector3(-3.6, 1.55, 3.0), Vector3(0.45, 3.6, 26.0), wp_mat)
-	_make_block(Vector3(3.6, 1.55, 3.0), Vector3(0.45, 3.6, 26.0), wp_mat)
-	# Wall straight ahead at z=-14 forces player to turn West OR East!
-	_make_block(Vector3(0.0, 1.55, -15.5), Vector3(9.0, 3.6, 0.45), wp_mat)
+	# Inner office divider walls creating an interconnecting loop with sightline breaks
+	# (You can weave around Jeremy in multiple directions — never trapped!)
+	_make_block(Vector3(-12.5, 1.55, -12.0), Vector3(0.45, 3.6, 16.0), wp_mat)
+	_make_block(Vector3(12.5, 1.55, -12.0), Vector3(0.45, 3.6, 16.0), wp_mat)
+	_make_block(Vector3(0.0, 1.55, -16.0), Vector3(13.0, 3.6, 0.45), wp_mat)
+	_make_block(Vector3(-18.5, 1.55, -24.0), Vector3(10.0, 3.6, 0.45), wp_mat)
+	_make_block(Vector3(18.5, 1.55, -24.0), Vector3(10.0, 3.6, 0.45), wp_mat)
+	_make_block(Vector3(0.0, 1.55, -28.0), Vector3(0.45, 3.6, 10.0), wp_mat)
 
-	# WEST fake dead-end alcove (looks tempting with a flickering red 'NO EXIT' decoy door!)
-	_make_block(Vector3(-11.5, 1.55, -10.5), Vector3(10.0, 3.6, 0.45), wp_mat)
-	_make_block(Vector3(-12.2, 1.55, -16.0), Vector3(0.45, 3.6, 11.0), wp_mat)
-	_make_block(Vector3(-11.9, 1.2, -13.0), Vector3(0.18, 2.4, 1.5), door_mat)
-	var fake_sign := Label3D.new()
-	fake_sign.position = Vector3(-11.6, 2.68, -13.0)
-	fake_sign.rotation.y = PI * 0.5
-	fake_sign.text = "EXIT?"
-	fake_sign.font_size = 64
-	fake_sign.modulate = Color(1.0, 0.22, 0.18)
-	fake_sign.pixel_size = 0.006
-	add_child(fake_sign)
-	var fake_light := OmniLight3D.new()
-	fake_light.position = Vector3(-10.8, 2.3, -13.0)
-	fake_light.light_color = Color(1.0, 0.2, 0.16)
-	fake_light.light_energy = 1.6
-	fake_light.omni_range = 7.0
-	add_child(fake_light)
-
-	# EAST true hallway (z=-15.5 -> run East to x=12, then turn North to z=-34!)
-	_make_block(Vector3(10.5, 1.55, -10.5), Vector3(12.0, 3.6, 0.45), wp_mat)
-	_make_block(Vector3(7.0, 1.55, -24.5), Vector3(0.45, 3.6, 18.0), wp_mat)
-	_make_block(Vector3(16.5, 1.55, -24.5), Vector3(0.45, 3.6, 18.0), wp_mat)
-
-	# Pillars along corridors for spooky sightline breaks & weaving
+	# Repeating yellow office pillars
 	for p in [
-		Vector3(-1.4, 1.55, -4.5),
-		Vector3(1.4, 1.55, -9.5),
-		Vector3(9.5, 1.55, -13.0),
-		Vector3(13.8, 1.55, -21.0),
-		Vector3(10.0, 1.55, -28.0),
+		Vector3(-7.8, 1.55, -7.5), Vector3(7.8, 1.55, -7.5),
+		Vector3(-7.8, 1.55, -22.5), Vector3(7.8, 1.55, -22.5),
+		Vector3(-18.5, 1.55, -9.5), Vector3(18.5, 1.55, -9.5),
+		Vector3(0.0, 1.55, -9.0), Vector3(-16.0, 1.55, -31.5),
+		Vector3(16.0, 1.55, -31.5),
 	]:
-		_make_block(p, Vector3(0.82, 3.2, 0.82), wp_mat)
+		_make_block(p, Vector3(0.88, 3.2, 0.88), wp_mat)
 
-	# Overhead fluorescent lights (mix of steady & eerie flickering!)
-	_add_ceiling_lamp(Vector3(0, 3.09, 6.0), false)
-	_add_ceiling_lamp(Vector3(0, 3.09, -1.5), true)
-	_add_ceiling_lamp(Vector3(0, 3.09, -9.5), true)
-	_add_ceiling_lamp(Vector3(-7.0, 3.09, -13.0), true)
-	_add_ceiling_lamp(Vector3(7.5, 3.09, -13.0), false)
-	_add_ceiling_lamp(Vector3(12.0, 3.09, -20.0), true)
-	_add_ceiling_lamp(Vector3(12.0, 3.09, -27.5), false)
+	# THREE identical EXIT doors mounted flush onto outer walls — ONE random door is real each visit!
+	var real_idx := randi() % 3
+	_build_backrooms_door(Vector3(-24.2, 0.0, -16.0), PI * 0.5, real_idx == 0)   # Far West wall
+	_build_backrooms_door(Vector3(24.2, 0.0, -16.0), -PI * 0.5, real_idx == 1)   # Far East wall
+	_build_backrooms_door(Vector3(0.0, 0.0, -38.2), 0.0, real_idx == 2)          # Far North wall
 
-	# REAL glowing green EXIT door at the end of the East-North turn!
-	_make_block(Vector3(12.0, 1.2, -36.5), Vector3(1.8, 2.4, 0.2), door_mat)
-	_exit_pos = Vector3(12.0, 0.0, -35.2)
-
-	var exit_sign := Label3D.new()
-	exit_sign.position = Vector3(12.0, 2.72, -36.3)
-	exit_sign.text = "EXIT"
-	exit_sign.font_size = 84
-	exit_sign.modulate = Color(0.26, 1.0, 0.44)
-	exit_sign.pixel_size = 0.0068
-	add_child(exit_sign)
-
-	var elight := OmniLight3D.new()
-	elight.position = Vector3(12.0, 2.3, -34.2)
-	elight.light_color = Color(0.25, 1.0, 0.45)
-	elight.light_energy = 4.2
-	elight.omni_range = 14.0
-	add_child(elight)
+	# Sparse dim flickering fluorescent ceiling panels scattered across the floor
+	var lamp_spots := [
+		[Vector3(0, 3.09, 6.0), 0.35, false],
+		[Vector3(0, 3.09, -2.5), 0.48, true],
+		[Vector3(-8.5, 3.09, -14.0), 0.28, true],
+		[Vector3(8.5, 3.09, -14.0), 0.32, false],
+		[Vector3(-18.5, 3.09, -16.0), 0.40, true],
+		[Vector3(18.5, 3.09, -16.0), 0.38, true],
+		[Vector3(0, 3.09, -22.5), 0.24, true],
+		[Vector3(-9.5, 3.09, -31.5), 0.30, false],
+		[Vector3(9.5, 3.09, -31.5), 0.34, true],
+	]
+	for ls in lamp_spots:
+		_add_ceiling_lamp(ls[0], ls[1], ls[2])
 
 
 func _spawn_entities() -> void:
 	player = PlayerController.new()
-	player.position = Vector3(0, 0.05, 0.0)
+	player.position = Vector3(0, 0.05, 2.0)
 	player.rotation.y = 0.0
 	player.flashlight_on = false
 	add_child(player)
 	player.flashlight.visible = false
 	player.capture_mouse()
 
-	# Spawn Jeremy far behind with a fair 2.5s headstart!
 	jeremy = JeremyMonster.new()
 	add_child(jeremy)
-	jeremy.summon(Vector3(0, 0, 14.2), 2.75, 2.5)
+	jeremy.summon(Vector3(0, 0, 14.5), 2.52, 2.8)
 	jeremy.touched_player.connect(_on_caught_in_dream)
 
 	var cl := CanvasLayer.new()
 	add_child(cl)
 
-	var top := Label.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_top = 48
-	top.offset_bottom = 94
-	top.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	top.text = "FIND THE REAL EXIT"
-	top.add_theme_font_size_override("font_size", 28)
-	top.add_theme_color_override("font_color", Color(1.0, 0.96, 0.72))
-	top.add_theme_color_override("font_outline_color", Color(0.18, 0.14, 0.04, 0.9))
-	top.add_theme_constant_override("outline_size", 5)
-	cl.add_child(top)
+	_prompt_label = Label.new()
+	_prompt_label.set_anchors_preset(Control.PRESET_CENTER)
+	_prompt_label.offset_left = -200
+	_prompt_label.offset_right = 200
+	_prompt_label.offset_top = 34
+	_prompt_label.offset_bottom = 68
+	_prompt_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_label.add_theme_font_size_override("font_size", 18)
+	_prompt_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.80))
+	cl.add_child(_prompt_label)
+
+	_msg_label = Label.new()
+	_msg_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_msg_label.offset_top = 48
+	_msg_label.offset_bottom = 92
+	_msg_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_msg_label.add_theme_font_size_override("font_size", 22)
+	_msg_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.72))
+	cl.add_child(_msg_label)
+
+	player.interaction_changed.connect(func(txt: String): _prompt_label.text = txt)
+	player.interacted_target.connect(func(target: Node, hb: BoxItem):
+		if target is Interactable:
+			(target as Interactable).trigger(hb)
+	)
 
 
-func _process(delta: float) -> void:
+func _try_door(is_real: bool) -> void:
 	if _closing:
 		return
-	_elapsed += delta
-	var prox := jeremy.tick_jeremy(delta, player.global_position)
-	player.add_shake(prox * 0.015)
-
-	# Erratic flickering ceiling fluorescents
-	for i in range(_flicker_lights.size()):
-		if randf() < 0.06:
-			var on := randf() > 0.45
-			_flicker_lights[i].light_energy = 1.9 if on else 0.18
-			var pm := _flicker_panels[i].material_override as StandardMaterial3D
-			if pm:
-				pm.emission_energy_multiplier = 2.4 if on else 0.1
-
-	# Occasional unsettling distant knock
-	_knock_timer -= delta
-	if _knock_timer <= 0.0:
-		_knock_timer = randf_range(4.0, 7.5)
-		AudioManager.play_sfx_3d(
-			"res://assets/sfx/pink_heartbeat_tap.wav",
-			player.global_position + Vector3(randf_range(-8, 8), 1.4, randf_range(-8, 8)),
-			self, -10.0, 22.0, randf_range(0.7, 1.05)
-		)
-
-	if player.global_position.distance_to(_exit_pos) < 2.2:
+	if is_real:
 		_closing = true
 		player.controls_locked = true
 		AudioManager.stop_ambience()
 		AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -2.0)
 		await get_tree().create_timer(0.45).timeout
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	else:
+		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0, 0.85)
+		player.add_shake(0.05)
+		_msg_label.text = "Locked."
+		_msg_timer = 2.0
+
+
+func _process(delta: float) -> void:
+	if _closing:
+		return
+	if _msg_timer > 0.0:
+		_msg_timer -= delta
+		if _msg_timer <= 0.0:
+			_msg_label.text = ""
+
+	var prox := jeremy.tick_jeremy(delta, player.global_position)
+	player.add_shake(prox * 0.015)
+
+	for i in range(_flicker_lights.size()):
+		if randf() < 0.06:
+			var on := randf() > 0.45
+			_flicker_lights[i].light_energy = 0.50 if on else 0.04
+			var pm := _flicker_panels[i].material_override as StandardMaterial3D
+			if pm:
+				pm.emission_energy_multiplier = 0.85 if on else 0.05
+
+	_knock_timer -= delta
+	if _knock_timer <= 0.0:
+		_knock_timer = randf_range(4.0, 7.5)
+		AudioManager.play_sfx_3d(
+			"res://assets/sfx/pink_heartbeat_tap.wav",
+			player.global_position + Vector3(randf_range(-10, 10), 1.4, randf_range(-10, 10)),
+			self, -10.0, 24.0, randf_range(0.7, 1.05)
+		)
 
 
 func _on_caught_in_dream() -> void:
