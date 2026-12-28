@@ -104,6 +104,9 @@ var dream_return_wing_b_power: bool = true
 var dream_return_vending_spent: int = 0
 var dream_return_candies: Array = []
 
+## Transient preview override for testing endings (-1 = normal save check, 1 = Ending 1, 0 = Ending 2).
+var ending_preview_override: int = -1
+
 ## Game over / ending reason displayed on the status screen.
 var end_reason_title: String = ""
 var end_reason_body: String = ""

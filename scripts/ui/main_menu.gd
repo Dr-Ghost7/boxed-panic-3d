@@ -10,13 +10,13 @@ var _camera: Camera3D
 var _cam_t: float = 0.0
 var _cash_lbl: Label
 var _level_lbl: Label
+var _shop_backdrop: ColorRect
 var _shop_panel: PanelContainer
 var _shop_grid: GridContainer
 var _shop_cash_lbl: Label
 var _settings: SettingsPanel
 
-const ACCENT := Color(0.88, 0.70, 0.24)
-const PANEL_BG := Color(0.055, 0.06, 0.07, 0.88)
+const ACCENT := UIStyle.ACCENT_AMBER
 
 
 func _ready() -> void:
@@ -82,7 +82,7 @@ func _build_3d_backdrop() -> void:
 	floor_mesh.material_override = fmat
 	root.add_child(floor_mesh)
 
-	# Lonely unlabeled cardboard box slightly right-of-center so UI frames it cleanly!
+	# Lonely cardboard box stamped with the S.O.R.T. logo on its visible front-left face!
 	var box := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.92, 0.76, 0.92)
@@ -98,17 +98,53 @@ func _build_3d_backdrop() -> void:
 	box.material_override = bmat
 	root.add_child(box)
 
-	# Flickering overhead spotlight focused tightly onto the box
+	if ResourceLoader.exists("res://assets/textures/sort_logo.png"):
+		var logo_tex: Texture2D = load("res://assets/textures/sort_logo.png")
+		var lmat := StandardMaterial3D.new()
+		lmat.albedo_texture = logo_tex
+		lmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		lmat.roughness = 0.86
+		lmat.albedo_color = Color(0.92, 0.90, 0.86)  # Slightly matte so it feels printed on cardboard
+
+		# Main logo printed on the front-left (-X) face pointing toward the camera & light
+		var decal_l := MeshInstance3D.new()
+		var qm_l := QuadMesh.new()
+		qm_l.size = Vector2(0.48, 0.48)
+		decal_l.mesh = qm_l
+		decal_l.position = Vector3(-0.465, 0.02, 0.0)
+		decal_l.rotation.y = -PI * 0.5
+		decal_l.material_override = lmat
+		box.add_child(decal_l)
+
+		# Secondary smaller logo on the front-right (+Z) face
+		var decal_f := MeshInstance3D.new()
+		var qm_f := QuadMesh.new()
+		qm_f.size = Vector2(0.42, 0.42)
+		decal_f.mesh = qm_f
+		decal_f.position = Vector3(0.0, 0.02, 0.465)
+		decal_f.material_override = lmat
+		box.add_child(decal_f)
+
+	# Flickering overhead-front spotlight focused onto the box (angled slightly forward so box sides & logo are lit!)
 	_spot = SpotLight3D.new()
-	_spot.position = Vector3(1.15, 5.2, 0.45)
-	_spot.look_at_from_position(Vector3(1.15, 5.2, 0.45), Vector3(1.15, 0.35, 0.0), Vector3.FORWARD)
-	_spot.light_color = Color(1.0, 0.92, 0.76)
-	_spot.light_energy = 7.5
-	_spot.spot_range = 12.0
-	_spot.spot_angle = 26.0
-	_spot.spot_angle_attenuation = 1.65
+	_spot.position = Vector3(0.35, 4.95, 2.05)
+	_spot.look_at_from_position(_spot.position, Vector3(1.15, 0.35, 0.0), Vector3.UP)
+	_spot.light_color = Color(1.0, 0.92, 0.78)
+	_spot.light_energy = 8.2
+	_spot.spot_range = 12.5
+	_spot.spot_angle = 29.0
+	_spot.spot_angle_attenuation = 1.45
 	_spot.shadow_enabled = true
 	root.add_child(_spot)
+
+	# Subtle low front fill light so the cardboard sides & printed S.O.R.T. logo never crush to pure black
+	var box_fill := OmniLight3D.new()
+	box_fill.position = Vector3(-0.25, 1.15, 2.35)
+	box_fill.light_color = Color(0.96, 0.90, 0.80)
+	box_fill.light_energy = 1.35
+	box_fill.omni_range = 6.2
+	box_fill.shadow_enabled = false
+	root.add_child(box_fill)
 
 	# Drifting dust mote particles inside the spotlight cone!
 	var dust := CPUParticles3D.new()
@@ -143,108 +179,96 @@ func _build_3d_backdrop() -> void:
 
 
 func _build_ui() -> void:
-	# Subtle edge vignette frame
-	var top_bar := ColorRect.new()
-	top_bar.color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.55)
-	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 3
-	add_child(top_bar)
-
-	var bot_bar := ColorRect.new()
-	bot_bar.color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.40)
-	bot_bar.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bot_bar.offset_top = -3
-	add_child(bot_bar)
-
-	# Top-left corner: Cash badge
+	# Top-left corner: Cash readout
 	var cash_box := _make_corner_pill()
-	cash_box.position = Vector2(28, 24)
+	cash_box.position = Vector2(30, 26)
 	_cash_lbl = Label.new()
+	_cash_lbl.add_theme_font_override("font", UIStyle.slim_font())
 	_cash_lbl.add_theme_font_size_override("font_size", 18)
-	_cash_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.40))
+	_cash_lbl.add_theme_color_override("font_color", ACCENT)
 	cash_box.add_child(_cash_lbl)
 	add_child(cash_box)
 
-	# Top-right corner: Last/Saved level badge
+	# Top-right corner: Current night readout
 	var lvl_box := _make_corner_pill()
 	lvl_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	lvl_box.offset_left = -220
-	lvl_box.offset_right = -28
-	lvl_box.offset_top = 24
-	lvl_box.offset_bottom = 68
+	lvl_box.offset_left = -168
+	lvl_box.offset_right = -30
+	lvl_box.offset_top = 26
+	lvl_box.offset_bottom = 66
 	_level_lbl = Label.new()
 	_level_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_level_lbl.add_theme_font_override("font", UIStyle.slim_font())
 	_level_lbl.add_theme_font_size_override("font_size", 16)
-	_level_lbl.add_theme_color_override("font_color", Color(0.88, 0.90, 0.86))
+	_level_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	lvl_box.add_child(_level_lbl)
 	add_child(lvl_box)
 
-	# Left-aligned sleek title + buttons (keeps the right-side spotlighted 3D box clear!)
+	# Left-aligned minimal title + monochrome button stack (keeps the spotlighted 3D box clear)
 	var left := VBoxContainer.new()
 	left.set_anchors_preset(Control.PRESET_CENTER_LEFT)
-	left.offset_left = 72
-	left.offset_right = 432
-	left.offset_top = -210
-	left.offset_bottom = 220
-	left.add_theme_constant_override("separation", 12)
+	left.offset_left = 76
+	left.offset_right = 386
+	left.offset_top = -175
+	left.offset_bottom = 205
+	left.add_theme_constant_override("separation", 10)
 	add_child(left)
 
+	var slim := UIStyle.slim_font()
 	var sub := Label.new()
-	sub.text = "SUB-LEVEL 04  //  NIGHT SHIFT"
+	sub.text = "S.O.R.T."
+	sub.add_theme_font_override("font", slim)
 	sub.add_theme_font_size_override("font_size", 13)
-	sub.add_theme_color_override("font_color", Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.92))
+	sub.add_theme_color_override("font_color", Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.90))
 	left.add_child(sub)
 
 	var title := Label.new()
 	title.text = "BOXED PANIC"
-	title.add_theme_font_size_override("font_size", 48)
-	title.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92))
-	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
-	title.add_theme_constant_override("outline_size", 4)
+	title.add_theme_font_override("font", slim)
+	title.add_theme_font_size_override("font_size", 50)
+	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.65))
+	title.add_theme_constant_override("outline_size", 3)
 	left.add_child(title)
 
-	var tag := Label.new()
-	tag.text = "3D"
-	tag.add_theme_font_size_override("font_size", 20)
-	tag.add_theme_color_override("font_color", Color(0.72, 0.74, 0.70))
-	left.add_child(tag)
-
 	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 14)
+	sp.custom_minimum_size = Vector2(0, 18)
 	left.add_child(sp)
 
 	if GameState.has_save:
-		var btn_cont := _make_styled_button("CONTINUE  —  NIGHT %d" % GameState.current_night, Color(0.16, 0.30, 0.20, 0.92), Color(0.45, 0.86, 0.54))
+		var btn_cont := _make_styled_button("CONTINUE   NIGHT  %d" % GameState.current_night)
 		btn_cont.pressed.connect(func():
 			GameState.clear_dream_snapshot()
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 		)
 		left.add_child(btn_cont)
 
-	var btn_new := _make_styled_button("NEW CONTRACT", Color(0.10, 0.11, 0.13, 0.90), ACCENT)
+	var btn_new := _make_styled_button("NEW SHIFT")
 	btn_new.pressed.connect(func():
 		GameState.reset_new_run()
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 	)
 	left.add_child(btn_new)
 
-	var btn_shop := _make_styled_button("LOCKER SHOP", Color(0.12, 0.11, 0.10, 0.90), ACCENT)
+	var btn_shop := _make_styled_button("SHOP")
 	btn_shop.pressed.connect(func():
 		_rebuild_shop()
+		_shop_backdrop.visible = true
 		_shop_panel.visible = true
 	)
 	left.add_child(btn_shop)
 
-	var btn_settings := _make_styled_button("SETTINGS", Color(0.10, 0.11, 0.13, 0.90), Color(0.62, 0.66, 0.70))
+	var btn_settings := _make_styled_button("SETTINGS")
 	btn_settings.pressed.connect(func():
 		_settings.visible = true
 	)
 	left.add_child(btn_settings)
 
-	var btn_quit := _make_styled_button("QUIT", Color(0.18, 0.08, 0.08, 0.90), Color(0.84, 0.34, 0.32))
+	var btn_quit := _make_styled_button("QUIT")
 	btn_quit.pressed.connect(func(): get_tree().quit())
 	left.add_child(btn_quit)
 
+	_build_creator_badge()
 	_build_shop_panel()
 
 	_settings = SettingsPanel.new()
@@ -254,67 +278,108 @@ func _build_ui() -> void:
 	_refresh_corners()
 
 
+func _build_creator_badge() -> void:
+	# Clean clickable bottom-right creator badge linking to Miss_StaticMoth's itch.io page
+	var btn := Button.new()
+	btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	btn.offset_left = -222
+	btn.offset_right = -28
+	btn.offset_top = -74
+	btn.offset_bottom = -24
+	btn.tooltip_text = "https://missstaticmoth.itch.io/"
+	UIStyle.style_button(btn, true, 13, Vector2(194, 50))
+	btn.pressed.connect(func():
+		OS.shell_open("https://missstaticmoth.itch.io/")
+	)
+	add_child(btn)
+
+	var hb := HBoxContainer.new()
+	hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hb.offset_left = 8
+	hb.offset_right = -10
+	hb.offset_top = 6
+	hb.offset_bottom = -6
+	hb.add_theme_constant_override("separation", 10)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(hb)
+
+	if ResourceLoader.exists("res://assets/textures/creator_pfp.png"):
+		var pfp := TextureRect.new()
+		pfp.texture = load("res://assets/textures/creator_pfp.png")
+		pfp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pfp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pfp.custom_minimum_size = Vector2(36, 36)
+		pfp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(pfp)
+
+	var info := VBoxContainer.new()
+	info.alignment = BoxContainer.ALIGNMENT_CENTER
+	info.add_theme_constant_override("separation", 0)
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(info)
+
+	var name_lbl := Label.new()
+	name_lbl.text = "Miss_StaticMoth"
+	name_lbl.add_theme_font_override("font", UIStyle.slim_font())
+	name_lbl.add_theme_font_size_override("font_size", 14)
+	name_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_child(name_lbl)
+
+	var by_lbl := Label.new()
+	by_lbl.text = "itch.io"
+	by_lbl.add_theme_font_override("font", UIStyle.slim_font())
+	by_lbl.add_theme_font_size_override("font_size", 11)
+	by_lbl.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	by_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.add_child(by_lbl)
+
+	btn.mouse_entered.connect(func():
+		name_lbl.add_theme_color_override("font_color", UIStyle.TEXT_DARK)
+		by_lbl.add_theme_color_override("font_color", Color(0.22, 0.22, 0.24))
+	)
+	btn.mouse_exited.connect(func():
+		name_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+		by_lbl.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	)
+
+
 func _make_corner_pill() -> PanelContainer:
 	var pc := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = PANEL_BG
-	sb.border_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.62)
-	sb.set_border_width_all(1)
-	sb.set_content_margin_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.set_corner_radius_all(3)
+	var sb := UIStyle.panel_style(0.76, 8, 0.16)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 16
 	pc.add_theme_stylebox_override("panel", sb)
 	return pc
 
 
-func _make_styled_button(txt: String, bg: Color, accent: Color) -> Button:
+func _make_styled_button(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(320, 44)
-	b.add_theme_font_size_override("font_size", 16)
-	b.add_theme_color_override("font_color", Color(0.95, 0.94, 0.90))
-	b.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.90))
-
-	var norm := StyleBoxFlat.new()
-	norm.bg_color = bg
-	norm.border_color = Color(accent.r, accent.g, accent.b, 0.55)
-	norm.border_width_left = 4
-	norm.border_width_top = 1
-	norm.border_width_right = 1
-	norm.border_width_bottom = 1
-	norm.content_margin_left = 18
-	norm.set_corner_radius_all(2)
-	b.add_theme_stylebox_override("normal", norm)
-
-	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = bg.lightened(0.16)
-	hov.border_color = accent
-	hov.border_width_left = 6
-	b.add_theme_stylebox_override("hover", hov)
-
-	var prs := norm.duplicate() as StyleBoxFlat
-	prs.bg_color = bg.darkened(0.18)
-	prs.border_color = accent.lightened(0.25)
-	b.add_theme_stylebox_override("pressed", prs)
+	UIStyle.style_button(b, true, 16, Vector2(280, 42))
 	return b
 
 
 func _build_shop_panel() -> void:
+	# Dimmed modal backdrop prevents background text from bleeding through behind shop cards
+	_shop_backdrop = ColorRect.new()
+	_shop_backdrop.color = Color(0.01, 0.01, 0.014, 0.78)
+	_shop_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shop_backdrop.visible = false
+	_shop_backdrop.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			_shop_backdrop.visible = false
+			_shop_panel.visible = false
+	)
+	add_child(_shop_backdrop)
+
 	_shop_panel = PanelContainer.new()
 	_shop_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_shop_panel.offset_left = -380
-	_shop_panel.offset_right = 380
-	_shop_panel.offset_top = -230
-	_shop_panel.offset_bottom = 230
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.055, 0.06, 0.07, 0.96)
-	sb.border_color = ACCENT
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(26)
-	sb.set_corner_radius_all(4)
-	_shop_panel.add_theme_stylebox_override("panel", sb)
+	_shop_panel.offset_left = -398
+	_shop_panel.offset_right = 398
+	_shop_panel.offset_top = -256
+	_shop_panel.offset_bottom = 256
+	_shop_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.98, 28, 0.24))
 	_shop_panel.visible = false
 	add_child(_shop_panel)
 
@@ -323,34 +388,41 @@ func _build_shop_panel() -> void:
 	_shop_panel.add_child(vb)
 
 	var hdr := Label.new()
-	hdr.text = "LOCKER SHOP"
+	hdr.text = "SHOP"
 	hdr.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_override("font", UIStyle.slim_font())
 	hdr.add_theme_font_size_override("font_size", 26)
-	hdr.add_theme_color_override("font_color", ACCENT)
+	hdr.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	vb.add_child(hdr)
 
 	_shop_cash_lbl = Label.new()
 	_shop_cash_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_shop_cash_lbl.add_theme_font_size_override("font_size", 17)
-	_shop_cash_lbl.add_theme_color_override("font_color", Color(0.95, 0.86, 0.44))
+	_shop_cash_lbl.add_theme_font_override("font", UIStyle.slim_font())
+	_shop_cash_lbl.add_theme_font_size_override("font_size", 18)
+	_shop_cash_lbl.add_theme_color_override("font_color", ACCENT)
 	vb.add_child(_shop_cash_lbl)
+
+	vb.add_child(UIStyle.hairline_divider(0.14))
 
 	_shop_grid = GridContainer.new()
 	_shop_grid.columns = 3
-	_shop_grid.add_theme_constant_override("h_separation", 12)
-	_shop_grid.add_theme_constant_override("v_separation", 12)
+	_shop_grid.add_theme_constant_override("h_separation", 14)
+	_shop_grid.add_theme_constant_override("v_separation", 14)
 	vb.add_child(_shop_grid)
 
-	var close_btn := _make_styled_button("CLOSE", Color(0.14, 0.14, 0.16), ACCENT)
-	close_btn.alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	close_btn.custom_minimum_size = Vector2(200, 38)
+	var close_btn := Button.new()
+	close_btn.text = "CLOSE"
+	UIStyle.style_button(close_btn, false, 15, Vector2(180, 38))
 	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	close_btn.pressed.connect(func(): _shop_panel.visible = false)
+	close_btn.pressed.connect(func():
+		_shop_backdrop.visible = false
+		_shop_panel.visible = false
+	)
 	vb.add_child(close_btn)
 
 
 func _rebuild_shop() -> void:
-	_shop_cash_lbl.text = "BANKED CASH: $%d" % GameState.money
+	_shop_cash_lbl.text = "$%d" % GameState.money
 	for c in _shop_grid.get_children():
 		c.queue_free()
 
@@ -359,58 +431,22 @@ func _rebuild_shop() -> void:
 		var lvl: int = int(GameState.upgrades.get(id, 0))
 		var max_lvl: int = int(item["max_level"])
 		var cost: int = GameState.get_upgrade_cost(id)
-
-		var pc := PanelContainer.new()
-		pc.custom_minimum_size = Vector2(220, 118)
-		var psb := StyleBoxFlat.new()
-		psb.bg_color = Color(0.09, 0.10, 0.11)
-		psb.border_color = Color(ACCENT.r, ACCENT.g, ACCENT.b, 0.42)
-		psb.set_border_width_all(1)
-		psb.set_content_margin_all(10)
-		psb.set_corner_radius_all(3)
-		pc.add_theme_stylebox_override("panel", psb)
-
-		var ivb := VBoxContainer.new()
-		ivb.add_theme_constant_override("separation", 6)
-		pc.add_child(ivb)
-
-		var nm := Label.new()
-		nm.text = "%s (%d/%d)" % [item["name"], lvl, max_lvl]
-		nm.add_theme_font_size_override("font_size", 14)
-		nm.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
-		ivb.add_child(nm)
-
-		var ds := Label.new()
-		ds.text = item["desc"]
-		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ds.add_theme_font_size_override("font_size", 12)
-		ds.add_theme_color_override("font_color", Color(0.72, 0.74, 0.72))
-		ivb.add_child(ds)
-
-		var btn := Button.new()
-		if cost < 0:
-			btn.text = "OWNED"
-			btn.disabled = true
-		else:
-			btn.text = "BUY  $%d" % cost
-			btn.disabled = GameState.money < cost
-			var id_copy: String = id
-			btn.pressed.connect(func():
-				if GameState.try_buy_upgrade(id_copy):
-					AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
-					_refresh_corners()
-					_rebuild_shop()
-			)
-		ivb.add_child(btn)
-		_shop_grid.add_child(pc)
+		var id_copy: String = id
+		var card := UIStyle.build_shop_card(item, lvl, max_lvl, cost, GameState.money >= cost, func():
+			if GameState.try_buy_upgrade(id_copy):
+				AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
+				_refresh_corners()
+				_rebuild_shop()
+		)
+		_shop_grid.add_child(card)
 
 
 func _refresh_corners() -> void:
-	_cash_lbl.text = "CASH  $%d" % GameState.money
+	_cash_lbl.text = "$%d" % GameState.money
 	if GameState.has_save:
-		_level_lbl.text = "NIGHT  %d / %d" % [GameState.current_night, GameState.MAX_NIGHT]
+		_level_lbl.text = "NIGHT  %d" % GameState.current_night
 	else:
-		_level_lbl.text = "NIGHT  1 / %d" % GameState.MAX_NIGHT
+		_level_lbl.text = "NIGHT  1"
 
 
 func _process(delta: float) -> void:

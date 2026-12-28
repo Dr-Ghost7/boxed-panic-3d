@@ -1,7 +1,6 @@
 extends PanelContainer
 class_name SettingsPanel
-## Reusable Settings panel (Master Volume, Music Volume, Mouse Sensitivity, Keybinds).
-## Works in both the Main Menu and the in-game Pause Menu.
+## Reusable monochrome Settings panel (Audio, Mouse Look, Keybinds).
 
 signal closed()
 
@@ -18,38 +17,25 @@ var _listening_action: String = ""
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_anchors_preset(Control.PRESET_CENTER)
-	offset_left = -290
-	offset_right = 290
-	offset_top = -255
-	offset_bottom = 255
+	offset_left = -280
+	offset_right = 280
+	offset_top = -245
+	offset_bottom = 245
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.055, 0.06, 0.07, 0.96)
-	sb.border_color = Color(0.88, 0.70, 0.24, 0.90)
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(26)
-	sb.set_corner_radius_all(3)
-	add_theme_stylebox_override("panel", sb)
+	add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 26, 0.26))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	add_child(vb)
 
-	var sub_h := Label.new()
-	sub_h.text = "SUB-LEVEL 04  //  CONFIGURATION"
-	sub_h.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	sub_h.add_theme_font_size_override("font_size", 11)
-	sub_h.add_theme_color_override("font_color", Color(0.88, 0.70, 0.24, 0.85))
-	vb.add_child(sub_h)
-
 	var title := Label.new()
 	title.text = "SETTINGS"
 	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", UIStyle.slim_font())
 	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92))
+	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	vb.add_child(title)
 
-	# Master Volume
 	var m_row := _make_slider_row("Master Volume", 0.0, 2.0, 0.05, GameState.master_volume)
 	_master_slider = m_row["slider"]
 	_master_val = m_row["label"]
@@ -62,7 +48,6 @@ func _ready() -> void:
 	_master_val.text = "%d%%" % int(round(GameState.master_volume * 100.0))
 	vb.add_child(m_row["node"])
 
-	# Music Volume
 	var mu_row := _make_slider_row("Music Volume", 0.0, 1.5, 0.05, GameState.music_volume)
 	_music_slider = mu_row["slider"]
 	_music_val = mu_row["label"]
@@ -75,7 +60,6 @@ func _ready() -> void:
 	_music_val.text = "%d%%" % int(round(GameState.music_volume * 100.0))
 	vb.add_child(mu_row["node"])
 
-	# Mouse Sensitivity
 	var s_row := _make_slider_row("Mouse Look", 0.0008, 0.006, 0.0002, GameState.mouse_sensitivity)
 	_sens_slider = s_row["slider"]
 	_sens_val = s_row["label"]
@@ -91,10 +75,11 @@ func _ready() -> void:
 	vb.add_child(sep)
 
 	var kh := Label.new()
-	kh.text = "KEYBINDS  (Click to rebind)"
+	kh.text = "CONTROLS"
 	kh.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	kh.add_theme_font_size_override("font_size", 14)
-	kh.add_theme_color_override("font_color", Color(0.76, 0.78, 0.74))
+	kh.add_theme_font_override("font", UIStyle.slim_font())
+	kh.add_theme_font_size_override("font_size", 13)
+	kh.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 	vb.add_child(kh)
 
 	var grid := GridContainer.new()
@@ -108,23 +93,31 @@ func _ready() -> void:
 		var lbl := Label.new()
 		lbl.text = str(entry["label"])
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		lbl.add_theme_font_size_override("font_size", 15)
+		lbl.add_theme_font_override("font", UIStyle.body_font())
+		lbl.add_theme_font_size_override("font_size", 14)
+		lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 		grid.add_child(lbl)
 
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(180, 28)
 		btn.text = GameState.get_action_bind_label(act)
+		UIStyle.style_button(btn, false, 13, Vector2(180, 28))
 		var act_copy: String = act
 		btn.pressed.connect(func(): _start_listening(act_copy))
 		grid.add_child(btn)
 		_bind_buttons[act] = btn
 
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 4)
+	vb.add_child(sp)
+
 	var bottom := HBoxContainer.new()
 	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 16)
+	bottom.add_theme_constant_override("separation", 14)
 	vb.add_child(bottom)
 
-	var btn_reset := _make_cfg_btn("RESET DEFAULTS", Color(0.14, 0.14, 0.16), Color(0.68, 0.70, 0.72))
+	var btn_reset := Button.new()
+	btn_reset.text = "RESET"
+	UIStyle.style_button(btn_reset, false, 14, Vector2(150, 38))
 	btn_reset.pressed.connect(func():
 		_listening_action = ""
 		GameState.reset_default_settings()
@@ -132,7 +125,9 @@ func _ready() -> void:
 	)
 	bottom.add_child(btn_reset)
 
-	var btn_done := _make_cfg_btn("DONE", Color(0.16, 0.28, 0.20), Color(0.88, 0.70, 0.24))
+	var btn_done := Button.new()
+	btn_done.text = "CLOSE"
+	UIStyle.style_button(btn_done, false, 14, Vector2(150, 38))
 	btn_done.pressed.connect(func():
 		_listening_action = ""
 		visible = false
@@ -141,34 +136,15 @@ func _ready() -> void:
 	bottom.add_child(btn_done)
 
 
-func _make_cfg_btn(txt: String, bg: Color, accent: Color) -> Button:
-	var b := Button.new()
-	b.text = txt
-	b.custom_minimum_size = Vector2(168, 38)
-	b.add_theme_font_size_override("font_size", 14)
-	var norm := StyleBoxFlat.new()
-	norm.bg_color = bg
-	norm.border_color = Color(accent.r, accent.g, accent.b, 0.62)
-	norm.border_width_left = 4
-	norm.border_width_top = 1
-	norm.border_width_right = 1
-	norm.border_width_bottom = 1
-	norm.set_corner_radius_all(2)
-	b.add_theme_stylebox_override("normal", norm)
-	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = bg.lightened(0.18)
-	hov.border_color = accent
-	b.add_theme_stylebox_override("hover", hov)
-	return b
-
-
 func _make_slider_row(label_txt: String, min_v: float, max_v: float, step_v: float, init_v: float) -> Dictionary:
 	var hb := HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	var lbl := Label.new()
 	lbl.text = label_txt
-	lbl.custom_minimum_size = Vector2(140, 0)
-	lbl.add_theme_font_size_override("font_size", 15)
+	lbl.custom_minimum_size = Vector2(130, 0)
+	lbl.add_theme_font_override("font", UIStyle.body_font())
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	hb.add_child(lbl)
 
 	var sl := HSlider.new()
@@ -177,12 +153,15 @@ func _make_slider_row(label_txt: String, min_v: float, max_v: float, step_v: flo
 	sl.step = step_v
 	sl.value = init_v
 	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UIStyle.style_slider(sl)
 	hb.add_child(sl)
 
 	var vl := Label.new()
-	vl.custom_minimum_size = Vector2(54, 0)
+	vl.custom_minimum_size = Vector2(52, 0)
 	vl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+	vl.add_theme_font_override("font", UIStyle.slim_font())
 	vl.add_theme_font_size_override("font_size", 14)
+	vl.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 	hb.add_child(vl)
 	return {"node": hb, "slider": sl, "label": vl}
 
@@ -191,7 +170,7 @@ func _start_listening(action: String) -> void:
 	_listening_action = action
 	for act in _bind_buttons.keys():
 		var b: Button = _bind_buttons[act]
-		b.text = "Press key..." if act == action else GameState.get_action_bind_label(act)
+		b.text = "PRESS KEY" if act == action else GameState.get_action_bind_label(act)
 
 
 func _input(event: InputEvent) -> void:

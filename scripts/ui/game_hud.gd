@@ -34,6 +34,12 @@ var _briefing_text: Label
 var _briefing_lines: Array = []
 var _briefing_idx: int = 0
 var _briefing_active: bool = false
+var _type_full_text: String = ""
+var _type_shown: float = 0.0
+var _type_last_char: int = 0
+var _voice_cooldown: float = 0.0
+var _slim_font: SystemFont
+var _dialogue_font: SystemFont
 
 var _pause_panel: PanelContainer
 var _settings_panel: SettingsPanel
@@ -45,6 +51,8 @@ var _flash_alpha: float = 0.0
 func _ready() -> void:
 	layer = 5
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_slim_font = UIStyle.slim_font()
+	_dialogue_font = UIStyle.body_font()
 
 	_rad_overlay = _make_overlay(Color(0.88, 0.78, 0.12, 0.0))
 	_danger_overlay = _make_overlay(Color(0.75, 0.06, 0.08, 0.0))
@@ -96,52 +104,52 @@ func _ready() -> void:
 	_repair_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_repair_bar_bg.add_child(_repair_bar_fill)
 
-	# Airy minimal top-left shift card
+	# Minimal top-left shift card
 	var card := PanelContainer.new()
 	card.position = Vector2(22, 20)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color(0.05, 0.06, 0.07, 0.56)
-	csb.border_color = Color(0.82, 0.68, 0.28, 0.42)
-	csb.set_border_width_all(1)
-	csb.set_content_margin_all(12)
-	csb.set_corner_radius_all(4)
+	var csb := UIStyle.panel_style(0.58, 12, 0.14)
 	card.add_theme_stylebox_override("panel", csb)
 	add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
+	vb.add_theme_constant_override("separation", 3)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(vb)
 
 	var top_row := HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 16)
+	top_row.add_theme_constant_override("separation", 14)
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(top_row)
 
-	_clock_label = _make_hud_label("22:00", 28, Color(0.98, 0.96, 0.90))
-	_night_label = _make_hud_label("NIGHT 1", 14, Color(0.90, 0.78, 0.40))
+	_clock_label = _make_hud_label("22:00", 26, UIStyle.TEXT_PRIMARY)
+	_clock_label.add_theme_font_override("font", _slim_font)
+	_night_label = _make_hud_label("NIGHT 1", 13, UIStyle.TEXT_MUTED)
+	_night_label.add_theme_font_override("font", _slim_font)
 	_night_label.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
 	top_row.add_child(_clock_label)
 	top_row.add_child(_night_label)
 
 	var bot_row := HBoxContainer.new()
-	bot_row.add_theme_constant_override("separation", 16)
+	bot_row.add_theme_constant_override("separation", 14)
 	bot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(bot_row)
 
-	_quota_label = _make_hud_label("0 / 11", 16, Color(0.70, 0.94, 0.74))
-	_cash_label = _make_hud_label("$0", 16, Color(0.84, 0.88, 0.82))
+	_quota_label = _make_hud_label("0 / 11", 15, UIStyle.TEXT_PRIMARY)
+	_quota_label.add_theme_font_override("font", _slim_font)
+	_cash_label = _make_hud_label("$0", 15, UIStyle.ACCENT_AMBER)
+	_cash_label.add_theme_font_override("font", _slim_font)
 	bot_row.add_child(_quota_label)
 	bot_row.add_child(_cash_label)
 
-	# Tiny unobtrusive top-right pause badge
-	var esc := _make_hud_label("ESC Menu · F Light", 13, Color(0.78, 0.80, 0.78, 0.62))
+	# Quiet top-right hint
+	var esc := _make_hud_label("ESC Menu   F Light", 12, Color(0.84, 0.84, 0.80, 0.38))
+	esc.add_theme_font_override("font", _slim_font)
 	esc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	esc.offset_left = -190
+	esc.offset_left = -180
 	esc.offset_right = -22
 	esc.offset_top = 20
-	esc.offset_bottom = 42
+	esc.offset_bottom = 40
 	esc.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(esc)
 
@@ -190,13 +198,7 @@ func _build_briefing_panel() -> void:
 	_briefing_panel.offset_right = -180
 	_briefing_panel.offset_top = -175
 	_briefing_panel.offset_bottom = -42
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.06, 0.07, 0.88)
-	sb.border_color = Color(0.88, 0.72, 0.24, 0.85)
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(22)
-	sb.set_corner_radius_all(4)
-	_briefing_panel.add_theme_stylebox_override("panel", sb)
+	_briefing_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.90, 22, 0.24))
 	_briefing_panel.visible = false
 
 	var vb := VBoxContainer.new()
@@ -204,23 +206,26 @@ func _build_briefing_panel() -> void:
 	_briefing_panel.add_child(vb)
 
 	_briefing_speaker = Label.new()
-	_briefing_speaker.text = "MARV  ·  NIGHT SUPERVISOR"
+	_briefing_speaker.text = "MANAGER"
 	_briefing_speaker.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_briefing_speaker.add_theme_font_size_override("font_size", 14)
-	_briefing_speaker.add_theme_color_override("font_color", Color(0.95, 0.76, 0.28))
+	_briefing_speaker.add_theme_font_override("font", _slim_font)
+	_briefing_speaker.add_theme_font_size_override("font_size", 13)
+	_briefing_speaker.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
 	vb.add_child(_briefing_speaker)
 
 	_briefing_text = Label.new()
 	_briefing_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_briefing_text.add_theme_font_override("font", _dialogue_font)
 	_briefing_text.add_theme_font_size_override("font_size", 18)
-	_briefing_text.add_theme_color_override("font_color", Color(0.95, 0.95, 0.90))
+	_briefing_text.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	vb.add_child(_briefing_text)
 
 	var foot := Label.new()
-	foot.text = "[SPACE / E] Continue"
+	foot.text = "[E] Next"
 	foot.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
-	foot.add_theme_font_size_override("font_size", 13)
-	foot.add_theme_color_override("font_color", Color(0.72, 0.72, 0.66))
+	foot.add_theme_font_override("font", _slim_font)
+	foot.add_theme_font_size_override("font_size", 12)
+	foot.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 	vb.add_child(foot)
 
 	add_child(_briefing_panel)
@@ -229,60 +234,53 @@ func _build_briefing_panel() -> void:
 func _build_pause_panel() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -210
-	_pause_panel.offset_right = 210
-	_pause_panel.offset_top = -185
-	_pause_panel.offset_bottom = 185
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.055, 0.06, 0.07, 0.95)
-	sb.border_color = Color(0.88, 0.70, 0.24, 0.88)
-	sb.set_border_width_all(2)
-	sb.set_content_margin_all(28)
-	sb.set_corner_radius_all(3)
-	_pause_panel.add_theme_stylebox_override("panel", sb)
+	_pause_panel.offset_left = -190
+	_pause_panel.offset_right = 190
+	_pause_panel.offset_top = -170
+	_pause_panel.offset_bottom = 170
+	_pause_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.95, 26, 0.24))
 	_pause_panel.visible = false
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 10)
 	_pause_panel.add_child(vb)
-
-	var sub := Label.new()
-	sub.text = "SUB-LEVEL 04  //  SHIFT HOLD"
-	sub.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_font_size_override("font_size", 11)
-	sub.add_theme_color_override("font_color", Color(0.88, 0.70, 0.24, 0.85))
-	vb.add_child(sub)
 
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92))
+	title.add_theme_font_override("font", _slim_font)
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	vb.add_child(title)
 
 	var note := Label.new()
-	note.text = "Leaving mid-shift restarts\nthis night from 22:00."
+	note.text = "Restarting resets this shift."
 	note.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 13)
-	note.add_theme_color_override("font_color", Color(0.70, 0.72, 0.68))
+	note.add_theme_font_override("font", _body_font_or_default())
+	note.add_theme_font_size_override("font_size", 12)
+	note.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 	vb.add_child(note)
 
-	var btn_resume := _make_pause_btn("RESUME SHIFT", Color(0.16, 0.28, 0.20), Color(0.45, 0.86, 0.54))
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 6)
+	vb.add_child(sp)
+
+	var btn_resume := _make_pause_btn("RESUME")
 	btn_resume.pressed.connect(func(): emit_signal("resume_requested"))
 	vb.add_child(btn_resume)
 
-	var btn_settings := _make_pause_btn("SETTINGS", Color(0.11, 0.12, 0.14), Color(0.88, 0.70, 0.24))
+	var btn_settings := _make_pause_btn("SETTINGS")
 	btn_settings.pressed.connect(func():
 		_pause_panel.visible = false
 		_settings_panel.visible = true
 	)
 	vb.add_child(btn_settings)
 
-	var btn_restart := _make_pause_btn("RESTART NIGHT", Color(0.12, 0.12, 0.14), Color(0.88, 0.70, 0.24))
+	var btn_restart := _make_pause_btn("RESTART")
 	btn_restart.pressed.connect(func(): emit_signal("restart_night_requested"))
 	vb.add_child(btn_restart)
 
-	var btn_menu := _make_pause_btn("MAIN MENU", Color(0.20, 0.09, 0.09), Color(0.86, 0.34, 0.32))
+	var btn_menu := _make_pause_btn("MAIN MENU")
 	btn_menu.pressed.connect(func(): emit_signal("return_menu_requested"))
 	vb.add_child(btn_menu)
 
@@ -297,24 +295,14 @@ func _build_pause_panel() -> void:
 	add_child(_settings_panel)
 
 
-func _make_pause_btn(txt: String, bg: Color, accent: Color) -> Button:
+func _body_font_or_default() -> Font:
+	return _dialogue_font if _dialogue_font != null else UIStyle.body_font()
+
+
+func _make_pause_btn(txt: String) -> Button:
 	var b := Button.new()
 	b.text = txt
-	b.custom_minimum_size = Vector2(0, 40)
-	b.add_theme_font_size_override("font_size", 15)
-	var norm := StyleBoxFlat.new()
-	norm.bg_color = bg
-	norm.border_color = Color(accent.r, accent.g, accent.b, 0.55)
-	norm.border_width_left = 4
-	norm.border_width_top = 1
-	norm.border_width_right = 1
-	norm.border_width_bottom = 1
-	norm.set_corner_radius_all(2)
-	b.add_theme_stylebox_override("normal", norm)
-	var hov := norm.duplicate() as StyleBoxFlat
-	hov.bg_color = bg.lightened(0.18)
-	hov.border_color = accent
-	b.add_theme_stylebox_override("hover", hov)
+	UIStyle.style_button(b, false, 15, Vector2(0, 40))
 	return b
 
 
@@ -363,13 +351,14 @@ func _build_glitch_overlay() -> void:
 	_glitch_code.offset_top = 24
 	_glitch_code.offset_bottom = 68
 	_glitch_code.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_glitch_code.text = "ERR_0x04 // SIGNAL LOST"
-	_glitch_code.add_theme_font_size_override("font_size", 24)
-	_glitch_code.add_theme_color_override("font_color", Color(1.0, 0.32, 0.28))
+	_glitch_code.text = "SIGNAL LOST"
+	_glitch_code.add_theme_font_override("font", _slim_font)
+	_glitch_code.add_theme_font_size_override("font_size", 22)
+	_glitch_code.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
 	_glitch_root.add_child(_glitch_code)
 
 
-func start_briefing(lines: Array, speaker_name: String = "MARV  ·  NIGHT SUPERVISOR") -> void:
+func start_briefing(lines: Array, speaker_name: String = "MANAGER") -> void:
 	if lines.is_empty():
 		emit_signal("briefing_finished")
 		return
@@ -377,9 +366,17 @@ func start_briefing(lines: Array, speaker_name: String = "MARV  ·  NIGHT SUPERV
 	_briefing_lines = lines.duplicate()
 	_briefing_idx = 0
 	_briefing_active = true
-	_briefing_text.text = str(_briefing_lines[0])
 	_briefing_panel.visible = true
 	AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -6.0)
+	_begin_typewriter(str(_briefing_lines[0]))
+
+
+func _begin_typewriter(line: String) -> void:
+	_type_full_text = line
+	_type_shown = 0.0
+	_type_last_char = 0
+	_voice_cooldown = 0.0
+	_briefing_text.text = ""
 
 
 func is_briefing_active() -> bool:
@@ -398,17 +395,33 @@ func trigger_death_glitch(err_title: String, duration: float = 1.15) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _briefing_active:
 		if event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
+			# If still typing, finish line immediately first (classic Undertale feel!)
+			if int(_type_shown) < _type_full_text.length():
+				_type_shown = float(_type_full_text.length())
+				_briefing_text.text = _type_full_text
+				return
 			_briefing_idx += 1
 			if _briefing_idx >= _briefing_lines.size():
 				_briefing_active = false
 				_briefing_panel.visible = false
 				emit_signal("briefing_finished")
 			else:
-				_briefing_text.text = str(_briefing_lines[_briefing_idx])
-				AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -10.0, 1.08)
+				_begin_typewriter(str(_briefing_lines[_briefing_idx]))
 
 
 func _process(delta: float) -> void:
+	# Undertale-style typewriter dialogue + gravelly radio voice blips!
+	if _briefing_active and int(_type_shown) < _type_full_text.length():
+		_type_shown = minf(float(_type_full_text.length()), _type_shown + delta * 36.0)
+		var count := int(_type_shown)
+		if count > _type_last_char:
+			_type_last_char = count
+			_briefing_text.text = _type_full_text.substr(0, count)
+			var ch := _type_full_text[count - 1]
+			_voice_cooldown -= delta
+			if ch != " " and ch != "." and ch != "," and ch != "!" and ch != "?" and (count % 2 == 1):
+				AudioManager.play_sfx("res://assets/sfx/boss_voice_blip.wav", -9.5, randf_range(0.88, 1.14))
+
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0:
@@ -435,10 +448,10 @@ func _process(delta: float) -> void:
 		_glitch_title.position.y = vp_size.y * 0.5 - 54 + randf_range(-12, 12)
 		_glitch_title.visible = randf() > 0.14
 		var codes := [
-			"ERR_0x04 // SIGNAL LOST",
-			"SUBLEVEL_04 :: NO PULSE",
-			"FATAL // FEED TERMINATED",
-			"0xDEAD // SHIFT VOID",
+			"SIGNAL LOST",
+			"CONNECTION TERMINATED",
+			"FEED OFFLINE",
+			"SHIFT VOID",
 		]
 		if randf() < 0.35:
 			_glitch_code.text = codes[randi() % codes.size()]
@@ -470,13 +483,13 @@ func update_stats(night_title: String, clock_str: String, sorted: int, quota: in
 	_clock_label.text = clock_str
 	if exit_open:
 		_quota_label.text = "EXIT OPEN"
-		_quota_label.add_theme_color_override("font_color", Color(0.35, 1.0, 0.55))
+		_quota_label.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
 	elif quota_met:
-		_quota_label.text = "QUOTA DONE"
-		_quota_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.42))
+		_quota_label.text = "DONE"
+		_quota_label.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
 	else:
-		_quota_label.text = "QUOTA %d/%d" % [sorted, quota]
-		_quota_label.add_theme_color_override("font_color", Color(0.72, 0.94, 0.76))
+		_quota_label.text = "%d / %d" % [sorted, quota]
+		_quota_label.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	_cash_label.text = "$%d" % cash
 
 

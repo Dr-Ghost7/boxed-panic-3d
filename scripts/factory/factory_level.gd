@@ -26,6 +26,7 @@ var hub_fixtures: Array[StandardMaterial3D] = []
 var wing_a_fixtures: Array[StandardMaterial3D] = []
 var wing_b_fixtures: Array[StandardMaterial3D] = []
 var _incin_fire_light: OmniLight3D
+var _intercom_led_mat: StandardMaterial3D
 var _vending_speed_boost: float = 0.0
 var _vending_tint_timer: float = 0.0
 var _candy_root: Node3D
@@ -50,7 +51,7 @@ var exit_lamp: MeshInstance3D
 var exit_light: OmniLight3D
 var clock_south_label_3d: Label3D
 var clock_south_glow: OmniLight3D
-var _recent_box_types: Array[String] = []
+var _box_deck: Array[String] = []
 
 # Automatic Wing Doors & Decontamination state
 var doors: Dictionary = {}  # "A" / "B" -> {panel, open_pos, closed_pos, is_open, sealed, decon_timer, decon_lamp, decon_pivot, decon_light, gas_mesh}
@@ -123,6 +124,7 @@ func _ready() -> void:
 	_build_exit_and_trash()
 	_build_break_shelf()
 	_build_rules_board()
+	_build_hub_speaker()
 	_build_architectural_details()
 	_build_monsters()
 	_spawn_player_and_hud()
@@ -135,7 +137,7 @@ func _ready() -> void:
 	else:
 		player.controls_locked = true
 		player.release_mouse()
-		hud.start_briefing(cfg.get("boss_lines", []), str(cfg.get("boss_speaker", "MARV  ·  NIGHT SUPERVISOR")))
+		hud.start_briefing(cfg.get("boss_lines", []), str(cfg.get("boss_speaker", "MANAGER")))
 
 
 func _create_materials() -> void:
@@ -664,6 +666,19 @@ func _build_wing_doors_and_decon() -> void:
 func _build_chute_and_rack() -> void:
 	# Massive vertical riveted-steel chute shaft rising solidly to the ceiling!
 	_make_box_solid(Vector3(0, 3.1, -5.65), Vector3(3.6, 3.3, 0.9), _mat_chute_steel, "walls")
+	# Subtle S.O.R.T. corporate emblem plaque bolted above the chute hood!
+	if ResourceLoader.exists("res://assets/textures/sort_logo.png"):
+		var s_logo := MeshInstance3D.new()
+		var slq := QuadMesh.new()
+		slq.size = Vector2(1.05, 1.05)
+		s_logo.mesh = slq
+		s_logo.position = Vector3(0.0, 3.92, -5.18)
+		var sl_mat := StandardMaterial3D.new()
+		sl_mat.albedo_texture = load("res://assets/textures/sort_logo.png")
+		sl_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sl_mat.roughness = 0.72
+		s_logo.material_override = sl_mat
+		add_child(s_logo)
 	# Side steel cheeks framing the chute drop mouth
 	_make_box_solid(Vector3(-1.62, 1.5, -5.45), Vector3(0.36, 1.9, 0.95), _mat_chute_steel, "walls")
 	_make_box_solid(Vector3(1.62, 1.5, -5.45), Vector3(0.36, 1.9, 0.95), _mat_chute_steel, "walls")
@@ -1270,67 +1285,13 @@ func _build_break_shelf() -> void:
 		handle_side.material_override = mug_mat
 		mug_root.add_child(handle_side)
 
-	# Interactive Squeaky Stitched Plushie (replaces pink stretched circle!)
+	# Interactive Squeaky Stitched Plushie (uses shared PlushieBuilder so Hub & Endings match 100%!)
 	if int(GameState.upgrades.get("desk_bobble", 0)) > 0:
-		_plushie_root = Node3D.new()
+		var built: Dictionary = PlushieBuilder.build("stub")
+		_plushie_root = built["root"]
 		_plushie_root.position = Vector3(-3.84, 0.90, 5.46)
 		_plushie_root.rotation.y = PI  # Faces toward Hub!
 		add_child(_plushie_root)
-
-		var cloth_mat := StandardMaterial3D.new()
-		cloth_mat.albedo_color = Color(0.62, 0.46, 0.44)  # Dusty muted rose fabric
-		cloth_mat.roughness = 0.96
-
-		var dark_stitch := StandardMaterial3D.new()
-		dark_stitch.albedo_color = Color(0.14, 0.12, 0.12)
-		dark_stitch.roughness = 0.9
-
-		# Plump torso
-		var body := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.16, 0.17, 0.12)
-		body.mesh = bm
-		body.position = Vector3(0, 0.085, 0)
-		body.material_override = cloth_mat
-		_plushie_root.add_child(body)
-		# Big stitched head
-		var head := MeshInstance3D.new()
-		var hm := BoxMesh.new()
-		hm.size = Vector3(0.18, 0.16, 0.15)
-		head.mesh = hm
-		head.position = Vector3(0, 0.24, 0.01)
-		head.rotation.z = -0.08
-		head.material_override = cloth_mat
-		_plushie_root.add_child(head)
-		# Floppy stubby ears
-		for ex in [-0.075, 0.075]:
-			var ear := MeshInstance3D.new()
-			var em := BoxMesh.new()
-			em.size = Vector3(0.055, 0.10, 0.04)
-			ear.mesh = em
-			ear.position = Vector3(ex, 0.34, 0.0)
-			ear.rotation.z = -ex * 3.2
-			ear.material_override = cloth_mat
-			_plushie_root.add_child(ear)
-		# Tiny button eyes
-		for ex in [-0.042, 0.042]:
-			var eye := MeshInstance3D.new()
-			var ebm := BoxMesh.new()
-			ebm.size = Vector3(0.024, 0.024, 0.018)
-			eye.mesh = ebm
-			eye.position = Vector3(ex, 0.25, 0.088)
-			eye.material_override = dark_stitch
-			_plushie_root.add_child(eye)
-		# Stubby arms & legs
-		for sx in [-0.10, 0.10]:
-			var arm := MeshInstance3D.new()
-			var am := BoxMesh.new()
-			am.size = Vector3(0.06, 0.09, 0.06)
-			arm.mesh = am
-			arm.position = Vector3(sx, 0.11, 0.02)
-			arm.rotation.z = sx * 3.5
-			arm.material_override = cloth_mat
-			_plushie_root.add_child(arm)
 
 		var p_inter := Interactable.new()
 		p_inter.setup("plushie", Vector3(0.32, 0.44, 0.30))
@@ -1362,29 +1323,46 @@ func _rebuild_candy_pile() -> void:
 		var col: Color = GameState.CANDY_FLAVORS[fidx]["col"]
 
 		var pos: Vector3
-		if i < 6 and int(GameState.upgrades.get("desk_mug", 0)) > 0:
-			# Inside & peeking over the rim of the coffee mug!
-			pos = Vector3(-4.42 + rr.randf_range(-0.048, 0.048), 0.96 + float(i) * 0.028, 5.48 + rr.randf_range(-0.048, 0.048))
-		elif i < 14:
-			# Spilling across the locker shelf!
-			pos = Vector3(-4.42 + rr.randf_range(-0.36, 0.42), 0.925, 5.48 + rr.randf_range(-0.22, 0.22))
-		else:
-			# Overflowed onto the dirty concrete floor beneath the shelf!
-			pos = Vector3(-4.25 + rr.randf_range(-0.85, 0.85), 0.028, 5.0 + rr.randf_range(-0.65, 0.25))
+		var rot := Vector3(rr.randf_range(-0.35, 0.35), rr.randf_range(0, TAU), rr.randf_range(-0.35, 0.35))
+		var has_mug := int(GameState.upgrades.get("desk_mug", 0)) > 0
 
-		_spawn_wrapped_candy_mesh(pos, col, Vector3(rr.randf_range(-0.4, 0.4), rr.randf_range(0, TAU), rr.randf_range(-0.4, 0.4)))
+		if i == 0:
+			# Candy #1 sits front-and-center right beside the mug (impossible to miss!)
+			pos = Vector3(-4.22, 0.928, 5.26)
+			rot = Vector3(0.05, 0.65, 0.0)
+		elif i == 1:
+			# Candy #2 sits clearly visible right in front of the mug
+			pos = Vector3(-4.56, 0.928, 5.28)
+			rot = Vector3(0.05, -0.55, 0.0)
+		elif i < 6 and has_mug:
+			# Candies #3..#6 peek boldly UP over the top rim of the ceramic mug!
+			var ang := float(i - 2) * (TAU / 4.0) + 0.4
+			pos = Vector3(-4.42 + cos(ang) * 0.042, 1.11 + float(i - 2) * 0.018, 5.48 + sin(ang) * 0.042)
+			rot = Vector3(0.55, ang, 0.35)
+		elif i < 14:
+			# Spilling generously across the front & top of the locker shelf!
+			pos = Vector3(-4.35 + rr.randf_range(-0.38, 0.48), 0.928, 5.38 + rr.randf_range(-0.22, 0.16))
+		else:
+			# Overflowing onto the floor right beneath the shelf!
+			pos = Vector3(-4.25 + rr.randf_range(-0.85, 0.85), 0.032, 5.0 + rr.randf_range(-0.65, 0.25))
+
+		_spawn_wrapped_candy_mesh(pos, col, rot)
 
 
 func _spawn_wrapped_candy_mesh(pos: Vector3, col: Color, rot: Vector3) -> void:
 	var c := Node3D.new()
 	c.position = pos
 	c.rotation = rot
+	c.scale = Vector3.ONE * 1.38  # Bigger, clearly readable shiny foil wrappers!
 	_candy_root.add_child(c)
 
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.metallic = 0.65   # Shiny foil/plastic candy wrapper!
-	mat.roughness = 0.16
+	mat.albedo_color = col.lightened(0.12)
+	mat.metallic = 0.72
+	mat.roughness = 0.14
+	mat.emission_enabled = true
+	mat.emission = col
+	mat.emission_energy_multiplier = 0.14  # Faint wrapper gleam in dim light!
 
 	var core := MeshInstance3D.new()
 	var cm := BoxMesh.new()
@@ -1403,6 +1381,99 @@ func _spawn_wrapped_candy_mesh(pos: Vector3, col: Color, rot: Vector3) -> void:
 		tail.rotation.z = sx * 6.0
 		tail.material_override = mat
 		c.add_child(tail)
+
+
+func _build_hub_speaker() -> void:
+	# Industrial PA intercom speaker mounted high in the Hub's NW corner, aimed toward player spawn
+	var mount := Node3D.new()
+	mount.position = Vector3(-5.28, 3.82, -5.36)
+	mount.rotation.y = PI * 0.25
+	add_child(mount)
+
+	# Steel back bracket & vertical conduit pipe running straight into the ceiling
+	var bracket := MeshInstance3D.new()
+	var brm := BoxMesh.new()
+	brm.size = Vector3(0.26, 0.34, 0.34)
+	bracket.mesh = brm
+	bracket.position = Vector3(0.0, 0.04, -0.34)
+	bracket.material_override = _mat_dark_metal
+	mount.add_child(bracket)
+
+	var conduit := MeshInstance3D.new()
+	var cym := CylinderMesh.new()
+	cym.top_radius = 0.032
+	cym.bottom_radius = 0.032
+	cym.height = 0.90
+	conduit.mesh = cym
+	conduit.position = Vector3(0.0, 0.44, -0.18)
+	conduit.material_override = _mat_metal
+	mount.add_child(conduit)
+
+	# Slanted steel PA enclosure
+	var body_pivot := Node3D.new()
+	body_pivot.rotation.x = 0.22
+	mount.add_child(body_pivot)
+
+	var casing := MeshInstance3D.new()
+	var cm := BoxMesh.new()
+	cm.size = Vector3(0.58, 0.42, 0.30)
+	casing.mesh = cm
+	casing.material_override = _mat_chute_steel
+	body_pivot.add_child(casing)
+
+	# Outer rim bezel framing the grille
+	var top_lip := MeshInstance3D.new()
+	var hlm := BoxMesh.new()
+	hlm.size = Vector3(0.58, 0.035, 0.04)
+	top_lip.mesh = hlm; top_lip.position = Vector3(0, 0.193, 0.155); top_lip.material_override = _mat_dark_metal
+	body_pivot.add_child(top_lip)
+	var bot_lip := MeshInstance3D.new()
+	bot_lip.mesh = hlm; bot_lip.position = Vector3(0, -0.193, 0.155); bot_lip.material_override = _mat_dark_metal
+	body_pivot.add_child(bot_lip)
+
+	for sx in [-0.273, 0.273]:
+		var side_lip := MeshInstance3D.new()
+		var slm := BoxMesh.new()
+		slm.size = Vector3(0.035, 0.42, 0.04)
+		side_lip.mesh = slm; side_lip.position = Vector3(sx, 0, 0.155); side_lip.material_override = _mat_dark_metal
+		body_pivot.add_child(side_lip)
+
+	# Recessed dark acoustic mesh backing
+	var cavity := MeshInstance3D.new()
+	var cavm := BoxMesh.new()
+	cavm.size = Vector3(0.50, 0.34, 0.02)
+	cavity.mesh = cavm
+	cavity.position = Vector3(0, 0, 0.145)
+	var cav_mat := StandardMaterial3D.new()
+	cav_mat.albedo_color = Color(0.05, 0.055, 0.06)
+	cav_mat.roughness = 0.95
+	cavity.material_override = cav_mat
+	body_pivot.add_child(cavity)
+
+	# 5 crisp horizontal louver slats across the speaker grille
+	for i in range(5):
+		var slat := MeshInstance3D.new()
+		var sltm := BoxMesh.new()
+		sltm.size = Vector3(0.49, 0.026, 0.03)
+		slat.mesh = sltm
+		slat.position = Vector3(0, -0.11 + float(i) * 0.055, 0.162)
+		slat.rotation.x = 0.25
+		slat.material_override = _mat_dark_metal
+		body_pivot.add_child(slat)
+
+	# Tiny status LED in bottom-right bezel (pulses amber while Manager speaks)
+	var led := MeshInstance3D.new()
+	var lm := BoxMesh.new()
+	lm.size = Vector3(0.036, 0.022, 0.022)
+	led.mesh = lm
+	led.position = Vector3(0.22, -0.155, 0.168)
+	_intercom_led_mat = StandardMaterial3D.new()
+	_intercom_led_mat.albedo_color = Color(0.25, 0.18, 0.08)
+	_intercom_led_mat.emission_enabled = true
+	_intercom_led_mat.emission = Color(0.95, 0.68, 0.22)
+	_intercom_led_mat.emission_energy_multiplier = 0.0
+	led.material_override = _intercom_led_mat
+	body_pivot.add_child(led)
 
 
 func _build_rules_board() -> void:
@@ -1678,6 +1749,21 @@ func _is_exit_time_open() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and briefing_done and not _shift_closing:
 		_toggle_pause()
+	# Temporary ending preview hotkeys (does NOT change your save!)
+	# F3 -> Ending 1 (Bought Bunny), F4 -> Ending 2 (Didn't Buy Bunny)
+	if event is InputEventKey and event.pressed and not event.echo and not _shift_closing:
+		if event.keycode == KEY_F3:
+			_preview_ending(1)
+		elif event.keycode == KEY_F4:
+			_preview_ending(0)
+
+
+func _preview_ending(mode: int) -> void:
+	_shift_closing = true
+	player.controls_locked = true
+	player.release_mouse()
+	GameState.ending_preview_override = mode
+	get_tree().change_scene_to_file("res://scenes/ending_scene.tscn")
 
 
 func _toggle_pause() -> void:
@@ -1768,12 +1854,7 @@ func _process(delta: float) -> void:
 	player.monster_proximity = maxf(jeremy_prox, 0.45 if belt_monster.is_present else 0.0)
 	hud.set_danger_level(jeremy_prox)
 
-	# Phantom beep
-	if bool(cfg.get("phantom_enabled", false)) and not is_blackout:
-		_phantom_timer -= delta
-		if _phantom_timer <= 0.0:
-			_phantom_timer = randf_range(28.0, 48.0)
-			AudioManager.play_sfx_3d("res://assets/sfx/chute_beep.wav", Vector3(0, 3.1, -4.6), self, -14.0, 22.0, 0.88)
+	# (Phantom chute beeps removed so every sound stays trustworthy and readable!)
 
 	# Timed hold-E belt jam repair (must have empty hands!)
 	_update_belt_repair(delta)
@@ -2083,6 +2164,15 @@ func _update_lights(delta: float) -> void:
 	if is_instance_valid(_incin_fire_light):
 		_incin_fire_light.light_energy = 1.2 + sin(Time.get_ticks_msec() * 0.011) * 0.35 + randf_range(-0.1, 0.1)
 
+	if _intercom_led_mat != null:
+		if hud.is_briefing_active():
+			var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.018)
+			_intercom_led_mat.albedo_color = Color(0.98, 0.72, 0.24)
+			_intercom_led_mat.emission_energy_multiplier = 1.8 * pulse
+		else:
+			_intercom_led_mat.albedo_color = Color(0.22, 0.16, 0.08)
+			_intercom_led_mat.emission_energy_multiplier = 0.0
+
 	if _plush_squish_t > 0.0 and is_instance_valid(_plushie_root):
 		_plush_squish_t = maxf(0.0, _plush_squish_t - delta)
 		var sq := sin((_plush_squish_t / 0.28) * PI)
@@ -2196,40 +2286,49 @@ func _get_oldest_chute_slot() -> int:
 	return -1
 
 
-func _roll_box_type() -> String:
+func _build_box_deck() -> void:
+	# Fair fixed-ratio shuffled deck! Same exact box ratio every replay of a level,
+	# only reordered randomly so RNG never starves or floods a night unfairly.
+	_box_deck.clear()
 	var weights: Dictionary = cfg.get("weights", {"green": 100})
-	# Anti-streak safeguard so no box type (e.g. yellow on Night 1) gets starved by RNG!
-	var filtered: Dictionary = {}
+	var quota: int = int(cfg.get("quota", 11))
+	var trash_w: int = int(weights.get("trash", 0))
+	var non_trash_w := 0
 	for k in weights.keys():
-		var streak := (_recent_box_types.size() >= 2 and _recent_box_types[-1] == str(k) and _recent_box_types[-2] == str(k))
-		if not streak or weights.size() <= 1:
-			filtered[k] = int(weights[k])
-	if filtered.is_empty():
-		filtered = weights
+		if str(k) != "trash":
+			non_trash_w += int(weights[k])
 
-	var total := 0
-	for w in filtered.values():
-		total += int(w)
-	var r: int = randi() % maxi(1, total)
-	var acc := 0
-	var chosen := "green"
-	for k in filtered.keys():
-		acc += int(filtered[k])
-		if r < acc:
-			chosen = str(k)
-			break
+	# Compute exact proportional counts summing cleanly to quota for sortable boxes!
+	var remaining := quota
+	var keys: Array = []
+	for k in weights.keys():
+		if str(k) != "trash":
+			keys.append(str(k))
+	for i in range(keys.size()):
+		var k: String = keys[i]
+		var count: int
+		if i == keys.size() - 1:
+			count = maxi(0, remaining)
+		else:
+			count = maxi(1, int(round(float(quota) * (float(weights[k]) / maxf(1.0, float(non_trash_w))))))
+			count = mini(count, remaining)
+		remaining -= count
+		for _c in range(count):
+			_box_deck.append(k)
 
-	# On Night 1 guarantee at least 2 yellow boxes early on (boxes #2 and #5)
-	if int(cfg.get("night", 1)) == 1:
-		if chute_total_spawned == 1:
-			chosen = "yellow"
-		elif chute_total_spawned == 4:
-			chosen = "yellow"
+	# Add proportional trash/useless items into the same shuffled deck!
+	if trash_w > 0:
+		var trash_count := maxi(2, int(round(float(quota) * (float(trash_w) / maxf(1.0, float(non_trash_w))))))
+		for _t in range(trash_count):
+			_box_deck.append("trash")
 
-	_recent_box_types.append(chosen)
-	if _recent_box_types.size() > 4:
-		_recent_box_types.pop_front()
-	return chosen
+	_box_deck.shuffle()
+
+
+func _roll_box_type() -> String:
+	if _box_deck.is_empty():
+		_build_box_deck()
+	return str(_box_deck.pop_front())
 
 
 func _spawn_chute_box(forced_type: String = "") -> BoxItem:
@@ -2553,7 +2652,10 @@ func _try_exit_shift() -> void:
 	GameState.commit_shift_victory(summary)
 	hud.trigger_flash(0.5)
 	await get_tree().create_timer(0.55).timeout
-	get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
+	if GameState.campaign_completed:
+		get_tree().change_scene_to_file("res://scenes/ending_scene.tscn")
+	else:
+		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
 
 
 func _trigger_game_over(title: String, body: String) -> void:

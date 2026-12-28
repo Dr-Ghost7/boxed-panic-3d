@@ -52,11 +52,14 @@ func get_night(night_num: int) -> Dictionary:
 					"yellow": 42,
 					"trash": 16,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Hey, uh, you hear me alright? Cool. Welcome downstairs. Your shift's 22:00 to 04:00 — clock's right above the chute.",
-					"Just pull the boxes out and toss 'em on the matching belts in Wing A. Rules are pinned to the wall left of the chute if you forget.",
-					"Blank or busted junk goes in the incinerator. Oh, and don't let all four slots clog up. Trust me on that one. Finish the quota, clock out at the south door.",
+					"Testing. I hope this thing is working....",
+					"I'm Marv, your manager down here. Welcome to S.O.R.T. — Secure Operations & Retrieval Transit. Now we mostly operate upstairs, but things work below where nobody can see us.",
+					"Your shift starts from 10 PM and ends at 4 AM. Hope you are ready for this.",
+					"All you have to do is sort the boxes and put them on the right conveyor belts. Anything not listed on the rules board goes in the incinerator in the corner.",
+					"Wing-A is open for tonight, we gotta see how you handle stuff. Remember, every right box earns you money, and the wrong ones... take it. Don't damage any boxes. And do not clog the chute.",
+					"Once you meet quota, leave. Hope you have a great time!",
 				],
 			}
 		2:
@@ -90,11 +93,11 @@ func get_night(night_num: int) -> Dictionary:
 					"red": 25,
 					"trash": 17,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Alright, you actually showed back up. Bumped you to $9 a box for sticking around. Wing B's unlocked tonight — they turned the Red belt back on.",
-					"Heads up, those red crates weigh like wet cement. Also... if you hear wet scraping inside a wing, back out and yank the decon lever beside the door.",
-					"Wait till the purge finishes before walking back in. I hate paperwork.",
+					"Looks like you are determined about this job, what a pity. I might increase your pay from $8 to $9 a box for it.",
+					"Anyways, Wing-B is unlocked tonight, the red line is on. Read the box rules for more info.",
+					"Oh before I go, if you see something on the belt, do not try to pet it. It is not a friend. There are levers outside each wing, pull it to decontaminate and clear out... whatever you see.",
 				],
 			}
 		3:
@@ -129,11 +132,11 @@ func get_night(night_num: int) -> Dictionary:
 					"pink": 16,
 					"trash": 17,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Yeah so they opened the Pink line — $10 a box now. Do NOT drop those. Not once. Rack's right next to you if your hands are full.",
-					"Breaker panels keep tripping lately too — they're way back in the far corners of both wings. If lights drop, you know the drill.",
-					"And if you see somebody tall standing in the dark... don't say hi.",
+					"Didn't know that you would survive those creatures. But since you are here, $10 per box is your price.",
+					"The lights keep....bugging. Hey, if a blackout happens just flip the breaker in each wing, it will turn on the power supply. Use your flashlight if needed.",
+					"Also, the pink line is online now. Good luck. Oh and, under ANY circumstance do not drop the pink labeled box if you want to live. You won't believe it but... there's something... alive inside.",
 				],
 			}
 		4:
@@ -168,10 +171,10 @@ func get_night(night_num: int) -> Dictionary:
 					"pink": 18,
 					"trash": 16,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Small bump to $11 a box tonight. Maintenance swore the grid's patched. Yeah, right. Watch the belt lights too — motors keep seizing up.",
-					"Oh, and if you hear the chute beep when nothing dropped... just ignore it. Happens all the time. Supposedly.",
+					"What? You saw a tall man inside? Why do all of you keep blabbering about a tall man in a hat? If you see something unusual avoid it and you might live. Anyways, I am busy today.",
+					"Pay is now $11 per box. Sometimes the belts get stuck, so just hold on it to fix it. Should work... probably. See ya!",
 				],
 			}
 		5:
@@ -206,9 +209,10 @@ func get_night(night_num: int) -> Dictionary:
 					"pink": 21,
 					"trash": 15,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Heavy manifest tonight, sorry man. They're paying $12 a box though. Power's probably gonna tank twice — keep running if you wake up somewhere yellow.",
+					"Power supply is bugged tonight. So try your best to survive.",
+					"I mean we are paying $12 per box, you gotta stick around.",
 				],
 			}
 		6:
@@ -243,9 +247,10 @@ func get_night(night_num: int) -> Dictionary:
 					"pink": 24,
 					"trash": 14,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Day guy didn't punch in again. Look, they bumped pay to $14 a box. I don't even know who's sending half these crates anymore — just get to four.",
+					"Hey look, you are a good kid and a tough one. But tonight is unlike any other night. We are having issues in maintenance so you might feel it too.",
+					"Your pay is $14 per box.",
 				],
 			}
 		_:
@@ -280,8 +285,10 @@ func get_night(night_num: int) -> Dictionary:
 					"pink": 27,
 					"trash": 13,
 				},
-				"boss_speaker": "MARV  ·  NIGHT SUPERVISOR",
+				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Last night on your sheet, kid — $16 a box, final shift. Chute's been rattling since noon. Finish the drop and walk out — don't look back.",
+					"This is your last night in here according to the contract.",
+					"I am not supposed to be emotional, but you really stayed. So we are paying you $16 per box now. Yeah, that's a big number.",
+					"Just...make it through, because nobody did.",
 				],
 			}
