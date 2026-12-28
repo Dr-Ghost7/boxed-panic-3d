@@ -20,6 +20,8 @@ var world_env: WorldEnvironment
 
 # Lighting groups & fixture meshes (so tubes visibly turn OFF during blackout!)
 var hub_lights: Array[OmniLight3D] = []
+var _hub_chute_spot: SpotLight3D
+var _hub_rules_wash: OmniLight3D
 var wing_a_lights: Array[OmniLight3D] = []
 var wing_b_lights: Array[OmniLight3D] = []
 var hub_fixtures: Array[StandardMaterial3D] = []
@@ -140,7 +142,8 @@ func _ready() -> void:
 		GameState.settings_changed.connect(_apply_colorblind_mode)
 	_apply_colorblind_mode()
 
-	AudioManager.play_music(AudioManager.INGAME_MUSIC, 1.0)
+	AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.50, 0.85)
+	AudioManager.play_ambience_buffered("res://assets/sfx/basement_ambience.wav", -13.0, 0.55, 1.0)
 
 	if GameState.returning_from_dream:
 		_restore_from_dream()
@@ -286,15 +289,25 @@ func _make_pbr_metal(prefix: String, tint: Color, uv_scale: Vector3, fallback: C
 func _setup_environment() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
+	# Cinematic damp, rusty underground basement atmosphere (no floating particles!)
 	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.025, 0.03, 0.04)
+	env.background_color = Color(0.015, 0.014, 0.013)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.18, 0.20, 0.22)
-	env.ambient_light_energy = 0.32  # Slightly darker moodier factory!
+	env.ambient_light_color = Color(0.125, 0.114, 0.102)
+	env.ambient_light_energy = 0.24
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.032, 0.038, 0.045)
-	env.fog_density = 0.034
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.fog_light_color = Color(0.021, 0.019, 0.016)
+	env.fog_density = 0.042
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.04
+	env.adjustment_enabled = true
+	env.adjustment_contrast = 1.08
+	env.adjustment_saturation = 0.88
+	env.ssao_enabled = false  # Disabled for smooth FPS across laptops & friend playtests
+	env.glow_enabled = true
+	env.glow_intensity = 0.28
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.35
 	world_env.environment = env
 	add_child(world_env)
 
@@ -515,11 +528,12 @@ func _build_red_hallway_clock(pos: Vector3, rot_y: float, scale_factor: float = 
 	var lbl := Label3D.new()
 	lbl.position = Vector3(0, 0, 0.13)
 	lbl.text = "22:00"
-	lbl.font_size = 76
+	lbl.font = UIStyle.mono_font()
+	lbl.font_size = 96
 	lbl.modulate = Color(1.0, 0.14, 0.12)
 	lbl.outline_size = 4
 	lbl.outline_modulate = Color(0.35, 0.0, 0.0)
-	lbl.pixel_size = 0.0058
+	lbl.pixel_size = 0.0056
 	root.add_child(lbl)
 
 	var glow := OmniLight3D.new()
@@ -580,16 +594,38 @@ func _build_geometry() -> void:
 	_build_wing_door_plate(Vector3(5.60, 3.24, 0), -PI * 0.5, "res://assets/textures/door_plate_b.png")
 
 	# Ceiling lamps — centered symmetrically cleanly BETWEEN ceiling trusses (zero beam clipping!)
-	_add_ceiling_lamp(Vector3(0, 4.30, -2.2), hub_lights, hub_fixtures, Color(0.94, 0.96, 0.88), 3.0, 15.0)
-	_add_ceiling_lamp(Vector3(0, 4.30, 2.2), hub_lights, hub_fixtures, Color(0.92, 0.90, 0.80), 2.5, 14.0)
+	# Distinct color mood per zone: sickly aged olive-white Hub, cold clinical Wing A, older rusty-amber Wing B!
+	# (OmniLight shadows disabled — each OmniLight shadow costs 6 full cubemap passes per frame!)
+	_add_ceiling_lamp(Vector3(0, 4.30, -2.2), hub_lights, hub_fixtures, Color(0.86, 0.90, 0.78), 2.35, 14.5)
+	_add_ceiling_lamp(Vector3(0, 4.30, 2.2), hub_lights, hub_fixtures, Color(0.88, 0.84, 0.72), 2.00, 13.5)
+
+	# Focused warm tungsten work-spot illuminating the Chute intake slots & box cracks
+	_hub_chute_spot = SpotLight3D.new()
+	_hub_chute_spot.position = Vector3(0.0, 4.32, -3.35)
+	_hub_chute_spot.look_at_from_position(_hub_chute_spot.position, Vector3(0.0, 0.95, -4.95), Vector3.UP)
+	_hub_chute_spot.light_color = Color(1.0, 0.87, 0.66)
+	_hub_chute_spot.light_energy = 3.2
+	_hub_chute_spot.spot_range = 8.5
+	_hub_chute_spot.spot_angle = 44.0
+	_hub_chute_spot.shadow_enabled = true
+	add_child(_hub_chute_spot)
+
+	# Subtle wall-wash over the RULES board so it stays legible against the darker basement walls
+	_hub_rules_wash = OmniLight3D.new()
+	_hub_rules_wash.position = Vector3(-3.95, 3.10, -5.18)
+	_hub_rules_wash.light_color = Color(0.95, 0.90, 0.78)
+	_hub_rules_wash.light_energy = 0.85
+	_hub_rules_wash.omni_range = 3.8
+	_hub_rules_wash.shadow_enabled = false
+	add_child(_hub_rules_wash)
 
 	# Wing A trusses at x = -9.5, -13.5, -17.5 -> bay midpoints are -11.5 and -15.5!
-	_add_ceiling_lamp(Vector3(-11.5, 4.58, 0.0), wing_a_lights, wing_a_fixtures, Color(0.84, 0.95, 0.84), 2.8, 15.0)
-	_add_ceiling_lamp(Vector3(-15.5, 4.58, 0.0), wing_a_lights, wing_a_fixtures, Color(0.82, 0.96, 0.86), 2.6, 15.0)
+	_add_ceiling_lamp(Vector3(-11.5, 4.58, 0.0), wing_a_lights, wing_a_fixtures, Color(0.76, 0.91, 0.79), 2.15, 15.0)
+	_add_ceiling_lamp(Vector3(-15.5, 4.58, 0.0), wing_a_lights, wing_a_fixtures, Color(0.74, 0.90, 0.80), 2.00, 14.5)
 
 	# Wing B trusses at x = 10.0, 14.8, 18.4 -> bay midpoints are 12.4 and 16.6!
-	_add_ceiling_lamp(Vector3(12.4, 4.58, 0.0), wing_b_lights, wing_b_fixtures, Color(0.96, 0.80, 0.78), 2.6, 15.0)
-	_add_ceiling_lamp(Vector3(16.6, 4.58, 0.0), wing_b_lights, wing_b_fixtures, Color(0.94, 0.74, 0.82), 2.5, 15.0)
+	_add_ceiling_lamp(Vector3(12.4, 4.58, 0.0), wing_b_lights, wing_b_fixtures, Color(0.93, 0.74, 0.68), 2.00, 15.0)
+	_add_ceiling_lamp(Vector3(16.6, 4.58, 0.0), wing_b_lights, wing_b_fixtures, Color(0.90, 0.69, 0.74), 1.85, 14.5)
 
 
 func _build_wing_doors_and_decon() -> void:
@@ -1714,12 +1750,12 @@ func _build_monsters() -> void:
 	chute_monster.position = Vector3(0, 0, -5.32)
 	chute_monster.grace_duration = float(cfg.get("chute_grace", 12.0))
 	chute_monster.active = bool(cfg.get("chute_enabled", true))
-	chute_monster.grabbed_player.connect(func(): _trigger_game_over("PULLED INTO THE CHUTE", "You let the chute back up while standing right in front of it."))
+	chute_monster.grabbed_player.connect(func(): _trigger_game_over("TAKEN", "The chute was full."))
 	chute_monster.ate_box.connect(_on_chute_monster_ate_box)
 	add_child(chute_monster)
 
 	belt_monster = BeltMonster.new()
-	belt_monster.killed_player.connect(func(): _trigger_game_over("TORN APART ON THE LINE", "You got too close to the Belt Hound. Pull that wing's Decontamination Lever!"))
+	belt_monster.killed_player.connect(func(): _trigger_game_over("MAULED", "Something was on the belt."))
 	add_child(belt_monster)
 
 	jeremy = JeremyMonster.new()
@@ -1738,7 +1774,7 @@ func _spawn_player_and_hud() -> void:
 
 	player.interaction_changed.connect(hud.set_prompt)
 	player.interacted_target.connect(_on_player_interacted)
-	player.radiation_killed.connect(func(): _trigger_game_over("LETHAL RADIATION EXPOSURE", "You held a Yellow RAD-07 box for too long."))
+	player.radiation_killed.connect(func(): _trigger_game_over("EXPOSURE", "You held it too long."))
 	player.box_dropped_on_floor.connect(func(b: BoxItem):
 		if b.box_type == "pink":
 			hud.show_toast("WAIT—", 0.5, Color(1.0, 0.3, 0.75))
@@ -1848,8 +1884,8 @@ func _spawn_player_note_mesh(idx: int, pos: Vector3, normal: Vector3, rot_z: flo
 	txt_lbl.clip_text = true
 	txt_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT
 	txt_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_TOP
-	txt_lbl.add_theme_font_override("font", UIStyle.body_font())
-	txt_lbl.add_theme_font_size_override("font_size", 24)
+	txt_lbl.add_theme_font_override("font", UIStyle.hand_font())
+	txt_lbl.add_theme_font_size_override("font_size", 28)
 	txt_lbl.add_theme_color_override("font_color", Color(0.10, 0.09, 0.08))
 	vp.add_child(txt_lbl)
 
@@ -1947,9 +1983,9 @@ func _process(delta: float) -> void:
 	if elapsed_time >= dur:
 		elapsed_time = dur
 		if sorted_count >= int(cfg.get("quota", 11)):
-			_trigger_game_over("FIRED", "You finished the quota, but never clocked out before 04:00.")
+			_trigger_game_over("FIRED", "04:00. You never clocked out.")
 		else:
-			_trigger_game_over("FIRED", "Shift ended at 04:00. Quota missed (%d / %d)." % [sorted_count, int(cfg.get("quota", 11))])
+			_trigger_game_over("FIRED", "04:00. Quota missed (%d / %d)." % [sorted_count, int(cfg.get("quota", 11))])
 		return
 
 	# Hour-wise shift clock only (22:00 -> 23:00 -> 00:00 -> ... -> 04:00)
@@ -2294,33 +2330,46 @@ func _use_vending_machine() -> void:
 
 func _update_lights(delta: float) -> void:
 	var hub_on := wing_a_power and wing_b_power
-	var hub_target := 2.6 if hub_on else (0.14 if is_blackout else 0.95)
+	var hub_target := 2.15 if hub_on else (0.10 if is_blackout else 0.78)
 	for l in hub_lights:
 		var t := hub_target
 		if is_blackout and randf() < 0.015:
-			t = 0.45
+			t = 0.36
+		elif hub_on and randf() < 0.008:
+			t *= 0.72  # Rare aged basement ballast micro-flicker
 		l.light_energy = lerpf(l.light_energy, t, delta * 10.0)
+	if is_instance_valid(_hub_chute_spot):
+		var st := 3.2 if hub_on else 0.0
+		if hub_on and randf() < 0.006:
+			st *= 0.65
+		_hub_chute_spot.light_energy = lerpf(_hub_chute_spot.light_energy, st, delta * 12.0)
+	if is_instance_valid(_hub_rules_wash):
+		_hub_rules_wash.light_energy = lerpf(_hub_rules_wash.light_energy, 0.85 if hub_on else 0.0, delta * 12.0)
 	for fm in hub_fixtures:
-		fm.emission_energy_multiplier = 2.4 if hub_on else 0.0
-		fm.albedo_color = Color(0.95, 0.98, 0.95) if hub_on else Color(0.14, 0.15, 0.16)
+		fm.emission_energy_multiplier = 2.15 if hub_on else 0.0
+		fm.albedo_color = Color(0.92, 0.94, 0.88) if hub_on else Color(0.12, 0.12, 0.13)
 
 	for l in wing_a_lights:
-		var target := 2.6 if wing_a_power else 0.05
+		var target := 2.05 if wing_a_power else 0.04
 		if belt_monster.is_present and belt_monster.target_wing == "A" and randf() < 0.12:
 			target *= 0.22
+		elif wing_a_power and randf() < 0.007:
+			target *= 0.70
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
 	for fm in wing_a_fixtures:
-		fm.emission_energy_multiplier = 2.4 if wing_a_power else 0.0
-		fm.albedo_color = Color(0.95, 0.98, 0.95) if wing_a_power else Color(0.14, 0.15, 0.16)
+		fm.emission_energy_multiplier = 2.1 if wing_a_power else 0.0
+		fm.albedo_color = Color(0.88, 0.95, 0.88) if wing_a_power else Color(0.12, 0.13, 0.12)
 
 	for l in wing_b_lights:
-		var target := 2.5 if wing_b_power else 0.05
+		var target := 1.92 if wing_b_power else 0.04
 		if belt_monster.is_present and belt_monster.target_wing == "B" and randf() < 0.12:
 			target *= 0.22
+		elif wing_b_power and randf() < 0.009:
+			target *= 0.66
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
 	for fm in wing_b_fixtures:
-		fm.emission_energy_multiplier = 2.4 if wing_b_power else 0.0
-		fm.albedo_color = Color(0.95, 0.98, 0.95) if wing_b_power else Color(0.14, 0.15, 0.16)
+		fm.emission_energy_multiplier = 2.0 if wing_b_power else 0.0
+		fm.albedo_color = Color(0.95, 0.86, 0.82) if wing_b_power else Color(0.13, 0.12, 0.12)
 
 	if is_instance_valid(_incin_fire_light):
 		_incin_fire_light.light_energy = 1.2 + sin(Time.get_ticks_msec() * 0.011) * 0.35 + randf_range(-0.1, 0.1)
@@ -2402,7 +2451,6 @@ func _fire_event(ev_type: String) -> void:
 			if sorted_count < int(cfg.get("quota", 11)):
 				rush_queue = 3
 				rush_timer = 0.6
-				AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -3.0, 0.85)
 		"jam":
 			var cands: Array = []
 			for bid in belts.keys():
@@ -2502,17 +2550,41 @@ func _spawn_chute_box(forced_type: String = "") -> BoxItem:
 		return null
 
 	var btype := forced_type if forced_type != "" else _roll_box_type()
+	var pre_damaged := false
+	# Starting Night 2, ~half of trash rolls arrive as pre-damaged colored cargo (never Pink!)
+	# Keeps quota box counts 100% intact while requiring players to inspect labels/cracks.
+	if forced_type == "" and btype == "trash" and int(cfg.get("night", 1)) >= 2 and randf() < 0.55:
+		var dmg_pool: Array = []
+		for candidate in cfg.get("active_belts", ["green", "yellow"]):
+			if str(candidate) != "pink":
+				dmg_pool.append(str(candidate))
+		if not dmg_pool.is_empty():
+			btype = str(dmg_pool[randi() % dmg_pool.size()])
+			pre_damaged = true
+
 	var box := BoxItem.new()
 	add_child(box)
-	box.setup(btype, false)
+	box.setup(btype, pre_damaged)
 	box.global_position = chute_slot_positions[slot_idx] + Vector3(0, 0.45, 0)
 	box.chute_slot_index = slot_idx
 	box.anomaly_broken.connect(_on_pink_anomaly_broken)
+	box.box_damaged.connect(_on_box_damaged_by_player)
 	chute_slots[slot_idx] = box
 	active_boxes.append(box)
 	chute_total_spawned += 1
 	AudioManager.play_sfx_3d("res://assets/sfx/chute_clunk.wav", chute_slot_positions[slot_idx], self, -6.0, 20.0)
 	return box
+
+
+func _on_box_damaged_by_player(box: BoxItem) -> void:
+	if box == null or box.penalty_charged or box.is_trash_weird or box.box_type == "trash":
+		return
+	var dmg_pen := int(cfg.get("damage_penalty", 12))
+	box.penalty_charged = true
+	damaged_count += 1
+	total_penalties += dmg_pen
+	AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
+	hud.show_money_delta(-dmg_pen)
 
 
 func _on_chute_monster_ate_box(slot_idx: int) -> void:
@@ -2590,8 +2662,8 @@ func _update_belt_repair(delta: float) -> void:
 		_repairing_belt_id = ""
 		_repair_progress = 0.0
 		hud.set_repair_progress(0.0)
-		AudioManager.play_sfx("res://assets/sfx/breaker_flip.wav", -2.0, 1.15)
-		hud.show_toast("%s Belt repaired!" % str(bdata["id"]).capitalize(), 1.8, Color(0.55, 1.0, 0.65))
+		AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -4.0, 1.0)
+		hud.show_status_banner("Belt Online", 2.2, Color(0.28, 0.88, 0.92))
 
 
 func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
@@ -2627,10 +2699,13 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 	var dmg_pen := int(cfg.get("damage_penalty", 12))
 
 	if box.is_damaged:
-		damaged_count += 1
-		total_penalties += dmg_pen
+		# Do not double-charge if already penalized when the player dropped it a 4th time
+		if not box.penalty_charged:
+			box.penalty_charged = true
+			damaged_count += 1
+			total_penalties += dmg_pen
+			hud.show_money_delta(-dmg_pen)
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_money_delta(-dmg_pen)
 	elif box.box_type == "trash":
 		wrong_count += 1
 		total_penalties += wrong_pen
@@ -2685,7 +2760,7 @@ func _try_spawn_belt_monster() -> void:
 
 func _on_pink_anomaly_broken(_box: BoxItem) -> void:
 	player.add_shake(0.20)
-	_trigger_game_over("CONTAINMENT BREACH", "You dropped a Pink ANM-?? box. Whatever was inside got out.")
+	_trigger_game_over("BREACHED", "It isn't inside anymore.")
 
 
 func _on_jeremy_touched() -> void:
@@ -2758,6 +2833,7 @@ func _restore_from_dream() -> void:
 		var box := BoxItem.new()
 		add_child(box)
 		box.setup(str(s.get("type", "green")), bool(s.get("damaged", false)))
+		box.penalty_charged = bool(s.get("penalty_charged", false))
 		box.drop_count = int(s.get("drop_count", 0))
 		var p: Array = s.get("pos", [0, 1.2, -4.76])
 		box.global_position = Vector3(float(p[0]), float(p[1]), float(p[2]))
@@ -2771,6 +2847,7 @@ func _restore_from_dream() -> void:
 			box.place_safely()
 			rack_slots[rs] = box
 		box.anomaly_broken.connect(_on_pink_anomaly_broken)
+		box.box_damaged.connect(_on_box_damaged_by_player)
 		active_boxes.append(box)
 
 	GameState.clear_dream_snapshot()

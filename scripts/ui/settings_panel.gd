@@ -11,6 +11,7 @@ var _music_val: Label
 var _sens_slider: HSlider
 var _sens_val: Label
 var _cb_btn: Button
+var _disp_btn: Button
 var _bind_buttons: Dictionary = {}
 var _listening_action: String = ""
 
@@ -20,8 +21,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER)
 	offset_left = -280
 	offset_right = 280
-	offset_top = -268
-	offset_bottom = 268
+	offset_top = -288
+	offset_bottom = 288
 
 	add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 26, 0.26))
 
@@ -93,6 +94,28 @@ func _ready() -> void:
 	)
 	cb_row.add_child(_cb_btn)
 	vb.add_child(cb_row)
+
+	# Display Mode toggle (Fullscreen / Windowed)
+	var disp_row := HBoxContainer.new()
+	disp_row.add_theme_constant_override("separation", 10)
+	var disp_lbl := Label.new()
+	disp_lbl.text = "Display (Alt+Enter)"
+	disp_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	disp_lbl.add_theme_font_override("font", UIStyle.body_font())
+	disp_lbl.add_theme_font_size_override("font_size", 14)
+	disp_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	disp_row.add_child(disp_lbl)
+	_disp_btn = Button.new()
+	_disp_btn.text = "FULLSCREEN" if GameState.fullscreen_mode else "WINDOWED"
+	UIStyle.style_button(_disp_btn, false, 13, Vector2(120, 30))
+	_disp_btn.pressed.connect(func():
+		GameState.fullscreen_mode = not GameState.fullscreen_mode
+		_disp_btn.text = "FULLSCREEN" if GameState.fullscreen_mode else "WINDOWED"
+		GameState.apply_display_settings()
+		GameState.save_game()
+	)
+	disp_row.add_child(_disp_btn)
+	vb.add_child(disp_row)
 
 	var sep := HSeparator.new()
 	vb.add_child(sep)
@@ -230,4 +253,6 @@ func _refresh_all() -> void:
 	_sens_val.text = "%.1f" % (GameState.mouse_sensitivity * 1000.0)
 	if _cb_btn != null:
 		_cb_btn.text = "ON" if GameState.colorblind_mode else "OFF"
+	if _disp_btn != null:
+		_disp_btn.text = "FULLSCREEN" if GameState.fullscreen_mode else "WINDOWED"
 	_refresh_binds()

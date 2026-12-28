@@ -19,7 +19,7 @@ func _ready() -> void:
 	_build_maze()
 	_spawn_entities()
 	AudioManager.stop_music()
-	AudioManager.play_ambience("res://assets/sfx/dream_hum.wav", -9.0)
+	AudioManager.play_ambience_buffered("res://assets/sfx/dream_hum.wav", -9.0, 0.45, 0.75)
 
 
 func _setup_env() -> void:
@@ -31,8 +31,14 @@ func _setup_env() -> void:
 	env.ambient_light_color = Color(0.24, 0.22, 0.11)
 	env.ambient_light_energy = 0.20
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.08, 0.072, 0.032)
-	env.fog_density = 0.090
+	env.fog_light_color = Color(0.085, 0.075, 0.032)
+	env.fog_density = 0.076
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.ssao_enabled = false
+	env.glow_enabled = true
+	env.glow_intensity = 0.30
+	env.glow_bloom = 0.07
+	env.glow_hdr_threshold = 1.30
 	we.environment = env
 	add_child(we)
 
@@ -343,6 +349,6 @@ func _on_caught_in_dream() -> void:
 	player.release_mouse()
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
-	GameState.record_shift_failure("LOST IN THE DREAM", "Jeremy caught you between floors. Nobody woke you up.")
+	GameState.record_shift_failure("LOST", "He kept the hallway.")
 	await get_tree().create_timer(0.75).timeout
 	get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")

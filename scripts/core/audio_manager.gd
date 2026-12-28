@@ -1,6 +1,7 @@
 extends Node
 ## Centralized music and SFX manager.
-## Reuses the original 2D handmade tracks and layers synthesized horror SFX.
+## Includes frame-settled buffered playback + smooth fade-ins so scene loads
+## never cause distorted/stuttery audio transients.
 
 var _music_player: AudioStreamPlayer
 var _ambience_player: AudioStreamPlayer
@@ -8,6 +9,10 @@ var _sfx_cache: Dictionary = {}
 var _current_music_path: String = ""
 var _base_music_db: float = -4.0
 var _music_gain: float = 0.85
+var _music_tween: Tween
+var _amb_tween: Tween
+var _music_req_id: int = 0
+var _amb_req_id: int = 0
 
 const MENU_MUSIC := "res://assets/audio/BoxedPanic Mainmenu.mp3"
 const INGAME_MUSIC := "res://assets/audio/Ingame.mp3"
@@ -46,9 +51,17 @@ func load_sound(path: String) -> AudioStream:
 	return stream
 
 
+func _target_music_db() -> float:
+	return -80.0 if _music_gain <= 0.005 else (_base_music_db + linear_to_db(_music_gain))
+
+
 func play_music(path: String, volume_db: float = -4.0) -> void:
+	_music_req_id += 1
+	if _music_tween:
+		_music_tween.kill()
+		_music_tween = null
 	_base_music_db = volume_db
-	var final_db: float = -80.0 if _music_gain <= 0.005 else (volume_db + linear_to_db(_music_gain))
+	var final_db := _target_music_db()
 	if _current_music_path == path and _music_player.playing:
 		_music_player.volume_db = final_db
 		return
@@ -61,18 +74,66 @@ func play_music(path: String, volume_db: float = -4.0) -> void:
 	_music_player.play()
 
 
+func play_music_buffered(path: String, volume_db: float = -4.0, delay_sec: float = 0.55, fade_sec: float = 0.85) -> void:
+	_music_req_id += 1
+	var my_id := _music_req_id
+	if _music_tween:
+		_music_tween.kill()
+		_music_tween = null
+	_base_music_db = volume_db
+	if _current_music_path == path and _music_player.playing:
+		_music_player.volume_db = _target_music_db()
+		return
+	_music_player.stop()
+	_current_music_path = ""
+	# Let initial shader/texture upload frames finish before starting the audio stream
+	for _i in range(4):
+		await get_tree().process_frame
+		if my_id != _music_req_id:
+			return
+	if delay_sec > 0.0:
+		await get_tree().create_timer(delay_sec, true).timeout
+		if my_id != _music_req_id:
+			return
+	var stream := load_sound(path)
+	if not stream:
+		return
+	_current_music_path = path
+	_music_player.stream = stream
+	var target_db := _target_music_db()
+	if _music_gain <= 0.005:
+		_music_player.volume_db = -80.0
+		_music_player.play()
+		return
+	_music_player.volume_db = minf(target_db - 26.0, -30.0)
+	_music_player.play()
+	_music_tween = create_tween()
+	_music_tween.tween_property(_music_player, "volume_db", target_db, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
 func apply_music_gain(gain: float) -> void:
 	_music_gain = clampf(gain, 0.0, 1.5)
+	if _music_tween:
+		_music_tween.kill()
+		_music_tween = null
 	if _music_player != null:
-		_music_player.volume_db = -80.0 if _music_gain <= 0.005 else (_base_music_db + linear_to_db(_music_gain))
+		_music_player.volume_db = _target_music_db()
 
 
 func stop_music() -> void:
+	_music_req_id += 1
+	if _music_tween:
+		_music_tween.kill()
+		_music_tween = null
 	_current_music_path = ""
 	_music_player.stop()
 
 
 func play_ambience(path: String, volume_db: float = -18.0) -> void:
+	_amb_req_id += 1
+	if _amb_tween:
+		_amb_tween.kill()
+		_amb_tween = null
 	var stream := load_sound(path)
 	if not stream:
 		return
@@ -84,7 +145,37 @@ func play_ambience(path: String, volume_db: float = -18.0) -> void:
 	_ambience_player.play()
 
 
+func play_ambience_buffered(path: String, volume_db: float = -18.0, delay_sec: float = 0.50, fade_sec: float = 0.90) -> void:
+	_amb_req_id += 1
+	var my_id := _amb_req_id
+	if _amb_tween:
+		_amb_tween.kill()
+		_amb_tween = null
+	_ambience_player.stop()
+	_ambience_player.stream = null
+	for _i in range(4):
+		await get_tree().process_frame
+		if my_id != _amb_req_id:
+			return
+	if delay_sec > 0.0:
+		await get_tree().create_timer(delay_sec, true).timeout
+		if my_id != _amb_req_id:
+			return
+	var stream := load_sound(path)
+	if not stream:
+		return
+	_ambience_player.stream = stream
+	_ambience_player.volume_db = minf(volume_db - 26.0, -40.0)
+	_ambience_player.play()
+	_amb_tween = create_tween()
+	_amb_tween.tween_property(_ambience_player, "volume_db", volume_db, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
 func stop_ambience() -> void:
+	_amb_req_id += 1
+	if _amb_tween:
+		_amb_tween.kill()
+		_amb_tween = null
 	_ambience_player.stop()
 	_ambience_player.stream = null
 

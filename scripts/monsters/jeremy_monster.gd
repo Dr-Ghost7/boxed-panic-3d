@@ -107,6 +107,7 @@ func _build_visuals() -> void:
 		var sh := MeshInstance3D.new()
 		var sm := SphereMesh.new()
 		sm.radius = 0.135
+		sm.height = 0.270
 		sm.radial_segments = 12
 		sh.mesh = sm
 		sh.position = Vector3(sx, 0.86, 0.04)

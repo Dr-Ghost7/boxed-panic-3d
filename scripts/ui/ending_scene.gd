@@ -45,7 +45,7 @@ var _done_ui: bool = false
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_music()
-	AudioManager.play_ambience("res://assets/sfx/dream_hum.wav", -21.0)
+	AudioManager.play_ambience_buffered("res://assets/sfx/dream_hum.wav", -21.0, 0.45, 0.80)
 
 	_bought_bunny = int(GameState.upgrades.get("desk_bobble", 0)) > 0
 
@@ -62,9 +62,15 @@ func _start_ending_score() -> void:
 		_score_player = AudioStreamPlayer.new()
 		_score_player.bus = "Master"
 		_score_player.stream = stream
-		_score_player.volume_db = -1.5
+		_score_player.volume_db = -26.0
 		add_child(_score_player)
-		_score_player.play()
+		for _i in range(4):
+			await get_tree().process_frame
+		await get_tree().create_timer(0.35, true).timeout
+		if is_instance_valid(_score_player):
+			_score_player.play()
+			var tw := create_tween()
+			tw.tween_property(_score_player, "volume_db", -1.5, 0.75).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func _stop_all_audio() -> void:

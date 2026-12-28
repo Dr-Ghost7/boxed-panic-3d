@@ -129,6 +129,7 @@ var mouse_sensitivity: float = 0.0024
 var master_volume: float = 1.15  # 0.0 .. 2.0 (loud & clear out of the box)
 var music_volume: float = 1.0   # 0.0 .. 1.5
 var colorblind_mode: bool = false
+var fullscreen_mode: bool = true
 var keybinds: Dictionary = {}
 
 const REBIND_ACTIONS: Array[Dictionary] = [
@@ -150,8 +151,30 @@ func _ready() -> void:
 		var act: String = entry["action"]
 		_default_events[act] = InputMap.action_get_events(act).duplicate()
 	load_game()
+	apply_display_settings()
 	apply_audio_settings()
 	apply_keybinds()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Standard Alt+Enter fullscreen toggle anywhere in the game
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.alt_pressed and (event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER):
+			fullscreen_mode = not fullscreen_mode
+			apply_display_settings()
+			save_game()
+			emit_signal("settings_changed")
+			get_viewport().set_input_as_handled()
+
+
+func apply_display_settings() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var target := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen_mode else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != target:
+		DisplayServer.window_set_mode(target)
+		if not fullscreen_mode:
+			DisplayServer.window_set_size(Vector2i(1280, 720))
 
 
 func reset_new_run() -> void:
@@ -369,6 +392,7 @@ func save_game() -> void:
 		"music_volume": music_volume,
 		"mouse_sensitivity": mouse_sensitivity,
 		"colorblind_mode": colorblind_mode,
+		"fullscreen_mode": fullscreen_mode,
 		"keybinds": keybinds,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -406,6 +430,7 @@ func load_game() -> void:
 	music_volume = clampf(float(parsed.get("music_volume", 1.0)), 0.0, 1.5)
 	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", 0.0024)), 0.0006, 0.008)
 	colorblind_mode = bool(parsed.get("colorblind_mode", false))
+	fullscreen_mode = bool(parsed.get("fullscreen_mode", true))
 	var saved_keys = parsed.get("keybinds", {})
 	if typeof(saved_keys) == TYPE_DICTIONARY:
 		keybinds = saved_keys.duplicate(true)

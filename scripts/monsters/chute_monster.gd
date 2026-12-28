@@ -96,6 +96,7 @@ func _build_visuals() -> void:
 	var wrist := MeshInstance3D.new()
 	var wrm := SphereMesh.new()
 	wrm.radius = 0.125
+	wrm.height = 0.250
 	wrm.radial_segments = 14
 	wrist.mesh = wrm
 	wrist.position = Vector3(0, 0, -0.04)
@@ -130,6 +131,7 @@ func _build_visuals() -> void:
 		var knuckle := MeshInstance3D.new()
 		var km := SphereMesh.new()
 		km.radius = 0.036
+		km.height = 0.072
 		km.radial_segments = 10
 		knuckle.mesh = km
 		knuckle.material_override = skin_mat
@@ -150,6 +152,7 @@ func _build_visuals() -> void:
 		var mid_joint := MeshInstance3D.new()
 		var mjm := SphereMesh.new()
 		mjm.radius = 0.026
+		mjm.height = 0.052
 		mjm.radial_segments = 10
 		mid_joint.mesh = mjm
 		mid_joint.position = Vector3(0, 0, seg1_len)
@@ -264,8 +267,17 @@ func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, pla
 			_lunge_timer = 0.0
 			AudioManager.play_sfx_3d("res://assets/sfx/chute_monster_grab.wav", global_position + Vector3(0, 1.4, 1.0), get_tree().current_scene, 2.0, 22.0)
 	else:
-		pressure = maxf(0.0, pressure - delta * 2.4)
-		if pressure <= 0.05:
+		# Snap-retract quickly once the chute is cleared so the hand never lingers!
+		pressure = maxf(0.0, pressure - delta * 14.0)
+		if _arm_root.visible:
+			_arm_root.position.z = lerpf(_arm_root.position.z, -0.45, delta * 14.0)
+			if _arm_root.position.z <= 0.02:
+				_arm_root.visible = false
+		if pressure <= 0.05 and not _arm_root.visible:
 			_hide_and_clear_beacon()
 		else:
-			_arm_root.position.z = lerpf(_arm_root.position.z, -0.45, delta * 4.0)
+			_beacon_light.light_energy = lerpf(_beacon_light.light_energy, 0.0, delta * 14.0)
+			var bmat2 := _beacon_mesh.material_override as StandardMaterial3D
+			if bmat2:
+				bmat2.albedo_color = Color(0.16, 0.04, 0.04)
+				bmat2.emission_energy_multiplier = 0.0

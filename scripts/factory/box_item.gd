@@ -9,6 +9,7 @@ signal box_damaged(box: BoxItem)
 
 var box_type: String = "green"
 var is_damaged: bool = false
+var penalty_charged: bool = false  # Prevents double-charging player-damaged boxes on belt
 var drop_count: int = 0
 var is_held: bool = false
 var is_trash_weird: bool = false
@@ -64,7 +65,9 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 
 	collision_layer = 2
 	collision_mask = 1 | 2
+	add_to_group("boxes")
 	continuous_cd = true
+	can_sleep = false  # Prevents stacked boxes from staying frozen mid-air when bottom box is pulled away!
 	contact_monitor = true
 	max_contacts_reported = 4
 	linear_damp = 1.2
@@ -134,12 +137,21 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 		rmat.roughness = 0.55
 		rmat.metallic = 0.35
 		_box_mesh.material_override = rmat
-		var dial_glow := OmniLight3D.new()
-		dial_glow.position = Vector3(0, 0, 0.22)
-		dial_glow.light_color = Color(1.0, 0.62, 0.18)
-		dial_glow.light_energy = 0.28
-		dial_glow.omni_range = 1.6
-		_mesh_root.add_child(dial_glow)
+
+		# Soft 3D positional lo-fi AM-radio Für Elise Easter egg (stops automatically when burned!)
+		var radio_stream := AudioManager.load_sound("res://assets/sfx/radio_fur_elise.wav")
+		if radio_stream:
+			var rp := AudioStreamPlayer3D.new()
+			rp.stream = radio_stream
+			rp.volume_db = -8.5
+			rp.max_distance = 11.0
+			rp.unit_size = 1.9
+			rp.finished.connect(func():
+				if is_instance_valid(rp):
+					rp.play()
+			)
+			_mesh_root.add_child(rp)
+			rp.play()
 	else:
 		var bmesh := BoxMesh.new()
 		bmesh.size = size
@@ -153,11 +165,7 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 		else:
 			mat.albedo_color = NightConfigs.BOX_COLORS.get(box_type, Color.GRAY)
 		mat.roughness = 0.80
-		if box_type == "pink":
-			mat.emission_enabled = true
-			mat.emission = Color(0.55, 0.08, 0.36) if pink_variant != 2 else Color(0.55, 0.05, 0.10)
-			mat.emission_energy_multiplier = 0.32
-		elif box_type == "yellow":
+		if box_type == "yellow":
 			mat.emission_enabled = true
 			mat.emission = Color(0.95, 0.82, 0.14)
 			mat.emission_energy_multiplier = 0.55
@@ -218,20 +226,31 @@ func _process(delta: float) -> void:
 			if not _just_dropped_safe and not is_held and on_belt == null and rack_slot_index == -1:
 				_apply_floor_drop_damage()
 
-	# Pink anomalous twitch + muffled knocking sound
+	# Pink anomalous box: NO glow in the dark — violent erratic rattling bursts + knocking!
 	if box_type == "pink" and not _anomaly_triggered:
-		var intensity := 0.014 if is_held else 0.005
+		var t_ms := Time.get_ticks_msec() * 0.001
+		# Violent spasm wave alternating between tense stillness and furious rattling!
+		var spasm := sin(t_ms * 2.1 + float(pink_variant) * 1.7) * 0.5 + 0.5
+		var burst := 1.0 if spasm > 0.32 else 0.22
+		var amp := (0.036 if is_held else 0.026) * burst
+		var rot_amp := (0.11 if is_held else 0.075) * burst
 		_mesh_root.position = _base_mesh_pos + Vector3(
-			randf_range(-intensity, intensity),
-			randf_range(-intensity * 0.5, intensity * 0.5),
-			randf_range(-intensity, intensity)
+			randf_range(-amp, amp),
+			randf_range(-amp * 0.65, amp * 0.65),
+			randf_range(-amp, amp)
+		)
+		_mesh_root.rotation = Vector3(
+			randf_range(-rot_amp, rot_amp),
+			randf_range(-rot_amp * 0.7, rot_amp * 0.7),
+			randf_range(-rot_amp, rot_amp)
 		)
 		_tap_timer -= delta
 		if _tap_timer <= 0.0:
-			_tap_timer = randf_range(1.6, 3.2) if is_held else randf_range(3.5, 6.5)
+			_tap_timer = randf_range(0.9, 2.0) if is_held else randf_range(2.2, 4.2)
 			AudioManager.play_sfx_3d(
 				"res://assets/sfx/pink_heartbeat_tap.wav",
-				global_position, get_tree().current_scene, -6.5 if is_held else -12.0, 10.0
+				global_position, get_tree().current_scene, -5.0 if is_held else -10.5, 12.0,
+				randf_range(0.90, 1.25)
 			)
 	elif box_type == "trash" and is_held:
 		# Fun subtle side effects on useless trash items!
@@ -243,12 +262,8 @@ func _process(delta: float) -> void:
 				_junk_fx_timer = randf_range(1.4, 2.4)
 				AudioManager.play_sfx("res://assets/sfx/jeremy_step.wav", -18.0, randf_range(1.5, 1.9))
 		elif trash_variant == 2:
-			# Buzzing junk radio clicks/pops static
+			# Old radio plays tinny 3D Für Elise from its attached speaker (no geiger click spam!)
 			_mesh_root.position = _base_mesh_pos
-			_junk_fx_timer -= delta
-			if _junk_fx_timer <= 0.0:
-				_junk_fx_timer = randf_range(0.65, 1.5)
-				AudioManager.play_sfx("res://assets/sfx/geiger_tick.wav", -15.0, randf_range(0.55, 1.35))
 		elif trash_variant == 3:
 			# Crooked scrap crate sways slightly
 			_mesh_root.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.08
@@ -371,6 +386,7 @@ func serialize_state() -> Dictionary:
 	return {
 		"type": box_type,
 		"damaged": is_damaged,
+		"penalty_charged": penalty_charged,
 		"drop_count": drop_count,
 		"pos": [global_position.x, global_position.y, global_position.z],
 		"chute_slot": chute_slot_index,

@@ -20,7 +20,7 @@ func _ready() -> void:
 	_build_school()
 	_spawn_entities()
 	AudioManager.stop_music()
-	AudioManager.play_ambience("res://assets/sfx/dream_hum.wav", -11.0)
+	AudioManager.play_ambience_buffered("res://assets/sfx/dream_hum.wav", -11.0, 0.45, 0.75)
 
 
 func _setup_env() -> void:
@@ -32,8 +32,14 @@ func _setup_env() -> void:
 	env.ambient_light_color = Color(0.18, 0.24, 0.26)
 	env.ambient_light_energy = 0.36
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.05, 0.075, 0.085)
-	env.fog_density = 0.068
+	env.fog_light_color = Color(0.038, 0.062, 0.072)
+	env.fog_density = 0.058
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.ssao_enabled = false
+	env.glow_enabled = true
+	env.glow_intensity = 0.28
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.35
 	we.environment = env
 	add_child(we)
 
@@ -459,6 +465,6 @@ func _on_caught_in_school() -> void:
 	player.release_mouse()
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
-	GameState.record_shift_failure("DROWNED IN THE HALL", "Jeremy pulled you under the murky water.")
+	GameState.record_shift_failure("DROWNED", "The water didn't stop rising.")
 	await get_tree().create_timer(0.75).timeout
 	get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")

@@ -32,26 +32,40 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = GameState.end_reason_title
 	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_override("font", UIStyle.slim_font())
-	title.add_theme_font_size_override("font_size", 36)
-	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY if GameState.last_shift_won else Color(0.88, 0.30, 0.28))
+	if not GameState.last_shift_won and ResourceLoader.exists("res://assets/fonts/RubikGlitch-Regular.ttf"):
+		title.add_theme_font_override("font", load("res://assets/fonts/RubikGlitch-Regular.ttf"))
+		title.add_theme_font_size_override("font_size", 56)
+		title.add_theme_color_override("font_color", Color(0.92, 0.14, 0.16))
+	else:
+		title.add_theme_font_override("font", UIStyle.slim_font())
+		title.add_theme_font_size_override("font_size", 36)
+		title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	vb.add_child(title)
 
 	var body := Label.new()
 	body.text = GameState.end_reason_body
 	body.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_override("font", UIStyle.body_font())
-	body.add_theme_font_size_override("font_size", 16)
-	body.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	if not GameState.last_shift_won and ResourceLoader.exists("res://assets/fonts/VT323-Regular.ttf"):
+		body.add_theme_font_override("font", load("res://assets/fonts/VT323-Regular.ttf"))
+		body.add_theme_font_size_override("font_size", 26)
+		body.add_theme_color_override("font_color", Color(0.88, 0.84, 0.80))
+	else:
+		body.add_theme_font_override("font", UIStyle.body_font())
+		body.add_theme_font_size_override("font_size", 16)
+		body.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 	vb.add_child(body)
 
 	if not GameState.last_shift_won:
 		var err_tag := Label.new()
 		err_tag.text = "Shift reset to 22:00."
 		err_tag.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-		err_tag.add_theme_font_override("font", UIStyle.slim_font())
-		err_tag.add_theme_font_size_override("font_size", 13)
+		if ResourceLoader.exists("res://assets/fonts/VT323-Regular.ttf"):
+			err_tag.add_theme_font_override("font", load("res://assets/fonts/VT323-Regular.ttf"))
+			err_tag.add_theme_font_size_override("font_size", 20)
+		else:
+			err_tag.add_theme_font_override("font", UIStyle.slim_font())
+			err_tag.add_theme_font_size_override("font_size", 13)
 		err_tag.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 		vb.add_child(err_tag)
 

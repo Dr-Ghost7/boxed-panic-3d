@@ -19,22 +19,52 @@ const BORDER_HOVER := Color(0.92, 0.91, 0.87, 0.92)
 
 const ACCENT_AMBER := Color(0.84, 0.67, 0.30)
 
-static var _cached_slim: SystemFont
-static var _cached_body: SystemFont
+static var _cached_slim: Font
+static var _cached_body: Font
+static var _cached_mono: Font
+static var _cached_hand: Font
 
 
-static func slim_font() -> SystemFont:
+static func slim_font() -> Font:
 	if _cached_slim == null:
-		_cached_slim = SystemFont.new()
-		_cached_slim.font_names = PackedStringArray(["Bahnschrift", "Arial Narrow", "Consolas"])
+		if ResourceLoader.exists("res://assets/fonts/BarlowCondensed-SemiBold.ttf"):
+			_cached_slim = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Bahnschrift", "Arial Narrow", "Consolas"])
+			_cached_slim = sf
 	return _cached_slim
 
 
-static func body_font() -> SystemFont:
+static func body_font() -> Font:
 	if _cached_body == null:
-		_cached_body = SystemFont.new()
-		_cached_body.font_names = PackedStringArray(["Segoe UI", "Calibri", "Arial"])
+		if ResourceLoader.exists("res://assets/fonts/IBMPlexSans-Regular.ttf"):
+			_cached_body = load("res://assets/fonts/IBMPlexSans-Regular.ttf")
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Segoe UI", "Calibri", "Arial"])
+			_cached_body = sf
 	return _cached_body
+
+
+static func mono_font() -> Font:
+	if _cached_mono == null:
+		if ResourceLoader.exists("res://assets/fonts/VT323-Regular.ttf"):
+			_cached_mono = load("res://assets/fonts/VT323-Regular.ttf")
+		else:
+			var sf := SystemFont.new()
+			sf.font_names = PackedStringArray(["Consolas", "Courier New"])
+			_cached_mono = sf
+	return _cached_mono
+
+
+static func hand_font() -> Font:
+	if _cached_hand == null:
+		if ResourceLoader.exists("res://assets/fonts/PatrickHand-Regular.ttf"):
+			_cached_hand = load("res://assets/fonts/PatrickHand-Regular.ttf")
+		else:
+			_cached_hand = body_font()
+	return _cached_hand
 
 
 static func panel_style(alpha: float = 0.93, pad: int = 24, border_alpha: float = 0.24) -> StyleBoxFlat:

@@ -226,6 +226,7 @@ func _build_visuals() -> void:
 	var nose := MeshInstance3D.new()
 	var nsm := SphereMesh.new()
 	nsm.radius = 0.052
+	nsm.height = 0.104
 	nsm.radial_segments = 12
 	nose.mesh = nsm
 	nose.position = Vector3(0, 0.055, 0.47)
@@ -238,6 +239,7 @@ func _build_visuals() -> void:
 		var sock := MeshInstance3D.new()
 		var skm := SphereMesh.new()
 		skm.radius = 0.045
+		skm.height = 0.090
 		skm.radial_segments = 10
 		sock.mesh = skm
 		sock.position = Vector3(sx, 0.09, 0.22)
@@ -306,6 +308,7 @@ func _build_visuals() -> void:
 		var shoulder := MeshInstance3D.new()
 		var shm0 := SphereMesh.new()
 		shm0.radius = 0.080
+		shm0.height = 0.160
 		shm0.radial_segments = 12
 		shoulder.mesh = shm0
 		shoulder.material_override = hide_dark_mat
@@ -325,6 +328,7 @@ func _build_visuals() -> void:
 		var hock := MeshInstance3D.new()
 		var hkm := SphereMesh.new()
 		hkm.radius = 0.048
+		hkm.height = 0.096
 		hkm.radial_segments = 10
 		hock.mesh = hkm
 		hock.position = Vector3(0, -0.27, -0.09)

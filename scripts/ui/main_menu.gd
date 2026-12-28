@@ -15,6 +15,8 @@ var _shop_panel: PanelContainer
 var _shop_grid: GridContainer
 var _shop_pad_slot: VBoxContainer
 var _shop_cash_lbl: Label
+var _confirm_backdrop: ColorRect
+var _confirm_panel: PanelContainer
 var _settings: SettingsPanel
 
 const ACCENT := UIStyle.ACCENT_AMBER
@@ -23,7 +25,7 @@ const ACCENT := UIStyle.ACCENT_AMBER
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music(AudioManager.MENU_MUSIC, 2.0)
+	AudioManager.play_music_buffered(AudioManager.MENU_MUSIC, 2.0, 0.55, 0.90)
 
 	_build_3d_backdrop()
 	_build_ui()
@@ -246,8 +248,12 @@ func _build_ui() -> void:
 
 	var btn_new := _make_styled_button("NEW SHIFT")
 	btn_new.pressed.connect(func():
-		GameState.reset_new_run()
-		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+		if GameState.has_save:
+			_confirm_backdrop.visible = true
+			_confirm_panel.visible = true
+		else:
+			GameState.reset_new_run()
+			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 	)
 	left.add_child(btn_new)
 
@@ -271,6 +277,7 @@ func _build_ui() -> void:
 
 	_build_creator_badge()
 	_build_shop_panel()
+	_build_confirm_reset_panel()
 
 	_settings = SettingsPanel.new()
 	_settings.visible = false
@@ -455,6 +462,75 @@ func _rebuild_shop() -> void:
 			_rebuild_shop()
 	)
 	_shop_pad_slot.add_child(pad_bar)
+
+
+func _build_confirm_reset_panel() -> void:
+	_confirm_backdrop = ColorRect.new()
+	_confirm_backdrop.color = Color(0.01, 0.01, 0.014, 0.78)
+	_confirm_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_confirm_backdrop.visible = false
+	_confirm_backdrop.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			_confirm_backdrop.visible = false
+			_confirm_panel.visible = false
+	)
+	add_child(_confirm_backdrop)
+
+	_confirm_panel = PanelContainer.new()
+	_confirm_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_confirm_panel.offset_left = -215
+	_confirm_panel.offset_right = 215
+	_confirm_panel.offset_top = -112
+	_confirm_panel.offset_bottom = 112
+	_confirm_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.98, 26, 0.28))
+	_confirm_panel.visible = false
+	add_child(_confirm_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	_confirm_panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "NEW SHIFT"
+	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", UIStyle.slim_font())
+	title.add_theme_font_size_override("font_size", 22)
+	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	vb.add_child(title)
+
+	var body := Label.new()
+	body.text = "Start over from Night 1?\nYour cash, shop items, and notes will be reset."
+	body.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_override("font", UIStyle.body_font())
+	body.add_theme_font_size_override("font_size", 14)
+	body.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	vb.add_child(body)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	vb.add_child(row)
+
+	var btn_cancel := Button.new()
+	btn_cancel.text = "CANCEL"
+	UIStyle.style_button(btn_cancel, false, 14, Vector2(150, 38))
+	btn_cancel.pressed.connect(func():
+		_confirm_backdrop.visible = false
+		_confirm_panel.visible = false
+	)
+	row.add_child(btn_cancel)
+
+	var btn_reset := Button.new()
+	btn_reset.text = "RESET"
+	UIStyle.style_button(btn_reset, false, 14, Vector2(150, 38))
+	btn_reset.pressed.connect(func():
+		_confirm_backdrop.visible = false
+		_confirm_panel.visible = false
+		GameState.reset_new_run()
+		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	row.add_child(btn_reset)
 
 
 func _refresh_corners() -> void:

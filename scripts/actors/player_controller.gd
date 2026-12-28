@@ -239,6 +239,10 @@ func grab_box(box: BoxItem) -> void:
 		return
 	held_box = box
 	box.set_held_state(true)
+	# Wake any nearby sleeping boxes so stacked cargo falls immediately
+	for node in get_tree().get_nodes_in_group("boxes"):
+		if node is RigidBody3D and node != box and not node.freeze:
+			node.sleeping = false
 	if box.box_type == "red":
 		add_shake(0.025)
 

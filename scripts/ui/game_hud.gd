@@ -18,6 +18,8 @@ var _quota_label: Label
 var _cash_label: Label
 var _night_label: Label
 var _toast_label: Label
+var _status_banner: Label
+var _status_banner_timer: float = 0.0
 var _money_popups: Array[Dictionary] = []
 var _rad_overlay: ColorRect
 var _danger_overlay: ColorRect
@@ -41,8 +43,8 @@ var _type_full_text: String = ""
 var _type_shown: float = 0.0
 var _type_last_char: int = 0
 var _voice_cooldown: float = 0.0
-var _slim_font: SystemFont
-var _dialogue_font: SystemFont
+var _slim_font: Font
+var _dialogue_font: Font
 
 var _pause_panel: PanelContainer
 var _settings_panel: SettingsPanel
@@ -131,8 +133,8 @@ func _ready() -> void:
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(top_row)
 
-	_clock_label = _make_hud_label("22:00", 26, UIStyle.TEXT_PRIMARY)
-	_clock_label.add_theme_font_override("font", _slim_font)
+	_clock_label = _make_hud_label("22:00", 30, UIStyle.TEXT_PRIMARY)
+	_clock_label.add_theme_font_override("font", UIStyle.mono_font())
 	_night_label = _make_hud_label("NIGHT 1", 13, UIStyle.TEXT_MUTED)
 	_night_label.add_theme_font_override("font", _slim_font)
 	_night_label.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
@@ -175,6 +177,21 @@ func _ready() -> void:
 	_toast_label.add_theme_constant_override("outline_size", 3)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_label)
+
+	# Upper-middle status banner for events like "Belt Online"
+	_status_banner = Label.new()
+	_status_banner.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_status_banner.offset_top = 152
+	_status_banner.offset_bottom = 198
+	_status_banner.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	_status_banner.add_theme_font_override("font", _slim_font)
+	_status_banner.add_theme_font_size_override("font_size", 26)
+	_status_banner.add_theme_color_override("font_color", Color(0.28, 0.88, 0.92))
+	_status_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	_status_banner.add_theme_constant_override("outline_size", 4)
+	_status_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_banner.modulate.a = 0.0
+	add_child(_status_banner)
 
 	_build_briefing_panel()
 	_build_note_editor()
@@ -225,8 +242,8 @@ func _build_note_editor() -> void:
 	_note_edit.custom_minimum_size = Vector2(280, 210)
 	_note_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	_note_edit.placeholder_text = "Write a note..."
-	_note_edit.add_theme_font_override("font", _dialogue_font)
-	_note_edit.add_theme_font_size_override("font_size", 19)
+	_note_edit.add_theme_font_override("font", UIStyle.hand_font())
+	_note_edit.add_theme_font_size_override("font_size", 24)
 	_note_edit.add_theme_color_override("font_color", Color(0.11, 0.10, 0.09))
 	_note_edit.add_theme_color_override("font_placeholder_color", Color(0.40, 0.36, 0.22, 0.72))
 	_note_edit.add_theme_color_override("caret_color", Color(0.12, 0.10, 0.08))
@@ -460,32 +477,37 @@ func _build_glitch_overlay() -> void:
 		_glitch_root.add_child(bar)
 		_glitch_bars.append(bar)
 
-	# Big flashing error title
+	# Big flashing glitch death title (Rubik Glitch OFL font bundled in assets/fonts)
 	_glitch_title = Label.new()
 	_glitch_title.set_anchors_preset(Control.PRESET_CENTER)
-	_glitch_title.offset_left = -420
-	_glitch_title.offset_right = 420
-	_glitch_title.offset_top = -54
-	_glitch_title.offset_bottom = 14
+	_glitch_title.offset_left = -460
+	_glitch_title.offset_right = 460
+	_glitch_title.offset_top = -64
+	_glitch_title.offset_bottom = 26
 	_glitch_title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_glitch_title.text = "FATAL ERROR"
-	_glitch_title.add_theme_font_size_override("font_size", 62)
+	_glitch_title.text = "TERMINATED"
+	if ResourceLoader.exists("res://assets/fonts/RubikGlitch-Regular.ttf"):
+		_glitch_title.add_theme_font_override("font", load("res://assets/fonts/RubikGlitch-Regular.ttf"))
+	_glitch_title.add_theme_font_size_override("font_size", 78)
 	_glitch_title.add_theme_color_override("font_color", Color(1.0, 0.96, 0.96))
-	_glitch_title.add_theme_color_override("font_outline_color", Color(0.95, 0.05, 0.08))
-	_glitch_title.add_theme_constant_override("outline_size", 8)
+	_glitch_title.add_theme_color_override("font_outline_color", Color(0.88, 0.04, 0.06))
+	_glitch_title.add_theme_constant_override("outline_size", 6)
 	_glitch_root.add_child(_glitch_title)
 
 	_glitch_code = Label.new()
 	_glitch_code.set_anchors_preset(Control.PRESET_CENTER)
 	_glitch_code.offset_left = -380
 	_glitch_code.offset_right = 380
-	_glitch_code.offset_top = 24
-	_glitch_code.offset_bottom = 68
+	_glitch_code.offset_top = 34
+	_glitch_code.offset_bottom = 78
 	_glitch_code.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_glitch_code.text = "SIGNAL LOST"
-	_glitch_code.add_theme_font_override("font", _slim_font)
-	_glitch_code.add_theme_font_size_override("font_size", 22)
-	_glitch_code.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
+	if ResourceLoader.exists("res://assets/fonts/VT323-Regular.ttf"):
+		_glitch_code.add_theme_font_override("font", load("res://assets/fonts/VT323-Regular.ttf"))
+	else:
+		_glitch_code.add_theme_font_override("font", _slim_font)
+	_glitch_code.add_theme_font_size_override("font_size", 32)
+	_glitch_code.add_theme_color_override("font_color", Color(1.0, 0.30, 0.28))
 	_glitch_root.add_child(_glitch_code)
 
 
@@ -564,6 +586,12 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			_toast_label.text = ""
 
+	if _status_banner_timer > 0.0:
+		_status_banner_timer -= delta
+		_status_banner.modulate.a = clampf(_status_banner_timer / 0.45, 0.0, 1.0)
+		if _status_banner_timer <= 0.0:
+			_status_banner.text = ""
+
 	# Animate floating +$X / -$X popups right beside the total cash readout
 	var i := _money_popups.size() - 1
 	while i >= 0:
@@ -606,9 +634,9 @@ func _process(delta: float) -> void:
 		_glitch_title.visible = randf() > 0.14
 		var codes := [
 			"SIGNAL LOST",
-			"CONNECTION TERMINATED",
 			"FEED OFFLINE",
-			"SHIFT VOID",
+			"NO RESPONSE",
+			"END OF RECORD",
 		]
 		if randf() < 0.35:
 			_glitch_code.text = codes[randi() % codes.size()]
@@ -681,6 +709,13 @@ func show_toast(msg: String, duration: float = 3.0, col: Color = Color(1.0, 0.85
 	_toast_label.text = msg
 	_toast_label.add_theme_color_override("font_color", col)
 	_toast_timer = duration
+
+
+func show_status_banner(msg: String, duration: float = 2.2, col: Color = Color(0.28, 0.88, 0.92)) -> void:
+	_status_banner.text = msg
+	_status_banner.add_theme_color_override("font_color", col)
+	_status_banner.modulate.a = 1.0
+	_status_banner_timer = duration
 
 
 func set_radiation_level(ratio: float) -> void:
