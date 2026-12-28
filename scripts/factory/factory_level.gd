@@ -630,9 +630,9 @@ func _build_wing_doors_and_decon() -> void:
 		var w_copy: String = str(wing)
 		d_inter.custom_prompt_fn = func(_h):
 			if not wing_open:
-				return "Wing B Sealed Tonight"
+				return "Inactive"
 			if float(doors[w_copy]["decon_timer"]) > 0.0:
-				return "PURGING WING %s... (%.1fs)" % [w_copy, float(doors[w_copy]["decon_timer"])]
+				return "Purging Wing %s... (%.1fs)" % [w_copy, float(doors[w_copy]["decon_timer"])]
 			return "[E] Pull Decontamination Lever (Wing %s)" % w_copy
 		d_inter.used.connect(func(_i, _h): _trigger_decontamination(w_copy))
 		add_child(d_inter)
@@ -736,8 +736,6 @@ func _build_chute_and_rack() -> void:
 	lever_inter.setup("shutter_lever", Vector3(0.65, 1.05, 0.65))
 	lever_inter.position = Vector3(2.26, 1.38, -5.58)
 	lever_inter.custom_prompt_fn = func(_h):
-		if chute_monster.stage >= 1 or chute_monster.pressure > 0.2:
-			return "[E] SLAM SHUTTER (Reset Chute Lurker!)"
 		return "[E] Pull Chute Shutter"
 	lever_inter.used.connect(func(_i, _h):
 		_shutter_anim_t = 0.7
@@ -807,7 +805,7 @@ func _build_chute_and_rack() -> void:
 			r_inter.custom_prompt_fn = func(hb: BoxItem):
 				var occ = rack_slots[slot_idx]
 				if occ == null and hb != null:
-					return "[E] Store %s Box on Rack" % hb.box_type.capitalize()
+					return "[E] Store"
 				elif occ != null and hb == null:
 					return "[E] Take %s Box from Rack" % (occ as BoxItem).box_type.capitalize()
 				return ""
@@ -1064,13 +1062,13 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 	b_inter.custom_prompt_fn = func(hb: BoxItem):
 		var bdata: Dictionary = belts[belt_id]
 		if not bdata["active"]:
-			return "%s Belt Offline" % belt_id.capitalize()
+			return "Belt Offline"
 		if bdata["jammed"]:
 			if hb != null:
-				return "Belt JAMMED — Drop box [G/RMB] to repair!"
-			return "Hold [E] Repair %s Belt" % belt_id.capitalize()
+				return "[G / RMB] Repair"
+			return "[E] Repair"
 		if hb != null:
-			return "[E] Place on %s Belt" % belt_id.capitalize()
+			return "[E] Place"
 		return ""
 	b_inter.used.connect(func(_i, hb): _interact_belt(belt_id, hb))
 	add_child(b_inter)
@@ -1203,7 +1201,7 @@ func _build_exit_and_trash() -> void:
 	exit_inter.custom_prompt_fn = func(_h):
 		var quota := int(cfg.get("quota", 11))
 		if sorted_count < quota:
-			return "Locked — Quota: %d / %d" % [sorted_count, quota]
+			return "Locked"
 		return "[E] Clock Out ($%d)" % max(0, shift_pay - total_penalties)
 	exit_inter.used.connect(func(_i, _h): _try_exit_shift())
 	add_child(exit_inter)
@@ -1242,7 +1240,7 @@ func _build_exit_and_trash() -> void:
 	t_inter.setup("trash", Vector3(1.6, 1.85, 1.25))
 	t_inter.position = Vector3(4.15, 0.98, 4.82)
 	t_inter.requires_box = true
-	t_inter.prompt_held = "[E] Dump into Incinerator"
+	t_inter.prompt_held = "[E] Burn"
 	t_inter.used.connect(func(_i, hb): _interact_trash(hb))
 	add_child(t_inter)
 
@@ -1321,7 +1319,7 @@ func _build_break_shelf() -> void:
 		var p_inter := Interactable.new()
 		p_inter.setup("plushie", Vector3(0.32, 0.44, 0.30))
 		p_inter.position = Vector3(-3.84, 1.10, 5.46)
-		p_inter.prompt_empty = "[E] Squeak Plushie"
+		p_inter.prompt_empty = "[E] Hug Plushie"
 		p_inter.used.connect(func(_i, _h):
 			_plush_squish_t = 0.28
 			AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -4.0, randf_range(0.92, 1.10))
@@ -1927,20 +1925,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_N and briefing_done and not get_tree().paused:
 			_try_open_note_writer()
 			return
-		# Temporary ending preview hotkeys (does NOT change your save!)
-		# F3 -> Ending 1 (Bought Bunny), F4 -> Ending 2 (Didn't Buy Bunny)
-		if event.keycode == KEY_F3:
-			_preview_ending(1)
-		elif event.keycode == KEY_F4:
-			_preview_ending(0)
-
-
-func _preview_ending(mode: int) -> void:
-	_shift_closing = true
-	player.controls_locked = true
-	player.release_mouse()
-	GameState.ending_preview_override = mode
-	get_tree().change_scene_to_file("res://scenes/ending_scene.tscn")
 
 
 func _toggle_pause() -> void:
@@ -2264,8 +2248,8 @@ func _build_vending_machine(pos: Vector3, rot_y: float) -> void:
 	v_inter.custom_prompt_fn = func(_h):
 		var left := GameState.vending_stock - _shift_new_candies.size()
 		if left <= 0:
-			return "SOLD OUT (Empty)"
-		return "[E] Buy Candy ($5 · %d left)" % left
+			return "SOLD OUT"
+		return "[E] Buy candy ($5 · %d left)" % left
 	v_inter.used.connect(func(_i, _h): _use_vending_machine())
 	add_child(v_inter)
 
@@ -2620,7 +2604,7 @@ func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
 	if bdata["jammed"]:
 		if held_box != null:
 			AudioManager.play_sfx(AudioManager.REJECT_SFX, -10.0)
-			hud.show_toast("Drop your box first [G / RMB] to repair!", 2.0, Color(1.0, 0.66, 0.28))
+			hud.show_toast("I need to drop the box.", 2.0, Color(1.0, 0.85, 0.45))
 			return
 		_repairing_belt_id = belt_id
 		_repair_progress = 0.0
@@ -2646,22 +2630,22 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 		damaged_count += 1
 		total_penalties += dmg_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_toast("DAMAGED box sent on belt! (-$%d)" % dmg_pen, 2.8, Color(1.0, 0.42, 0.34))
+		hud.show_money_delta(-dmg_pen)
 	elif box.box_type == "trash":
 		wrong_count += 1
 		total_penalties += wrong_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_toast("Trash item sent on belt! (-$%d)" % wrong_pen, 2.8, Color(1.0, 0.42, 0.34))
+		hud.show_money_delta(-wrong_pen)
 	elif box.box_type == belt_id:
 		sorted_count += 1
 		shift_pay += pay
 		AudioManager.play_sfx(AudioManager.ACCEPT_SFX, -3.5)
-		hud.show_toast("+ $%d (%s)" % [pay, belt_id.capitalize()], 1.6, Color(0.48, 1.0, 0.62))
+		hud.show_money_delta(pay)
 	else:
 		wrong_count += 1
 		total_penalties += wrong_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_toast("WRONG BELT (-$%d)" % wrong_pen, 2.8, Color(1.0, 0.42, 0.34))
+		hud.show_money_delta(-wrong_pen)
 
 	box.queue_free()
 
@@ -2674,12 +2658,11 @@ func _interact_trash(held_box: BoxItem) -> void:
 	if box.box_type == "trash" or box.is_damaged:
 		trash_count += 1
 		AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -10.0, 1.45)
-		hud.show_toast("Incinerated.", 1.6, Color(0.86, 0.78, 0.62))
 	else:
 		var pen := int(cfg.get("wrong_penalty", 12))
 		total_penalties += pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_toast("Burned good cargo! (-$%d)" % pen, 2.6, Color(1.0, 0.45, 0.35))
+		hud.show_money_delta(-pen)
 	box.queue_free()
 
 

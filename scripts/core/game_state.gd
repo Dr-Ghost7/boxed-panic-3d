@@ -119,9 +119,6 @@ var dream_return_wing_b_power: bool = true
 var dream_return_vending_spent: int = 0
 var dream_return_candies: Array = []
 
-## Transient preview override for testing endings (-1 = normal save check, 1 = Ending 1, 0 = Ending 2).
-var ending_preview_override: int = -1
-
 ## Game over / ending reason displayed on the status screen.
 var end_reason_title: String = ""
 var end_reason_body: String = ""
@@ -330,9 +327,9 @@ func get_action_bind_label(action: String) -> String:
 	if ev is InputEventMouseButton:
 		var em := ev as InputEventMouseButton
 		match em.button_index:
-			MOUSE_BUTTON_LEFT: return "Left Click"
-			MOUSE_BUTTON_RIGHT: return "Right Click"
-			MOUSE_BUTTON_MIDDLE: return "Middle Click"
+			MOUSE_BUTTON_LEFT: return "LMB"
+			MOUSE_BUTTON_RIGHT: return "RMB"
+			MOUSE_BUTTON_MIDDLE: return "MMB"
 			_: return "Mouse %d" % int(em.button_index)
 	return ev.as_text()
 

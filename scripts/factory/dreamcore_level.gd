@@ -260,14 +260,17 @@ func _spawn_entities() -> void:
 	add_child(cl)
 
 	_prompt_label = Label.new()
-	_prompt_label.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt_label.offset_left = -200
-	_prompt_label.offset_right = 200
-	_prompt_label.offset_top = 34
-	_prompt_label.offset_bottom = 68
+	_prompt_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_prompt_label.offset_left = 120
+	_prompt_label.offset_right = -120
+	_prompt_label.offset_top = -56
+	_prompt_label.offset_bottom = -28
 	_prompt_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_font_size_override("font_size", 18)
+	_prompt_label.add_theme_font_override("font", UIStyle.slim_font())
+	_prompt_label.add_theme_font_size_override("font_size", 15)
 	_prompt_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.80))
+	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	_prompt_label.add_theme_constant_override("outline_size", 3)
 	cl.add_child(_prompt_label)
 
 	_msg_label = Label.new()

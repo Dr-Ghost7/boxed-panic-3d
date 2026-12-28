@@ -2,9 +2,10 @@ extends Node3D
 class_name ChuteMonster
 ## The Chute Lurker:
 ## Stage 0 = Dormant
-## Stage 1 = Red hood beacon + warning beep
-## Stage 2 = HUGE pale gaunt angular hand with crooked clawed fingers emerges
+## Stage 1 = Red hood strobe + warning beep
+## Stage 2 = Smooth gaunt pale hand with articulated rounded fingers emerges
 ## Stage 3 = Lunges out! Grabs player if standing right in front, else drags oldest box inside.
+## Fixed: completely hides and retracts when lights go out (never freezes mid-air!).
 
 signal grabbed_player()
 signal ate_box(slot_idx: int)
@@ -32,11 +33,11 @@ func _ready() -> void:
 
 
 func _build_visuals() -> void:
-	# Solid bolted steel housing + recessed rectangular red strobe beacon (no floating round ball!)
+	# Solid bolted steel housing + recessed rectangular red strobe beacon
 	var hood_mat := StandardMaterial3D.new()
 	hood_mat.albedo_color = Color(0.15, 0.17, 0.19)
 	hood_mat.metallic = 0.72
-	hood_mat.roughness = 0.38
+	hood_mat.roughness = 0.42
 
 	var housing := MeshInstance3D.new()
 	var hm := BoxMesh.new()
@@ -52,7 +53,6 @@ func _build_visuals() -> void:
 	_beacon_mesh.mesh = bm
 	_beacon_mesh.position = Vector3(0, 3.12, 0.16)
 	var bmat := StandardMaterial3D.new()
-	# DARK smoked glass lens when dormant — only lights up brightly when warning!
 	bmat.albedo_color = Color(0.16, 0.04, 0.04)
 	bmat.emission_enabled = true
 	bmat.emission = Color(1.0, 0.06, 0.04)
@@ -68,71 +68,102 @@ func _build_visuals() -> void:
 	_beacon_light.omni_range = 10.5
 	add_child(_beacon_light)
 
-	# LARGER, angular, gaunt pale arm & clawed hand (no sausage cylinders or ball elbows!)
+	# Smooth organic pale gaunt forearm & hand (blunt rounded fingertips, matte skin)
 	_arm_root = Node3D.new()
 	_arm_root.position = Vector3(0, 1.56, -0.45)
 	add_child(_arm_root)
 
 	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.76, 0.72, 0.67)
-	skin_mat.roughness = 0.52
+	skin_mat.albedo_color = Color(0.74, 0.70, 0.65)
+	skin_mat.roughness = 0.80
+	skin_mat.metallic_specular = 0.20
 	skin_mat.rim_enabled = true
-	skin_mat.rim = 0.48
+	skin_mat.rim = 0.30
 
-	var claw_mat := StandardMaterial3D.new()
-	claw_mat.albedo_color = Color(0.20, 0.15, 0.14)
-	claw_mat.roughness = 0.4
-
-	# Gaunt boxy angular forearm with tendon ridge
 	var forearm := MeshInstance3D.new()
-	var fm_a := BoxMesh.new()
-	fm_a.size = Vector3(0.24, 0.20, 2.2)
+	var fm_a := CylinderMesh.new()
+	fm_a.top_radius = 0.115
+	fm_a.bottom_radius = 0.145
+	fm_a.height = 2.25
+	fm_a.radial_segments = 16
 	forearm.mesh = fm_a
 	forearm.position = Vector3(0, 0, -1.10)
+	forearm.rotation.x = PI * 0.5
+	forearm.scale = Vector3(1.08, 1.0, 0.84)
 	forearm.material_override = skin_mat
 	_arm_root.add_child(forearm)
 
-	var ridge := MeshInstance3D.new()
-	var rg_m := BoxMesh.new()
-	rg_m.size = Vector3(0.08, 0.24, 1.9)
-	ridge.mesh = rg_m
-	ridge.position = Vector3(0, 0.02, -0.95)
-	ridge.material_override = skin_mat
-	_arm_root.add_child(ridge)
+	var wrist := MeshInstance3D.new()
+	var wrm := SphereMesh.new()
+	wrm.radius = 0.125
+	wrm.radial_segments = 14
+	wrist.mesh = wrm
+	wrist.position = Vector3(0, 0, -0.04)
+	wrist.scale = Vector3(1.12, 0.68, 0.90)
+	wrist.material_override = skin_mat
+	_arm_root.add_child(wrist)
 
 	_hand_root = Node3D.new()
-	_hand_root.position = Vector3(0, 0, 0.08)
+	_hand_root.position = Vector3(0, 0, 0.06)
 	_arm_root.add_child(_hand_root)
 
-	# Big gaunt angular palm (scaled up noticeably!)
+	# Smooth sculpted palm
 	var palm := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.46, 0.13, 0.44)
+	var pm := SphereMesh.new()
+	pm.radius = 0.23
+	pm.height = 0.44
+	pm.radial_segments = 16
+	pm.rings = 8
 	palm.mesh = pm
+	palm.position = Vector3(0, 0, 0.06)
+	palm.scale = Vector3(1.05, 0.32, 0.96)
 	palm.material_override = skin_mat
 	_hand_root.add_child(palm)
 
-	# Five oversized gaunt pale crooked fingers (no painted nails/claws — just creepy blunt fingertips!)
+	# Five smooth gaunt pale articulated fingers with rounded joints & blunt tips
 	for i in range(5):
 		var pivot := Node3D.new()
-		var x_off := -0.18 + float(i) * 0.09
-		pivot.position = Vector3(x_off, 0.0, 0.20)
+		var x_off := -0.175 + float(i) * 0.088
+		pivot.position = Vector3(x_off, 0.0, 0.20 - absf(float(i) - 2.0) * 0.025)
 		pivot.rotation.y = (-0.34 + float(i) * 0.17)
 
+		var knuckle := MeshInstance3D.new()
+		var km := SphereMesh.new()
+		km.radius = 0.036
+		km.radial_segments = 10
+		knuckle.mesh = km
+		knuckle.material_override = skin_mat
+		pivot.add_child(knuckle)
+
+		var seg1_len := 0.27 + (0.06 if i == 2 else (0.02 if i == 1 or i == 3 else -0.06))
 		var seg1 := MeshInstance3D.new()
-		var s1m := BoxMesh.new()
-		s1m.size = Vector3(0.056, 0.050, 0.28 + (0.06 if i == 2 else 0.0))
+		var s1m := CapsuleMesh.new()
+		s1m.radius = 0.029
+		s1m.height = seg1_len
+		s1m.radial_segments = 12
 		seg1.mesh = s1m
-		seg1.position = Vector3(0, 0, s1m.size.z * 0.5)
+		seg1.position = Vector3(0, 0, seg1_len * 0.5)
+		seg1.rotation.x = PI * 0.5
 		seg1.material_override = skin_mat
 		pivot.add_child(seg1)
 
+		var mid_joint := MeshInstance3D.new()
+		var mjm := SphereMesh.new()
+		mjm.radius = 0.026
+		mjm.radial_segments = 10
+		mid_joint.mesh = mjm
+		mid_joint.position = Vector3(0, 0, seg1_len)
+		mid_joint.material_override = skin_mat
+		pivot.add_child(mid_joint)
+
 		var seg2 := MeshInstance3D.new()
-		var s2m := BoxMesh.new()
-		s2m.size = Vector3(0.044, 0.042, 0.25)
+		var s2m := CapsuleMesh.new()
+		s2m.radius = 0.023
+		s2m.height = 0.24
+		s2m.radial_segments = 12
 		seg2.mesh = s2m
-		seg2.position = Vector3(0, -0.05, s1m.size.z + 0.09)
-		seg2.rotation.x = 0.42
+		seg2.position = Vector3(0, -0.045, seg1_len + 0.095)
+		seg2.rotation.x = PI * 0.5 + 0.42
 		seg2.material_override = skin_mat
 		pivot.add_child(seg2)
 
@@ -142,17 +173,25 @@ func _build_visuals() -> void:
 	_arm_root.visible = false
 
 
+func _hide_and_clear_beacon() -> void:
+	stage = 0
+	pressure = 0.0
+	_is_lunging = false
+	_arm_root.visible = false
+	_arm_root.position.z = -0.45
+	_beacon_light.light_energy = 0.0
+	var bmat := _beacon_mesh.material_override as StandardMaterial3D
+	if bmat:
+		bmat.albedo_color = Color(0.16, 0.04, 0.04)
+		bmat.emission_energy_multiplier = 0.0
+
+
 func slam_shutter_reset() -> void:
 	if stage == 0 and pressure <= 0.1:
 		return
 	AudioManager.play_sfx_3d("res://assets/sfx/shutter_slam.wav", global_position, get_tree().current_scene, 0.0, 18.0)
-	stage = 0
-	pressure = 0.0
-	_is_lunging = false
+	_hide_and_clear_beacon()
 	_cooldown = 3.5
-	_arm_root.visible = false
-	_arm_root.position.z = -0.45
-	_beacon_light.light_energy = 0.0
 
 
 func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, player_pos: Vector3) -> void:
@@ -162,6 +201,12 @@ func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, pla
 	if _cooldown > 0.0:
 		_cooldown -= delta
 
+	# Disappear completely when the lights go out (just like the Belt Hounds!)
+	if paused_by_blackout:
+		if stage != 0 or _arm_root.visible or _is_lunging or pressure > 0.0:
+			_hide_and_clear_beacon()
+		return
+
 	if _is_lunging:
 		_lunge_timer += delta
 		var lunge_z := lerpf(0.95, 2.95, minf(1.0, _lunge_timer * 6.5))
@@ -170,26 +215,19 @@ func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, pla
 		_hand_root.rotation.z = sin(_lunge_timer * 28.0) * 0.28
 		if _lunge_timer >= 0.28:
 			var dist := player_pos.distance_to(global_position + Vector3(0, 1.0, 1.7))
-			_is_lunging = false
+			_hide_and_clear_beacon()
+			_cooldown = 2.5
 			if dist < 2.45:
 				emit_signal("grabbed_player")
 			elif oldest_occupied_slot >= 0:
 				emit_signal("ate_box", oldest_occupied_slot)
-			stage = 0
-			pressure = 0.0
-			_cooldown = 2.5
-			_arm_root.visible = false
-		return
-
-	if paused_by_blackout:
-		_beacon_light.light_energy = lerpf(_beacon_light.light_energy, 0.35, delta * 3.0)
 		return
 
 	if chute_full and _cooldown <= 0.0:
 		pressure = minf(grace_duration, pressure + delta)
 		var ratio := pressure / maxf(1.0, grace_duration)
 
-		# Sharp strobe ON/OFF pulse matching the warning beep!
+		# Sharp strobe ON/OFF pulse matching the warning beep
 		var flash_on := sin(Time.get_ticks_msec() * (0.010 + ratio * 0.018)) > 0.12
 		_beacon_light.light_energy = 4.6 if flash_on else 0.0
 		var bmat := _beacon_mesh.material_override as StandardMaterial3D
@@ -228,12 +266,6 @@ func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, pla
 	else:
 		pressure = maxf(0.0, pressure - delta * 2.4)
 		if pressure <= 0.05:
-			stage = 0
-			_arm_root.visible = false
-			_beacon_light.light_energy = lerpf(_beacon_light.light_energy, 0.0, delta * 8.0)
-			var bmat2 := _beacon_mesh.material_override as StandardMaterial3D
-			if bmat2:
-				bmat2.albedo_color = Color(0.16, 0.04, 0.04)
-				bmat2.emission_energy_multiplier = 0.0
+			_hide_and_clear_beacon()
 		else:
 			_arm_root.position.z = lerpf(_arm_root.position.z, -0.45, delta * 4.0)

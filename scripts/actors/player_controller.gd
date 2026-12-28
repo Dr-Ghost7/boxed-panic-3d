@@ -219,7 +219,7 @@ func _update_interaction_ray() -> void:
 				_current_target = col
 				prompt = p
 	elif held_box != null:
-		prompt = "[G / Right-Click] Drop near feet"
+		prompt = "[G / RMB] Drop"
 
 	emit_signal("interaction_changed", prompt)
 

@@ -80,11 +80,14 @@ func _build_visuals() -> void:
 	_visual.add_child(_torso_pivot)
 
 	var torso := MeshInstance3D.new()
-	var tm := BoxMesh.new()
-	tm.size = Vector3(0.50, 1.00, 0.25)
+	var tm := CapsuleMesh.new()
+	tm.radius = 0.23
+	tm.height = 1.06
+	tm.radial_segments = 16
 	torso.mesh = tm
 	torso.position = Vector3(0, 0.46, 0.02)
 	torso.rotation.x = 0.11
+	torso.scale = Vector3(1.10, 1.0, 0.62)
 	torso.material_override = coat_mat
 	_torso_pivot.add_child(torso)
 
@@ -92,21 +95,22 @@ func _build_visuals() -> void:
 	for fx in [-0.135, 0.135]:
 		var flap := MeshInstance3D.new()
 		var fm := BoxMesh.new()
-		fm.size = Vector3(0.20, 0.60, 0.035)
+		fm.size = Vector3(0.20, 0.60, 0.032)
 		flap.mesh = fm
 		flap.position = Vector3(fx, -0.24, -0.13)
 		flap.rotation.z = fx * 0.24
 		flap.material_override = coat_mat
 		_torso_pivot.add_child(flap)
 
-	# Sharp sloping shoulders
-	for sx in [-0.28, 0.28]:
+	# Smooth sloping shoulders
+	for sx in [-0.26, 0.26]:
 		var sh := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.20, 0.15, 0.24)
+		var sm := SphereMesh.new()
+		sm.radius = 0.135
+		sm.radial_segments = 12
 		sh.mesh = sm
-		sh.position = Vector3(sx, 0.88, 0.04)
-		sh.rotation.z = -sx * 0.48
+		sh.position = Vector3(sx, 0.86, 0.04)
+		sh.scale = Vector3(1.15, 0.72, 0.92)
 		sh.material_override = coat_mat
 		_torso_pivot.add_child(sh)
 
@@ -137,18 +141,25 @@ func _build_visuals() -> void:
 	_torso_pivot.add_child(_head_pivot)
 
 	var neck := MeshInstance3D.new()
-	var nm := BoxMesh.new()
-	nm.size = Vector3(0.11, 0.22, 0.11)
+	var nm := CylinderMesh.new()
+	nm.top_radius = 0.056
+	nm.bottom_radius = 0.068
+	nm.height = 0.24
+	nm.radial_segments = 12
 	neck.mesh = nm
 	neck.position = Vector3(0, 0.08, 0)
 	neck.material_override = skin_mat
 	_head_pivot.add_child(neck)
 
 	var skull := MeshInstance3D.new()
-	var hbm := BoxMesh.new()
-	hbm.size = Vector3(0.24, 0.34, 0.24)
+	var hbm := SphereMesh.new()
+	hbm.radius = 0.135
+	hbm.height = 0.36
+	hbm.radial_segments = 16
+	hbm.rings = 8
 	skull.mesh = hbm
 	skull.position = Vector3(0, 0.32, 0.02)
+	skull.scale = Vector3(0.92, 1.0, 0.96)
 	skull.material_override = skin_mat
 	_head_pivot.add_child(skull)
 
@@ -237,8 +248,10 @@ func _build_leg(x_off: float, suit_mat: Material) -> Node3D:
 	var piv := Node3D.new()
 	piv.position = Vector3(x_off, 1.38, 0)
 	var leg := MeshInstance3D.new()
-	var lm := BoxMesh.new()
-	lm.size = Vector3(0.13, 1.40, 0.14)
+	var lm := CapsuleMesh.new()
+	lm.radius = 0.068
+	lm.height = 1.42
+	lm.radial_segments = 12
 	leg.mesh = lm
 	leg.position = Vector3(0, -0.70, 0)
 	leg.material_override = suit_mat
@@ -251,25 +264,32 @@ func _build_arm(x_off: float, coat_mat: Material, skin_mat: Material) -> Node3D:
 	piv.position = Vector3(x_off, 0.84, 0.04)
 
 	var sleeve := MeshInstance3D.new()
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.095, 1.08, 0.10)
+	var sm := CapsuleMesh.new()
+	sm.radius = 0.052
+	sm.height = 1.10
+	sm.radial_segments = 12
 	sleeve.mesh = sm
 	sleeve.position = Vector3(0, -0.54, 0)
 	sleeve.material_override = coat_mat
 	piv.add_child(sleeve)
 
 	var hand := MeshInstance3D.new()
-	var hm := BoxMesh.new()
-	hm.size = Vector3(0.08, 0.18, 0.05)
+	var hm := SphereMesh.new()
+	hm.radius = 0.056
+	hm.height = 0.18
+	hm.radial_segments = 12
 	hand.mesh = hm
 	hand.position = Vector3(0, -1.14, 0.02)
+	hand.scale = Vector3(0.92, 1.0, 0.56)
 	hand.material_override = skin_mat
 	piv.add_child(hand)
 
 	for fi in range(4):
 		var cl := MeshInstance3D.new()
-		var cm := BoxMesh.new()
-		cm.size = Vector3(0.014, 0.16 + (0.04 if fi == 1 else 0.0), 0.014)
+		var cm := CapsuleMesh.new()
+		cm.radius = 0.010
+		cm.height = 0.17 + (0.04 if fi == 1 else 0.0)
+		cm.radial_segments = 8
 		cl.mesh = cm
 		cl.position = Vector3(-0.028 + float(fi) * 0.018, -1.28, 0.02)
 		cl.rotation.x = 0.22

@@ -47,11 +47,7 @@ func _ready() -> void:
 	AudioManager.stop_music()
 	AudioManager.play_ambience("res://assets/sfx/dream_hum.wav", -21.0)
 
-	if GameState.ending_preview_override >= 0:
-		_bought_bunny = (GameState.ending_preview_override == 1)
-		GameState.ending_preview_override = -1
-	else:
-		_bought_bunny = int(GameState.upgrades.get("desk_bobble", 0)) > 0
+	_bought_bunny = int(GameState.upgrades.get("desk_bobble", 0)) > 0
 
 	_start_ending_score()
 	_build_env()

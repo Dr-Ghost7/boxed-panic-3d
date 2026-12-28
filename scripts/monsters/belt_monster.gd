@@ -1,8 +1,9 @@
 extends Node3D
 class_name BeltMonster
 ## Detailed grotesque hunched dog-like creature on a conveyor belt.
-## No cartoonish round eyes — deep-set angled sockets with thin glowing slits,
-## jagged spine blades, exposed curved ribs, crooked jaw, sharp teeth, reverse-joint clawed legs.
+## Matte scarred hide (zero plastic shine!), smooth tapered organic limbs/torso/skull,
+## sunken eye sockets with thin glowing slits, exposed curved ribs, jagged dorsal spines,
+## pinned-back torn ears, crooked bony tail, hinged jaw w/ fangs, reverse-joint clawed legs.
 
 signal killed_player()
 signal retreated()
@@ -14,6 +15,7 @@ var target_wing: String = ""
 var _body_root: Node3D
 var _head: Node3D
 var _jaw: Node3D
+var _tail_pivot: Node3D
 var _legs: Array[Node3D] = []
 var _snarl_timer: float = 1.5
 var _life_timer: float = 0.0
@@ -31,174 +33,326 @@ func _build_visuals() -> void:
 	_body_root.rotation.y = PI
 	add_child(_body_root)
 
+	# Matte dusty scarred hide — NO shiny plastic look!
 	var hide_mat := StandardMaterial3D.new()
-	hide_mat.albedo_color = Color(0.11, 0.09, 0.10)
-	hide_mat.roughness = 0.38
+	hide_mat.albedo_color = Color(0.11, 0.095, 0.10)
+	hide_mat.roughness = 0.92
+	hide_mat.metallic_specular = 0.14
 	hide_mat.rim_enabled = true
-	hide_mat.rim = 0.35
+	hide_mat.rim = 0.18
+
+	var hide_dark_mat := StandardMaterial3D.new()
+	hide_dark_mat.albedo_color = Color(0.065, 0.055, 0.060)
+	hide_dark_mat.roughness = 0.95
+	hide_dark_mat.metallic_specular = 0.10
 
 	var raw_mat := StandardMaterial3D.new()
-	raw_mat.albedo_color = Color(0.26, 0.08, 0.09)
-	raw_mat.roughness = 0.32
+	raw_mat.albedo_color = Color(0.24, 0.075, 0.085)
+	raw_mat.roughness = 0.72
+	raw_mat.metallic_specular = 0.24
 
 	var bone_mat := StandardMaterial3D.new()
-	bone_mat.albedo_color = Color(0.68, 0.62, 0.52)
-	bone_mat.roughness = 0.55
+	bone_mat.albedo_color = Color(0.64, 0.58, 0.48)
+	bone_mat.roughness = 0.80
+	bone_mat.metallic_specular = 0.18
 
 	var eye_slit_mat := StandardMaterial3D.new()
-	eye_slit_mat.albedo_color = Color(1.0, 0.85, 0.45)
+	eye_slit_mat.albedo_color = Color(1.0, 0.86, 0.48)
 	eye_slit_mat.emission_enabled = true
-	eye_slit_mat.emission = Color(1.0, 0.68, 0.18)
-	eye_slit_mat.emission_energy_multiplier = 4.0
+	eye_slit_mat.emission = Color(1.0, 0.66, 0.16)
+	eye_slit_mat.emission_energy_multiplier = 4.2
 
-	# Gaunt hunched chest & narrower abdomen (angular, malnourished dog silhouette)
+	# Smooth organic hunched ribcage & tapered waist/pelvis
 	var chest := MeshInstance3D.new()
-	var cm := BoxMesh.new()
-	cm.size = Vector3(0.48, 0.38, 0.64)
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.23
+	cm.height = 0.84
+	cm.radial_segments = 16
+	cm.rings = 6
 	chest.mesh = cm
-	chest.position = Vector3(0, 0.58, 0.18)
-	chest.rotation.x = 0.14
+	chest.position = Vector3(0, 0.60, 0.20)
+	chest.rotation.x = PI * 0.5 + 0.16
+	chest.scale = Vector3(0.96, 1.0, 0.88)
 	chest.material_override = hide_mat
 	_body_root.add_child(chest)
 
+	var hump := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.22
+	hm.height = 0.36
+	hm.radial_segments = 14
+	hm.rings = 6
+	hump.mesh = hm
+	hump.position = Vector3(0, 0.72, 0.36)
+	hump.scale = Vector3(1.08, 0.90, 1.10)
+	hump.material_override = hide_dark_mat
+	_body_root.add_child(hump)
+
 	var pelvis := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.32, 0.28, 0.54)
+	var pm := CapsuleMesh.new()
+	pm.radius = 0.16
+	pm.height = 0.66
+	pm.radial_segments = 14
+	pm.rings = 6
 	pelvis.mesh = pm
-	pelvis.position = Vector3(0, 0.46, -0.34)
-	pelvis.rotation.x = -0.18
+	pelvis.position = Vector3(0, 0.49, -0.32)
+	pelvis.rotation.x = PI * 0.5 - 0.20
 	pelvis.material_override = hide_mat
 	_body_root.add_child(pelvis)
 
-	# Exposed gaunt rib slats along both sides
-	for i in range(4):
-		var rz := -0.04 + float(i) * 0.15
+	# Smooth curved gaunt rib arches protruding from flanks
+	for i in range(5):
+		var rz := -0.08 + float(i) * 0.135
+		var rad := 0.19 + (0.04 if i == 2 or i == 3 else 0.0)
 		for sx in [-1.0, 1.0]:
 			var rib := MeshInstance3D.new()
-			var rbm := BoxMesh.new()
-			rbm.size = Vector3(0.05, 0.26, 0.04)
+			var rbm := CapsuleMesh.new()
+			rbm.radius = 0.020
+			rbm.height = 0.28
+			rbm.radial_segments = 8
 			rib.mesh = rbm
-			rib.position = Vector3(0.24 * sx, 0.56, rz)
-			rib.rotation.z = -0.25 * sx
+			rib.position = Vector3(rad * sx, 0.56, rz)
+			rib.rotation = Vector3(0.08, 0.0, -0.32 * sx)
 			rib.material_override = bone_mat
 			_body_root.add_child(rib)
 
-	# Jagged dorsal spine blades down its back
-	for i in range(6):
-		var sp := MeshInstance3D.new()
-		var sm := BoxMesh.new()
-		sm.size = Vector3(0.04, 0.14 + (0.06 if i == 2 or i == 3 else 0.0), 0.08)
-		sp.mesh = sm
-		sp.position = Vector3(0, 0.78 - abs(float(i) - 2.0) * 0.04, 0.42 - float(i) * 0.16)
-		sp.rotation.x = -0.45
-		sp.material_override = bone_mat
-		_body_root.add_child(sp)
-
-	# Raw dark scar strip down spine
+	# Tapered raw spine ridge + sharp curved dorsal bone spines
 	var scar := MeshInstance3D.new()
-	var scm := BoxMesh.new()
-	scm.size = Vector3(0.14, 0.06, 0.88)
+	var scm := CapsuleMesh.new()
+	scm.radius = 0.055
+	scm.height = 0.92
+	scm.radial_segments = 10
 	scar.mesh = scm
-	scar.position = Vector3(0, 0.72, 0.0)
+	scar.position = Vector3(0, 0.72, 0.02)
+	scar.rotation.x = PI * 0.5 - 0.05
 	scar.material_override = raw_mat
 	_body_root.add_child(scar)
 
-	# Elongated twisted snout / skull + separate lower jaw
+	for i in range(6):
+		var sp := MeshInstance3D.new()
+		var sm := CylinderMesh.new()
+		sm.top_radius = 0.004
+		sm.bottom_radius = 0.030
+		sm.height = 0.17 + (0.06 if i == 2 or i == 3 else 0.0)
+		sm.radial_segments = 8
+		sp.mesh = sm
+		sp.position = Vector3(0, 0.80 - absf(float(i) - 2.0) * 0.045, 0.44 - float(i) * 0.16)
+		sp.rotation.x = -0.52
+		sp.material_override = bone_mat
+		_body_root.add_child(sp)
+
+	# Crooked bony whipping tail
+	_tail_pivot = Node3D.new()
+	_tail_pivot.position = Vector3(0, 0.48, -0.60)
+	_body_root.add_child(_tail_pivot)
+	var t_seg1 := MeshInstance3D.new()
+	var t1m := CylinderMesh.new()
+	t1m.top_radius = 0.022
+	t1m.bottom_radius = 0.042
+	t1m.height = 0.36
+	t1m.radial_segments = 8
+	t_seg1.mesh = t1m
+	t_seg1.position = Vector3(0, -0.05, -0.16)
+	t_seg1.rotation.x = -1.25
+	t_seg1.material_override = hide_dark_mat
+	_tail_pivot.add_child(t_seg1)
+	var t_seg2 := MeshInstance3D.new()
+	var t2m := CylinderMesh.new()
+	t2m.top_radius = 0.008
+	t2m.bottom_radius = 0.022
+	t2m.height = 0.28
+	t2m.radial_segments = 8
+	t_seg2.mesh = t2m
+	t_seg2.position = Vector3(0.03, -0.16, -0.40)
+	t_seg2.rotation = Vector3(-1.45, 0.0, 0.25)
+	t_seg2.material_override = bone_mat
+	_tail_pivot.add_child(t_seg2)
+
+	# Muscular curved neck + smoothed skull + elongated snout
 	_head = Node3D.new()
-	_head.position = Vector3(0, 0.62, 0.56)
+	_head.position = Vector3(0, 0.65, 0.56)
 	_body_root.add_child(_head)
 
+	var neck := MeshInstance3D.new()
+	var nkm := CapsuleMesh.new()
+	nkm.radius = 0.13
+	nkm.height = 0.34
+	nkm.radial_segments = 12
+	neck.mesh = nkm
+	neck.position = Vector3(0, -0.01, -0.02)
+	neck.rotation.x = 1.20
+	neck.material_override = hide_mat
+	_head.add_child(neck)
+
 	var cranium := MeshInstance3D.new()
-	var crm := BoxMesh.new()
-	crm.size = Vector3(0.32, 0.20, 0.34)
+	var crm := SphereMesh.new()
+	crm.radius = 0.175
+	crm.height = 0.26
+	crm.radial_segments = 16
+	crm.rings = 8
 	cranium.mesh = crm
-	cranium.position = Vector3(0, 0.06, 0.06)
+	cranium.position = Vector3(0, 0.06, 0.08)
+	cranium.scale = Vector3(0.96, 0.90, 1.15)
 	cranium.material_override = hide_mat
 	_head.add_child(cranium)
 
+	# Pinned-back torn hound ears
+	for sx in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var em := CylinderMesh.new()
+		em.top_radius = 0.012
+		em.bottom_radius = 0.050
+		em.height = 0.20
+		em.radial_segments = 8
+		ear.mesh = em
+		ear.position = Vector3(0.135 * sx, 0.16, -0.03)
+		ear.rotation = Vector3(-0.92, 0.22 * sx, -0.45 * sx)
+		ear.material_override = hide_dark_mat
+		_head.add_child(ear)
+
 	var snout := MeshInstance3D.new()
-	var snm := BoxMesh.new()
-	snm.size = Vector3(0.20, 0.12, 0.32)
+	var snm := CylinderMesh.new()
+	snm.top_radius = 0.068
+	snm.bottom_radius = 0.115
+	snm.height = 0.36
+	snm.radial_segments = 14
 	snout.mesh = snm
-	snout.position = Vector3(0, 0.03, 0.32)
+	snout.position = Vector3(0, 0.035, 0.31)
+	snout.rotation.x = PI * 0.5 + 0.04
+	snout.scale = Vector3(1.0, 1.0, 0.78)
 	snout.material_override = hide_mat
 	_head.add_child(snout)
 
-	# Thin recessed angry eye slits (NOT spheres!)
+	var nose := MeshInstance3D.new()
+	var nsm := SphereMesh.new()
+	nsm.radius = 0.052
+	nsm.radial_segments = 12
+	nose.mesh = nsm
+	nose.position = Vector3(0, 0.055, 0.47)
+	nose.scale = Vector3(1.15, 0.75, 0.85)
+	nose.material_override = raw_mat
+	_head.add_child(nose)
+
+	# Deep-set sunken eye sockets + thin angry glowing slits
 	for sx in [-0.088, 0.088]:
+		var sock := MeshInstance3D.new()
+		var skm := SphereMesh.new()
+		skm.radius = 0.045
+		skm.radial_segments = 10
+		sock.mesh = skm
+		sock.position = Vector3(sx, 0.09, 0.22)
+		sock.scale = Vector3(1.15, 0.65, 0.60)
+		sock.material_override = hide_dark_mat
+		_head.add_child(sock)
+
 		var slit := MeshInstance3D.new()
 		var slm := BoxMesh.new()
-		slm.size = Vector3(0.056, 0.014, 0.02)
+		slm.size = Vector3(0.058, 0.014, 0.020)
 		slit.mesh = slm
-		slit.position = Vector3(sx, 0.085, 0.235)
-		slit.rotation.z = -0.22 if sx < 0 else 0.22
+		slit.position = Vector3(sx, 0.09, 0.246)
+		slit.rotation.z = -0.24 if sx < 0 else 0.24
 		slit.material_override = eye_slit_mat
 		_head.add_child(slit)
 
-	# Hinged lower jaw with jagged bone teeth
+	# Hinged lower jaw with tapered conical fangs
 	_jaw = Node3D.new()
 	_jaw.position = Vector3(0, -0.04, 0.16)
 	_jaw.rotation.x = 0.28
 	_head.add_child(_jaw)
 
 	var mandible := MeshInstance3D.new()
-	var mm := BoxMesh.new()
-	mm.size = Vector3(0.18, 0.07, 0.28)
+	var mm := CylinderMesh.new()
+	mm.top_radius = 0.052
+	mm.bottom_radius = 0.095
+	mm.height = 0.30
+	mm.radial_segments = 12
 	mandible.mesh = mm
-	mandible.position = Vector3(0, -0.02, 0.14)
+	mandible.position = Vector3(0, -0.018, 0.14)
+	mandible.rotation.x = PI * 0.5
+	mandible.scale = Vector3(1.0, 1.0, 0.62)
 	mandible.material_override = raw_mat
 	_jaw.add_child(mandible)
 
-	for tx in [-0.07, -0.025, 0.025, 0.07]:
+	for tx in [-0.058, -0.022, 0.022, 0.058]:
+		var tm_u := CylinderMesh.new()
+		tm_u.top_radius = 0.002
+		tm_u.bottom_radius = 0.013
+		tm_u.height = 0.070
+		tm_u.radial_segments = 8
 		var tooth_u := MeshInstance3D.new()
-		var tm := BoxMesh.new()
-		tm.size = Vector3(0.018, 0.065, 0.018)
-		tooth_u.mesh = tm
-		tooth_u.position = Vector3(tx, -0.03, 0.42)
+		tooth_u.mesh = tm_u
+		tooth_u.position = Vector3(tx, -0.032, 0.42)
+		tooth_u.rotation.x = PI
 		tooth_u.material_override = bone_mat
 		_head.add_child(tooth_u)
 
 		var tooth_l := MeshInstance3D.new()
-		tooth_l.mesh = tm
-		tooth_l.position = Vector3(tx, 0.03, 0.25)
+		tooth_l.mesh = tm_u
+		tooth_l.position = Vector3(tx, 0.028, 0.25)
 		tooth_l.material_override = bone_mat
 		_jaw.add_child(tooth_l)
 
-	# Reverse-joint jagged legs with splayed claws
+	# Smooth reverse-joint muscular legs with round joints & curved bone claws
 	var leg_offsets := [
-		Vector3(-0.28, 0.50, 0.36),
-		Vector3(0.28, 0.50, 0.36),
-		Vector3(-0.26, 0.46, -0.44),
-		Vector3(0.26, 0.46, -0.44),
+		Vector3(-0.25, 0.52, 0.36),
+		Vector3(0.25, 0.52, 0.36),
+		Vector3(-0.23, 0.48, -0.44),
+		Vector3(0.23, 0.48, -0.44),
 	]
 	for lp in leg_offsets:
 		var piv := Node3D.new()
 		piv.position = lp
 
+		var shoulder := MeshInstance3D.new()
+		var shm0 := SphereMesh.new()
+		shm0.radius = 0.080
+		shm0.radial_segments = 12
+		shoulder.mesh = shm0
+		shoulder.material_override = hide_dark_mat
+		piv.add_child(shoulder)
+
 		var thigh := MeshInstance3D.new()
-		var thm := BoxMesh.new()
-		thm.size = Vector3(0.10, 0.32, 0.12)
+		var thm := CapsuleMesh.new()
+		thm.radius = 0.056
+		thm.height = 0.34
+		thm.radial_segments = 12
 		thigh.mesh = thm
 		thigh.position = Vector3(0, -0.14, -0.05)
-		thigh.rotation.x = 0.35
+		thigh.rotation.x = 0.36
 		thigh.material_override = hide_mat
 		piv.add_child(thigh)
 
+		var hock := MeshInstance3D.new()
+		var hkm := SphereMesh.new()
+		hkm.radius = 0.048
+		hkm.radial_segments = 10
+		hock.mesh = hkm
+		hock.position = Vector3(0, -0.27, -0.09)
+		hock.material_override = hide_dark_mat
+		piv.add_child(hock)
+
 		var shin := MeshInstance3D.new()
-		var shm := BoxMesh.new()
-		shm.size = Vector3(0.065, 0.34, 0.07)
+		var shm := CylinderMesh.new()
+		shm.top_radius = 0.044
+		shm.bottom_radius = 0.028
+		shm.height = 0.34
+		shm.radial_segments = 10
 		shin.mesh = shm
-		shin.position = Vector3(0, -0.34, 0.03)
-		shin.rotation.x = -0.28
+		shin.position = Vector3(0, -0.37, 0.01)
+		shin.rotation.x = -0.30
 		shin.material_override = hide_mat
 		piv.add_child(shin)
 
-		for ci in [-0.025, 0.0, 0.025]:
+		for ci in [-0.026, 0.0, 0.026]:
 			var claw := MeshInstance3D.new()
-			var clm := BoxMesh.new()
-			clm.size = Vector3(0.015, 0.025, 0.09)
+			var clm := CylinderMesh.new()
+			clm.top_radius = 0.002
+			clm.bottom_radius = 0.012
+			clm.height = 0.095
+			clm.radial_segments = 6
 			claw.mesh = clm
-			claw.position = Vector3(ci, -0.48, 0.12)
+			claw.position = Vector3(ci, -0.495, 0.115)
+			claw.rotation.x = PI * 0.5 + 0.20
 			claw.material_override = bone_mat
 			piv.add_child(claw)
 
@@ -208,7 +362,7 @@ func _build_visuals() -> void:
 	_eye_light = OmniLight3D.new()
 	_eye_light.position = Vector3(0, 0.68, 0.92)
 	_eye_light.light_color = Color(1.0, 0.65, 0.25)
-	_eye_light.light_energy = 0.65
+	_eye_light.light_energy = 0.60
 	_eye_light.omni_range = 4.2
 	_body_root.add_child(_eye_light)
 
@@ -240,13 +394,15 @@ func tick_monster(delta: float, player_pos: Vector3, _player_in_wing: bool) -> v
 		return
 
 	_life_timer += delta
-	_body_root.position.y = sin(_life_timer * 5.0) * 0.032
-	_jaw.rotation.x = 0.24 + abs(sin(_life_timer * 3.8)) * 0.20
+	_body_root.position.y = sin(_life_timer * 5.0) * 0.028
+	_jaw.rotation.x = 0.24 + absf(sin(_life_timer * 3.8)) * 0.20
+	if _tail_pivot != null:
+		_tail_pivot.rotation.y = sin(_life_timer * 2.8) * 0.24
 	var to_player := player_pos - global_position
 	to_player.y = 0
 	var dist := to_player.length()
 
-	# Crane neck smoothly toward the player (clamped to +/-90° = 180° total arc!)
+	# Crane neck smoothly toward the player (clamped to +/-90° = 180° total arc)
 	if dist > 0.1:
 		var world_dir := to_player.normalized()
 		var local_dir := (_body_root.global_transform.basis.inverse() * world_dir)

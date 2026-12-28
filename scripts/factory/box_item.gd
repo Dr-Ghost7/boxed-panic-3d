@@ -320,7 +320,7 @@ func get_prompt_label() -> String:
 	if box_type == "trash":
 		match trash_variant:
 			1: return "Pick up [Leaky Canister]"
-			2: return "Pick up [Buzzing Radio]"
+			2: return "Pick up [Old Radio]"
 			3: return "Pick up [Scrap Crate]"
 			_: return "Pick up [%sBlank Box]" % ("DAMAGED " if is_damaged else "")
 	var tag := "DAMAGED " if is_damaged else ""

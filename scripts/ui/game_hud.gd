@@ -18,6 +18,7 @@ var _quota_label: Label
 var _cash_label: Label
 var _night_label: Label
 var _toast_label: Label
+var _money_popups: Array[Dictionary] = []
 var _rad_overlay: ColorRect
 var _danger_overlay: ColorRect
 var _static_overlay: ColorRect
@@ -77,28 +78,29 @@ func _ready() -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_crosshair)
 
-	# Clean contextual prompt below crosshair
+	# Clean contextual prompt anchored bottom-middle (never under crosshair)
 	_prompt_label = Label.new()
-	_prompt_label.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt_label.offset_left = -260
-	_prompt_label.offset_right = 260
-	_prompt_label.offset_top = 34
-	_prompt_label.offset_bottom = 68
+	_prompt_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_prompt_label.offset_left = 120
+	_prompt_label.offset_right = -120
+	_prompt_label.offset_top = -56
+	_prompt_label.offset_bottom = -28
 	_prompt_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_font_size_override("font_size", 18)
-	_prompt_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.78))
-	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_prompt_label.add_theme_constant_override("outline_size", 4)
+	_prompt_label.add_theme_font_override("font", _slim_font)
+	_prompt_label.add_theme_font_size_override("font_size", 15)
+	_prompt_label.add_theme_color_override("font_color", Color(0.95, 0.93, 0.85))
+	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	_prompt_label.add_theme_constant_override("outline_size", 3)
 	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_prompt_label)
 
-	# Clean timed repair progress bar (only visible while holding E to fix a jammed belt!)
+	# Clean timed repair progress bar positioned directly above the bottom-middle prompt
 	_repair_bar_bg = ColorRect.new()
-	_repair_bar_bg.set_anchors_preset(Control.PRESET_CENTER)
-	_repair_bar_bg.offset_left = -90
-	_repair_bar_bg.offset_right = 90
-	_repair_bar_bg.offset_top = 70
-	_repair_bar_bg.offset_bottom = 80
+	_repair_bar_bg.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_repair_bar_bg.offset_left = -84
+	_repair_bar_bg.offset_right = 84
+	_repair_bar_bg.offset_top = -74
+	_repair_bar_bg.offset_bottom = -64
 	_repair_bar_bg.color = Color(0.08, 0.09, 0.10, 0.85)
 	_repair_bar_bg.visible = false
 	_repair_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -160,16 +162,17 @@ func _ready() -> void:
 	_hint_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_hint_label)
 
-	# Spacious center-top toast
+	# Quiet center-top toast (smaller font)
 	_toast_label = Label.new()
 	_toast_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_toast_label.offset_top = 34
-	_toast_label.offset_bottom = 72
+	_toast_label.offset_top = 30
+	_toast_label.offset_bottom = 60
 	_toast_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_toast_label.add_theme_font_size_override("font_size", 19)
+	_toast_label.add_theme_font_override("font", _slim_font)
+	_toast_label.add_theme_font_size_override("font_size", 15)
 	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
 	_toast_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_toast_label.add_theme_constant_override("outline_size", 4)
+	_toast_label.add_theme_constant_override("outline_size", 3)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_label)
 
@@ -561,6 +564,26 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			_toast_label.text = ""
 
+	# Animate floating +$X / -$X popups right beside the total cash readout
+	var i := _money_popups.size() - 1
+	while i >= 0:
+		var p: Dictionary = _money_popups[i]
+		var lbl: Label = p["label"]
+		var age: float = float(p["age"]) + delta
+		var life: float = float(p["life"])
+		p["age"] = age
+		if age >= life or not is_instance_valid(lbl):
+			if is_instance_valid(lbl):
+				lbl.queue_free()
+			_money_popups.remove_at(i)
+		else:
+			var t := age / life
+			var fade_in := clampf(t / 0.18, 0.0, 1.0)
+			var fade_out := clampf((1.0 - t) / 0.35, 0.0, 1.0)
+			lbl.position.y = float(p["start_y"]) - t * 34.0
+			lbl.modulate.a = fade_in * fade_out
+		i -= 1
+
 	if _glitch_active:
 		_glitch_timer -= delta
 		# Pulse opaque crimson / near-black backdrop so the game world never bleeds through
@@ -609,7 +632,34 @@ func set_prompt(txt: String) -> void:
 func set_repair_progress(ratio: float) -> void:
 	var r := clampf(ratio, 0.0, 1.0)
 	_repair_bar_bg.visible = (r > 0.005)
-	_repair_bar_fill.size.x = 178.0 * r
+	_repair_bar_fill.size.x = 166.0 * r
+
+
+func show_money_delta(amount: int) -> void:
+	if amount == 0:
+		return
+	var lbl := Label.new()
+	lbl.text = ("+$%d" % amount) if amount > 0 else ("-$%d" % abs(amount))
+	lbl.add_theme_font_override("font", _slim_font)
+	lbl.add_theme_font_size_override("font_size", 14)
+	# True green for payouts, true red for deductions
+	lbl.add_theme_color_override("font_color", Color(0.0, 1.0, 0.0) if amount > 0 else Color(1.0, 0.0, 0.0))
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.92))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Anchor cleanly right next to the HUD $total readout in the top-left card
+	var start_pos := Vector2(154, 62)
+	if is_instance_valid(_cash_label):
+		start_pos = _cash_label.global_position + Vector2(_cash_label.size.x + 12.0, 0.0)
+	lbl.position = start_pos
+	lbl.modulate.a = 0.0
+	add_child(lbl)
+	_money_popups.append({
+		"label": lbl,
+		"start_y": start_pos.y,
+		"age": 0.0,
+		"life": 1.35,
+	})
 
 
 func update_stats(night_title: String, clock_str: String, sorted: int, quota: int, cash: int, quota_met: bool, exit_open: bool) -> void:
