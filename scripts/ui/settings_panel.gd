@@ -10,6 +10,7 @@ var _music_slider: HSlider
 var _music_val: Label
 var _sens_slider: HSlider
 var _sens_val: Label
+var _cb_btn: Button
 var _bind_buttons: Dictionary = {}
 var _listening_action: String = ""
 
@@ -19,8 +20,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_CENTER)
 	offset_left = -280
 	offset_right = 280
-	offset_top = -245
-	offset_bottom = 245
+	offset_top = -268
+	offset_bottom = 268
 
 	add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 26, 0.26))
 
@@ -70,6 +71,28 @@ func _ready() -> void:
 	)
 	_sens_val.text = "%.1f" % (GameState.mouse_sensitivity * 1000.0)
 	vb.add_child(s_row["node"])
+
+	# Colorblind Mode toggle (floating belt names + shape symbols on Belt Rules board)
+	var cb_row := HBoxContainer.new()
+	cb_row.add_theme_constant_override("separation", 10)
+	var cb_lbl := Label.new()
+	cb_lbl.text = "Colorblind Mode"
+	cb_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cb_lbl.add_theme_font_override("font", UIStyle.body_font())
+	cb_lbl.add_theme_font_size_override("font_size", 14)
+	cb_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	cb_row.add_child(cb_lbl)
+	_cb_btn = Button.new()
+	_cb_btn.text = "ON" if GameState.colorblind_mode else "OFF"
+	UIStyle.style_button(_cb_btn, false, 13, Vector2(120, 30))
+	_cb_btn.pressed.connect(func():
+		GameState.colorblind_mode = not GameState.colorblind_mode
+		_cb_btn.text = "ON" if GameState.colorblind_mode else "OFF"
+		GameState.save_game()
+		GameState.emit_signal("settings_changed")
+	)
+	cb_row.add_child(_cb_btn)
+	vb.add_child(cb_row)
 
 	var sep := HSeparator.new()
 	vb.add_child(sep)
@@ -205,4 +228,6 @@ func _refresh_all() -> void:
 	_music_val.text = "%d%%" % int(round(GameState.music_volume * 100.0))
 	_sens_slider.value = GameState.mouse_sensitivity
 	_sens_val.text = "%.1f" % (GameState.mouse_sensitivity * 1000.0)
+	if _cb_btn != null:
+		_cb_btn.text = "ON" if GameState.colorblind_mode else "OFF"
 	_refresh_binds()

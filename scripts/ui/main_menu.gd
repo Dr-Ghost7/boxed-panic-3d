@@ -13,6 +13,7 @@ var _level_lbl: Label
 var _shop_backdrop: ColorRect
 var _shop_panel: PanelContainer
 var _shop_grid: GridContainer
+var _shop_pad_slot: VBoxContainer
 var _shop_cash_lbl: Label
 var _settings: SettingsPanel
 
@@ -377,8 +378,8 @@ func _build_shop_panel() -> void:
 	_shop_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_shop_panel.offset_left = -398
 	_shop_panel.offset_right = 398
-	_shop_panel.offset_top = -256
-	_shop_panel.offset_bottom = 256
+	_shop_panel.offset_top = -290
+	_shop_panel.offset_bottom = 290
 	_shop_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.98, 28, 0.24))
 	_shop_panel.visible = false
 	add_child(_shop_panel)
@@ -410,6 +411,9 @@ func _build_shop_panel() -> void:
 	_shop_grid.add_theme_constant_override("v_separation", 14)
 	vb.add_child(_shop_grid)
 
+	_shop_pad_slot = VBoxContainer.new()
+	vb.add_child(_shop_pad_slot)
+
 	var close_btn := Button.new()
 	close_btn.text = "CLOSE"
 	UIStyle.style_button(close_btn, false, 15, Vector2(180, 38))
@@ -439,6 +443,18 @@ func _rebuild_shop() -> void:
 				_rebuild_shop()
 		)
 		_shop_grid.add_child(card)
+
+	for c in _shop_pad_slot.get_children():
+		c.queue_free()
+	var pad_lvl: int = int(GameState.upgrades.get("sticky_pad", 0))
+	var pad_cost: int = GameState.get_upgrade_cost("sticky_pad")
+	var pad_bar := UIStyle.build_sticky_pad_bar(pad_lvl, pad_cost, GameState.money >= pad_cost, func():
+		if GameState.try_buy_upgrade("sticky_pad"):
+			AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
+			_refresh_corners()
+			_rebuild_shop()
+	)
+	_shop_pad_slot.add_child(pad_bar)
 
 
 func _refresh_corners() -> void:

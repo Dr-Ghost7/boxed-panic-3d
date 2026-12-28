@@ -27,6 +27,8 @@ var wing_a_fixtures: Array[StandardMaterial3D] = []
 var wing_b_fixtures: Array[StandardMaterial3D] = []
 var _incin_fire_light: OmniLight3D
 var _intercom_led_mat: StandardMaterial3D
+var _rules_board_mat: StandardMaterial3D
+var _belt_cb_labels: Array[Label3D] = []
 var _vending_speed_boost: float = 0.0
 var _vending_tint_timer: float = 0.0
 var _candy_root: Node3D
@@ -41,6 +43,10 @@ var _shift_new_candies: Array = []
 var _repairing_belt_id: String = ""
 var _repair_progress: float = 0.0
 var _repair_tick_timer: float = 0.0
+# Player sticky notes
+var _player_notes_root: Node3D
+var _pending_note_pos: Vector3 = Vector3.ZERO
+var _pending_note_normal: Vector3 = Vector3.FORWARD
 const REPAIR_DURATION := 2.6
 var breaker_a_lamp: MeshInstance3D
 var breaker_b_lamp: MeshInstance3D
@@ -129,6 +135,10 @@ func _ready() -> void:
 	_build_monsters()
 	_spawn_player_and_hud()
 	_setup_events()
+
+	if not GameState.settings_changed.is_connected(_apply_colorblind_mode):
+		GameState.settings_changed.connect(_apply_colorblind_mode)
+	_apply_colorblind_mode()
 
 	AudioManager.play_music(AudioManager.INGAME_MUSIC, 1.0)
 
@@ -986,6 +996,21 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 	# Industrial riveted steel intake tunnel arch (matte dark steel + ONE painted accent band!)
 	var end_z := center_pos.z - length * 0.5 + 0.15
 	_make_box_solid(Vector3(center_pos.x, center_pos.y + 0.95, end_z - 0.22), Vector3(width + 0.58, 1.56, 0.78), _mat_chute_steel, "walls")
+
+	# Colorblind-only floating belt label with shape symbol (hidden by default!)
+	var cb_sym := {"green": "●", "yellow": "▲", "red": "■", "pink": "◆"}
+	var cb_lbl := Label3D.new()
+	cb_lbl.text = "%s %s" % [belt_id.to_upper(), str(cb_sym.get(belt_id, ""))]
+	cb_lbl.position = Vector3(center_pos.x, 2.72, end_z + 0.18)
+	cb_lbl.font = UIStyle.slim_font()
+	cb_lbl.font_size = 56
+	cb_lbl.pixel_size = 0.0068
+	cb_lbl.modulate = col.lightened(0.28) if is_active else Color(0.55, 0.55, 0.55)
+	cb_lbl.outline_size = 10
+	cb_lbl.outline_modulate = Color(0.04, 0.04, 0.04, 0.92)
+	cb_lbl.visible = GameState.colorblind_mode
+	add_child(cb_lbl)
+	_belt_cb_labels.append(cb_lbl)
 	var band := MeshInstance3D.new()
 	var bndm := BoxMesh.new()
 	bndm.size = Vector3(width + 0.62, 0.22, 0.14)
@@ -1484,16 +1509,31 @@ func _build_rules_board() -> void:
 	poster.mesh = pm
 	poster.position = Vector3(0, 0, 0.048)
 	var mat := StandardMaterial3D.new()
-	if ResourceLoader.exists("res://assets/textures/rules_board.png"):
-		mat.albedo_texture = load("res://assets/textures/rules_board.png")
+	_rules_board_mat = mat
+	var rb_path := "res://assets/textures/rules_board_cb.png" if GameState.colorblind_mode else "res://assets/textures/rules_board.png"
+	if ResourceLoader.exists(rb_path):
+		mat.albedo_texture = load(rb_path)
 		mat.emission_enabled = true
 		mat.emission_texture = mat.albedo_texture
-		mat.emission_energy_multiplier = 0.20
+		mat.emission_energy_multiplier = 0.18
 	else:
 		mat.albedo_color = Color(0.85, 0.85, 0.80)
-	mat.roughness = 0.7
+	mat.roughness = 0.84
 	poster.material_override = mat
 	frame.add_child(poster)
+
+
+func _apply_colorblind_mode() -> void:
+	var on := GameState.colorblind_mode
+	for l in _belt_cb_labels:
+		if is_instance_valid(l):
+			l.visible = on
+	if _rules_board_mat != null:
+		var rb_path := "res://assets/textures/rules_board_cb.png" if on else "res://assets/textures/rules_board.png"
+		if ResourceLoader.exists(rb_path):
+			var tex: Texture2D = load(rb_path)
+			_rules_board_mat.albedo_texture = tex
+			_rules_board_mat.emission_texture = tex
 
 
 func _build_ribbed_drum(pos: Vector3) -> void:
@@ -1662,10 +1702,13 @@ func _build_architectural_details() -> void:
 	_build_ribbed_drum(Vector3(18.4, 0.0, 2.1))
 	_build_vent_grate(Vector3(10.2, 3.45, -7.45), 0.0)
 
-	# Weird subtle handwritten sticky notes (cleared away from frame edges!)
-	_build_sticky_note(Vector3(-5.76, 1.66, -2.55), PI * 0.5, -0.08, "res://assets/textures/note_lights.png")
-	_build_sticky_note(Vector3(-2.22, 1.62, -5.96), 0.0, 0.06, "res://assets/textures/note_marv.png")
-	_build_sticky_note(Vector3(6.24, 1.72, -2.42), -PI * 0.5, 0.09, "res://assets/textures/note_eyes.png")
+	# Only ONE pre-existing sticky note: pale-blue warning about Jeremy (distinct from player's yellow pad!)
+	_build_sticky_note(Vector3(-2.22, 1.62, -5.96), 0.0, 0.05, "res://assets/textures/note_jeremy.png")
+
+	# Persistent player-written yellow sticky notes
+	_player_notes_root = Node3D.new()
+	add_child(_player_notes_root)
+	_rebuild_player_notes()
 
 
 func _build_monsters() -> void:
@@ -1709,6 +1752,11 @@ func _spawn_player_and_hud() -> void:
 		player.capture_mouse()
 		_spawn_chute_box()
 	)
+	hud.note_submitted.connect(_on_note_submitted)
+	hud.note_cancelled.connect(func():
+		player.controls_locked = false
+		player.capture_mouse()
+	)
 	hud.resume_requested.connect(_toggle_pause)
 	hud.restart_night_requested.connect(func():
 		get_tree().paused = false
@@ -1746,12 +1794,141 @@ func _is_exit_time_open() -> bool:
 	return sorted_count >= int(cfg.get("quota", 11))
 
 
+func _rebuild_player_notes() -> void:
+	if _player_notes_root == null:
+		return
+	for c in _player_notes_root.get_children():
+		c.queue_free()
+
+	for i in range(GameState.player_notes.size()):
+		var entry = GameState.player_notes[i]
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var pa: Array = entry.get("pos", [0.0, 1.5, -5.0])
+		var na: Array = entry.get("normal", [0.0, 0.0, 1.0])
+		var pos := Vector3(float(pa[0]), float(pa[1]), float(pa[2]))
+		var nrm := Vector3(float(na[0]), float(na[1]), float(na[2])).normalized()
+		var rz: float = float(entry.get("rot_z", 0.0))
+		var txt: String = str(entry.get("text", ""))
+		_spawn_player_note_mesh(i, pos, nrm, rz, txt)
+
+
+func _spawn_player_note_mesh(idx: int, pos: Vector3, normal: Vector3, rot_z: float, txt: String) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	# Aim local +Z straight out along wall normal
+	holder.look_at_from_position(pos, pos + normal, Vector3.UP)
+	# Default look_at aligns -Z toward target, so flip PI around Y to bring +Z outward
+	holder.rotate_object_local(Vector3.UP, PI)
+	holder.rotate_object_local(Vector3.FORWARD, rot_z)
+	_player_notes_root.add_child(holder)
+
+	# Render the sticky note + wrapped text inside a 256x256 clipped SubViewport
+	# so text is physically 100% contained inside the paper margins (never spills out!).
+	var vp := SubViewport.new()
+	vp.size = Vector2i(256, 256)
+	vp.disable_3d = true
+	vp.transparent_bg = false
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	holder.add_child(vp)
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.87, 0.79, 0.44)
+	bg.size = Vector2(256, 256)
+	vp.add_child(bg)
+
+	var strip := ColorRect.new()
+	strip.color = Color(0.73, 0.65, 0.30)
+	strip.size = Vector2(256, 30)
+	vp.add_child(strip)
+
+	var txt_lbl := Label.new()
+	txt_lbl.text = txt
+	txt_lbl.position = Vector2(18, 40)
+	txt_lbl.size = Vector2(220, 198)
+	txt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt_lbl.clip_text = true
+	txt_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_LEFT
+	txt_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_TOP
+	txt_lbl.add_theme_font_override("font", UIStyle.body_font())
+	txt_lbl.add_theme_font_size_override("font_size", 24)
+	txt_lbl.add_theme_color_override("font_color", Color(0.10, 0.09, 0.08))
+	vp.add_child(txt_lbl)
+
+	var paper := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.28, 0.28)
+	paper.mesh = qm
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_texture = vp.get_texture()
+	pmat.roughness = 0.94
+	paper.material_override = pmat
+	holder.add_child(paper)
+
+	# Interactable to peel/remove the note
+	var p_inter := Interactable.new()
+	p_inter.setup("player_note", Vector3(0.30, 0.30, 0.14), str(idx))
+	p_inter.prompt_empty = "[E] Peel Note"
+	var idx_copy := idx
+	p_inter.used.connect(func(_i, _h):
+		GameState.remove_player_note(idx_copy)
+		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -12.0, 1.8)
+		_rebuild_player_notes()
+	)
+	holder.add_child(p_inter)
+
+
+func _try_open_note_writer() -> void:
+	if int(GameState.upgrades.get("sticky_pad", 0)) <= 0:
+		hud.show_toast("Buy Sticky Notes in the Shop first.", 2.2)
+		return
+	if GameState.player_notes.size() >= GameState.MAX_PLAYER_NOTES:
+		hud.show_toast("Max %d notes placed. Peel one with [E]." % GameState.MAX_PLAYER_NOTES, 2.5)
+		return
+	if player == null or player.camera == null:
+		return
+	var cam := player.camera
+	var from := cam.global_position
+	var to := from - cam.global_basis.z * 3.8
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
+	query.exclude = [player.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		hud.show_toast("Move closer to a wall.", 1.6)
+		return
+	var nrm: Vector3 = hit["normal"]
+	if absf(nrm.y) > 0.45:
+		hud.show_toast("Aim at a wall to stick a note.", 1.6)
+		return
+	_pending_note_pos = hit["position"] + nrm * 0.015
+	_pending_note_normal = nrm.normalized()
+	player.controls_locked = true
+	player.release_mouse()
+	hud.open_note_editor()
+
+
+func _on_note_submitted(txt: String) -> void:
+	var rz := randf_range(-0.08, 0.08)
+	var added_idx := GameState.add_player_note(_pending_note_pos, _pending_note_normal, rz, txt)
+	if added_idx >= 0:
+		_rebuild_player_notes()
+		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -10.5, 1.65)
+	player.controls_locked = false
+	player.capture_mouse()
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if hud.is_note_editor_active():
+		return
 	if event.is_action_pressed("pause") and briefing_done and not _shift_closing:
 		_toggle_pause()
-	# Temporary ending preview hotkeys (does NOT change your save!)
-	# F3 -> Ending 1 (Bought Bunny), F4 -> Ending 2 (Didn't Buy Bunny)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and not _shift_closing:
+		if event.keycode == KEY_N and briefing_done and not get_tree().paused:
+			_try_open_note_writer()
+			return
+		# Temporary ending preview hotkeys (does NOT change your save!)
+		# F3 -> Ending 1 (Bought Bunny), F4 -> Ending 2 (Didn't Buy Bunny)
 		if event.keycode == KEY_F3:
 			_preview_ending(1)
 		elif event.keycode == KEY_F4:

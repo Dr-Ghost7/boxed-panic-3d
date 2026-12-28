@@ -6,8 +6,11 @@ extends Node
 const SAVE_PATH := "user://boxed_panic_save.json"
 const MAX_NIGHT := 7
 
+signal settings_changed()
+
 var current_night: int = 1
 var money: int = 0
+var total_earned: int = 0  # Lifetime earnings paid out (never reduced by shop/vending spending)
 var has_save: bool = false
 var campaign_completed: bool = false
 
@@ -34,8 +37,20 @@ var upgrades: Dictionary = {
 	"heavy_straps": 0,    # 0..2 faster walk speed with heavy red boxes
 	"wide_beam": 0,       # 0..1 brighter/wider flashlight beam
 	"desk_mug": 0,        # 0..1 cosmetic coffee mug on break shelf
-	"desk_bobble": 0,     # 0..1 cosmetic bobblehead on break shelf
+	"desk_bobble": 0,     # 0..1 cosmetic plushie on break shelf
+	"sticky_pad": 0,      # 0..1 buyable yellow sticky note pad (press N on walls)
 }
+
+const STICKY_PAD_ITEM: Dictionary = {
+	"id": "sticky_pad",
+	"name": "Sticky Notes",
+	"desc": "Press N near any wall to write and stick your own notes.",
+	"costs": [15],
+	"max_level": 1,
+}
+
+const MAX_PLAYER_NOTES := 24
+var player_notes: Array = []  # Array of {pos:[x,y,z], normal:[x,y,z], rot_z:float, text:String}
 
 const SHOP_ITEMS: Array[Dictionary] = [
 	{
@@ -116,6 +131,7 @@ var last_shift_won: bool = false
 var mouse_sensitivity: float = 0.0024
 var master_volume: float = 1.15  # 0.0 .. 2.0 (loud & clear out of the box)
 var music_volume: float = 1.0   # 0.0 .. 1.5
+var colorblind_mode: bool = false
 var keybinds: Dictionary = {}
 
 const REBIND_ACTIONS: Array[Dictionary] = [
@@ -144,9 +160,11 @@ func _ready() -> void:
 func reset_new_run() -> void:
 	current_night = 1
 	money = 0
+	total_earned = 0
 	campaign_completed = false
 	vending_stock = MAX_VENDING_STOCK
 	candies_bought.clear()
+	player_notes.clear()
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	clear_dream_snapshot()
@@ -160,6 +178,7 @@ func commit_shift_victory(summary: Dictionary) -> void:
 	var v_spent: int = int(summary.get("vending_spent", 0))
 	var new_candies: Array = summary.get("new_candies", [])
 	money = max(0, money - v_spent + net_pay)
+	total_earned += max(0, net_pay)
 	vending_stock = clampi(vending_stock - new_candies.size(), 0, MAX_VENDING_STOCK)
 	for c in new_candies:
 		candies_bought.append(c)
@@ -210,6 +229,9 @@ func get_heavy_speed_multiplier() -> float:
 
 
 func get_upgrade_cost(item_id: String) -> int:
+	if item_id == "sticky_pad":
+		var slvl: int = int(upgrades.get("sticky_pad", 0))
+		return -1 if slvl >= 1 else int(STICKY_PAD_ITEM["costs"][0])
 	for item in SHOP_ITEMS:
 		if item["id"] == item_id:
 			var lvl: int = int(upgrades.get(item_id, 0))
@@ -283,6 +305,7 @@ func reset_default_settings() -> void:
 	master_volume = 1.15
 	music_volume = 1.0
 	mouse_sensitivity = 0.0024
+	colorblind_mode = false
 	keybinds.clear()
 	for entry in REBIND_ACTIONS:
 		var act: String = entry["action"]
@@ -292,6 +315,7 @@ func reset_default_settings() -> void:
 				InputMap.action_add_event(act, ev)
 	apply_audio_settings()
 	save_game()
+	emit_signal("settings_changed")
 
 
 func get_action_bind_label(action: String) -> String:
@@ -313,17 +337,41 @@ func get_action_bind_label(action: String) -> String:
 	return ev.as_text()
 
 
+func add_player_note(pos: Vector3, normal: Vector3, rot_z: float, text: String) -> int:
+	if player_notes.size() >= MAX_PLAYER_NOTES:
+		return -1
+	var entry := {
+		"pos": [pos.x, pos.y, pos.z],
+		"normal": [normal.x, normal.y, normal.z],
+		"rot_z": rot_z,
+		"text": text,
+	}
+	player_notes.append(entry)
+	save_game()
+	return player_notes.size() - 1
+
+
+func remove_player_note(idx: int) -> void:
+	if idx < 0 or idx >= player_notes.size():
+		return
+	player_notes.remove_at(idx)
+	save_game()
+
+
 func save_game() -> void:
 	var payload := {
 		"current_night": current_night,
 		"money": money,
+		"total_earned": total_earned,
 		"campaign_completed": campaign_completed,
 		"upgrades": upgrades,
 		"vending_stock": vending_stock,
 		"candies_bought": candies_bought,
+		"player_notes": player_notes,
 		"master_volume": master_volume,
 		"music_volume": music_volume,
 		"mouse_sensitivity": mouse_sensitivity,
+		"colorblind_mode": colorblind_mode,
 		"keybinds": keybinds,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
@@ -348,14 +396,19 @@ func load_game() -> void:
 		return
 	current_night = clampi(int(parsed.get("current_night", 1)), 1, MAX_NIGHT)
 	money = max(0, int(parsed.get("money", 0)))
+	total_earned = max(0, int(parsed.get("total_earned", 0)))
 	campaign_completed = bool(parsed.get("campaign_completed", false))
 	vending_stock = clampi(int(parsed.get("vending_stock", MAX_VENDING_STOCK)), 0, MAX_VENDING_STOCK)
 	var saved_candies = parsed.get("candies_bought", [])
 	if typeof(saved_candies) == TYPE_ARRAY:
 		candies_bought = saved_candies.duplicate()
+	var saved_notes = parsed.get("player_notes", [])
+	if typeof(saved_notes) == TYPE_ARRAY:
+		player_notes = saved_notes.duplicate(true)
 	master_volume = clampf(float(parsed.get("master_volume", 1.15)), 0.0, 2.0)
 	music_volume = clampf(float(parsed.get("music_volume", 1.0)), 0.0, 1.5)
 	mouse_sensitivity = clampf(float(parsed.get("mouse_sensitivity", 0.0024)), 0.0006, 0.008)
+	colorblind_mode = bool(parsed.get("colorblind_mode", false))
 	var saved_keys = parsed.get("keybinds", {})
 	if typeof(saved_keys) == TYPE_DICTIONARY:
 		keybinds = saved_keys.duplicate(true)

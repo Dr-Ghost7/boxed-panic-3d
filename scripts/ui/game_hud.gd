@@ -6,6 +6,8 @@ signal briefing_finished()
 signal resume_requested()
 signal restart_night_requested()
 signal return_menu_requested()
+signal note_submitted(note_text: String)
+signal note_cancelled()
 
 var _crosshair: ColorRect
 var _prompt_label: Label
@@ -43,6 +45,11 @@ var _dialogue_font: SystemFont
 
 var _pause_panel: PanelContainer
 var _settings_panel: SettingsPanel
+var _note_panel: PanelContainer
+var _note_edit: TextEdit
+var _note_count_lbl: Label
+var _note_active: bool = false
+var _hint_label: Label
 var _toast_timer: float = 0.0
 var _static_timer: float = 0.0
 var _flash_alpha: float = 0.0
@@ -143,15 +150,15 @@ func _ready() -> void:
 	bot_row.add_child(_cash_label)
 
 	# Quiet top-right hint
-	var esc := _make_hud_label("ESC Menu   F Light", 12, Color(0.84, 0.84, 0.80, 0.38))
-	esc.add_theme_font_override("font", _slim_font)
-	esc.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	esc.offset_left = -180
-	esc.offset_right = -22
-	esc.offset_top = 20
-	esc.offset_bottom = 40
-	esc.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(esc)
+	_hint_label = _make_hud_label(_hint_text(), 12, Color(0.84, 0.84, 0.80, 0.38))
+	_hint_label.add_theme_font_override("font", _slim_font)
+	_hint_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_hint_label.offset_left = -260
+	_hint_label.offset_right = -22
+	_hint_label.offset_top = 20
+	_hint_label.offset_bottom = 40
+	_hint_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+	add_child(_hint_label)
 
 	# Spacious center-top toast
 	_toast_label = Label.new()
@@ -167,8 +174,129 @@ func _ready() -> void:
 	add_child(_toast_label)
 
 	_build_briefing_panel()
+	_build_note_editor()
 	_build_pause_panel()
 	_build_glitch_overlay()
+
+
+func _hint_text() -> String:
+	if int(GameState.upgrades.get("sticky_pad", 0)) > 0:
+		return "ESC Menu   F Light   N Note"
+	return "ESC Menu   F Light"
+
+
+func _build_note_editor() -> void:
+	_note_panel = PanelContainer.new()
+	_note_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_note_panel.offset_left = -170
+	_note_panel.offset_right = 170
+	_note_panel.offset_top = -180
+	_note_panel.offset_bottom = 175
+	_note_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 20, 0.24))
+	_note_panel.visible = false
+	add_child(_note_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	_note_panel.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	vb.add_child(hdr)
+	var title := Label.new()
+	title.text = "STICKY NOTE"
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_override("font", _slim_font)
+	title.add_theme_font_size_override("font_size", 16)
+	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	hdr.add_child(title)
+
+	_note_count_lbl = Label.new()
+	_note_count_lbl.text = "0 / 90"
+	_note_count_lbl.add_theme_font_override("font", _slim_font)
+	_note_count_lbl.add_theme_font_size_override("font_size", 12)
+	_note_count_lbl.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	hdr.add_child(_note_count_lbl)
+
+	# Warm yellow sticky-note writing surface
+	_note_edit = TextEdit.new()
+	_note_edit.custom_minimum_size = Vector2(280, 210)
+	_note_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_note_edit.placeholder_text = "Write a note..."
+	_note_edit.add_theme_font_override("font", _dialogue_font)
+	_note_edit.add_theme_font_size_override("font_size", 19)
+	_note_edit.add_theme_color_override("font_color", Color(0.11, 0.10, 0.09))
+	_note_edit.add_theme_color_override("font_placeholder_color", Color(0.40, 0.36, 0.22, 0.72))
+	_note_edit.add_theme_color_override("caret_color", Color(0.12, 0.10, 0.08))
+	var ns := StyleBoxFlat.new()
+	ns.bg_color = Color(0.87, 0.79, 0.44)
+	ns.border_color = Color(0.73, 0.65, 0.30)
+	ns.border_width_top = 24
+	ns.border_width_left = 1
+	ns.border_width_right = 1
+	ns.border_width_bottom = 1
+	ns.content_margin_left = 14
+	ns.content_margin_right = 14
+	ns.content_margin_top = 10
+	ns.content_margin_bottom = 10
+	ns.set_corner_radius_all(1)
+	_note_edit.add_theme_stylebox_override("normal", ns)
+	_note_edit.add_theme_stylebox_override("focus", ns)
+	_note_edit.text_changed.connect(func():
+		if _note_edit.text.length() > 90:
+			var cl := _note_edit.get_caret_line()
+			var cc := _note_edit.get_caret_column()
+			_note_edit.text = _note_edit.text.substr(0, 90)
+			_note_edit.set_caret_line(mini(cl, _note_edit.get_line_count() - 1))
+			_note_edit.set_caret_column(mini(cc, _note_edit.get_line(_note_edit.get_caret_line()).length()))
+		_note_count_lbl.text = "%d / 90" % _note_edit.text.length()
+	)
+	vb.add_child(_note_edit)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 10)
+	vb.add_child(btn_row)
+
+	var btn_cancel := Button.new()
+	btn_cancel.text = "CANCEL"
+	UIStyle.style_button(btn_cancel, false, 14, Vector2(128, 36))
+	btn_cancel.pressed.connect(func():
+		close_note_editor()
+		emit_signal("note_cancelled")
+	)
+	btn_row.add_child(btn_cancel)
+
+	var btn_stick := Button.new()
+	btn_stick.text = "STICK"
+	UIStyle.style_button(btn_stick, false, 14, Vector2(128, 36))
+	btn_stick.pressed.connect(func():
+		var txt := _note_edit.text.strip_edges()
+		close_note_editor()
+		if txt == "":
+			emit_signal("note_cancelled")
+		else:
+			emit_signal("note_submitted", txt)
+	)
+	btn_row.add_child(btn_stick)
+
+
+func open_note_editor() -> void:
+	_note_active = true
+	_note_edit.text = ""
+	_note_count_lbl.text = "0 / 90"
+	_note_panel.visible = true
+	_crosshair.visible = false
+	_note_edit.grab_focus()
+
+
+func close_note_editor() -> void:
+	_note_active = false
+	_note_panel.visible = false
+	_crosshair.visible = true
+
+
+func is_note_editor_active() -> bool:
+	return _note_active
 
 
 func _make_overlay(col: Color) -> ColorRect:
@@ -393,6 +521,12 @@ func trigger_death_glitch(err_title: String, duration: float = 1.15) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _note_active:
+		if event.is_action_pressed("pause"):
+			close_note_editor()
+			emit_signal("note_cancelled")
+			get_viewport().set_input_as_handled()
+		return
 	if _briefing_active:
 		if event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
 			# If still typing, finish line immediately first (classic Undertale feel!)

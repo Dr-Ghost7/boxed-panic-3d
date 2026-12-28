@@ -3,6 +3,7 @@ extends Control
 
 var _cash_label: Label
 var _shop_grid: GridContainer
+var _shop_pad_slot: VBoxContainer
 
 
 func _ready() -> void:
@@ -112,6 +113,9 @@ func _ready() -> void:
 		_shop_grid.add_theme_constant_override("h_separation", 12)
 		_shop_grid.add_theme_constant_override("v_separation", 12)
 		vb.add_child(_shop_grid)
+
+		_shop_pad_slot = VBoxContainer.new()
+		vb.add_child(_shop_pad_slot)
 		_rebuild_shop()
 
 	var row := HBoxContainer.new()
@@ -168,3 +172,15 @@ func _rebuild_shop() -> void:
 				_rebuild_shop()
 		)
 		_shop_grid.add_child(card)
+
+	for c in _shop_pad_slot.get_children():
+		c.queue_free()
+	var pad_lvl: int = int(GameState.upgrades.get("sticky_pad", 0))
+	var pad_cost: int = GameState.get_upgrade_cost("sticky_pad")
+	var pad_bar := UIStyle.build_sticky_pad_bar(pad_lvl, pad_cost, GameState.money >= pad_cost, func():
+		if GameState.try_buy_upgrade("sticky_pad"):
+			AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
+			_update_cash_label()
+			_rebuild_shop()
+	)
+	_shop_pad_slot.add_child(pad_bar)

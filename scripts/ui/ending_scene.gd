@@ -240,7 +240,7 @@ func _build_locker_reveal_stage() -> void:
 
 	var shelf := MeshInstance3D.new()
 	var sm := BoxMesh.new()
-	sm.size = Vector3(1.6, 0.08, 0.75)
+	sm.size = Vector3(2.35, 0.08, 0.85)
 	shelf.mesh = sm
 	shelf.position = Vector3(0, 0.84, 0)
 	var smat := StandardMaterial3D.new()
@@ -249,27 +249,57 @@ func _build_locker_reveal_stage() -> void:
 	shelf.material_override = smat
 	_locker_scene.add_child(shelf)
 
-	# Exact shop plushie model on your shelf wearing the pink collar + torn stub!
+	# Blurred Contract Release sheet lying FLAT on the shelf surface!
+	var letter := MeshInstance3D.new()
+	var lm := QuadMesh.new()
+	lm.size = Vector2(0.60, 0.79)  # Matches 620:820 aspect ratio, fits cleanly on shelf
+	letter.mesh = lm
+	letter.position = Vector3(-0.32, 0.888, 0.03)
+	letter.rotation = Vector3(-PI * 0.5, 0.14, 0.0)
+	var lmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/ending_contract_letter.png"):
+		lmat.albedo_texture = load("res://assets/textures/ending_contract_letter.png")
+	else:
+		lmat.albedo_color = Color(0.88, 0.85, 0.78)
+	lmat.roughness = 0.88
+	letter.material_override = lmat
+	_locker_scene.add_child(letter)
+
+	# Razor-sharp dynamic total payout figure (never reduced by shop/vending spending!)
+	var earned_val: int = maxi(GameState.total_earned, GameState.money)
+	var pay_lbl := Label3D.new()
+	pay_lbl.text = "$%d" % earned_val
+	pay_lbl.position = Vector3(0.0, -0.068, 0.004)
+	pay_lbl.font = UIStyle.slim_font()
+	pay_lbl.font_size = 54
+	pay_lbl.pixel_size = 0.00155
+	pay_lbl.modulate = Color(0.11, 0.10, 0.09)
+	pay_lbl.outline_size = 0
+	pay_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	letter.add_child(pay_lbl)
+
+	# Exact shop plushie model standing quietly on the right side of the shelf
 	var built_stub: Dictionary = PlushieBuilder.build("stub")
 	var bunny: Node3D = built_stub["root"]
-	bunny.position = Vector3(0, 0.88, 0)
+	bunny.position = Vector3(0.42, 0.88, -0.06)
+	bunny.rotation.y = -0.26
 	bunny.scale = Vector3.ONE * 1.88
 	_locker_scene.add_child(bunny)
 
 	var lspot := SpotLight3D.new()
-	lspot.position = Vector3(0.35, 2.65, 1.70)
-	lspot.look_at_from_position(lspot.position, Vector3(0.0, 1.18, 0.0), Vector3.UP)
-	lspot.light_color = Color(0.96, 0.88, 0.85)
-	lspot.light_energy = 6.2
-	lspot.spot_angle = 30.0
+	lspot.position = Vector3(0.15, 2.95, 1.55)
+	lspot.look_at_from_position(lspot.position, Vector3(0.0, 1.00, 0.04), Vector3.UP)
+	lspot.light_color = Color(0.96, 0.90, 0.84)
+	lspot.light_energy = 7.2
+	lspot.spot_angle = 40.0
 	lspot.shadow_enabled = true
 	_locker_scene.add_child(lspot)
 
 	var lfill := OmniLight3D.new()
-	lfill.position = Vector3(-0.65, 1.35, 1.55)
-	lfill.light_color = Color(0.92, 0.90, 0.96)
-	lfill.light_energy = 1.65
-	lfill.omni_range = 5.5
+	lfill.position = Vector3(-0.55, 1.58, 1.55)
+	lfill.light_color = Color(0.94, 0.92, 0.96)
+	lfill.light_energy = 2.0
+	lfill.omni_range = 6.2
 	lfill.shadow_enabled = false
 	_locker_scene.add_child(lfill)
 
@@ -378,10 +408,11 @@ func _process(delta: float) -> void:
 	_glitch_seed += delta * (12.0 + _glitch_burst * 45.0)
 
 	var ambient_glitch: float = 0.0
-	if _t < 12.4:
-		ambient_glitch = 0.025 + 0.035 * clampf(_t / 12.4, 0.0, 1.0)
+	var phase2_end: float = 14.0 if _bought_bunny else 12.4
+	if _t < phase2_end:
+		ambient_glitch = 0.025 + 0.035 * clampf(_t / phase2_end, 0.0, 1.0)
 		# Rare micro signal blip during tense moments
-		if randf() < delta * (0.45 + (_t / 12.4) * 1.15):
+		if randf() < delta * (0.45 + (_t / phase2_end) * 1.15):
 			_trigger_glitch(randf_range(0.20, 0.42), false)
 
 	# Phase 0 (0.0..3.2s): Wide suspense -> hard-cut CLOSEUP on trembling pink box seam
@@ -502,21 +533,22 @@ func _process(delta: float) -> void:
 				0.005
 			)
 
-	# Phase 2 (7.8..12.4s): Reveal shot -> HARD-CUT MACRO CLOSEUP + intense glitches!
-	elif _t < 12.4:
+	# Phase 2 (7.8..phase2_end): Reveal shot -> HARD-CUT MACRO CLOSEUP + intense glitches!
+	elif _t < phase2_end:
 		if not _reveal_glitch:
 			_reveal_glitch = true
 			_trigger_glitch(0.88, true, 0.78, -14.0)
 
 		if _bought_bunny:
 			_locker_scene.visible = true
-			if _t < 10.15:
-				var lt := (_t - 7.8) / 2.35
+			if _t < 11.25:
+				# High angled overhead shot looking down at the FLAT contract letter (total paid + stamp) & plushie!
+				var lt := (_t - 7.8) / 3.45
 				_set_cam(
-					Vector3(16.0, 1.44, lerpf(2.15, 1.45, lt)),
-					Vector3(16.0, 1.22, 0.0),
+					Vector3(lerpf(15.72, 15.86, lt), lerpf(2.02, 1.84, lt), lerpf(1.26, 1.02, lt)),
+					Vector3(15.92, 0.92, 0.06),
 					46.0,
-					0.007
+					0.005
 				)
 			else:
 				if not _closeup_glitch:
@@ -525,11 +557,11 @@ func _process(delta: float) -> void:
 				if not _ending1_squeak_played:
 					_ending1_squeak_played = true
 					AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", 1.5, 0.44)
-				# Macro closeup right onto the pink collar, torn stub & button eyes
-				var mt := (_t - 10.15) / 2.25
+				# Hard-cut macro closeup right onto the shelf plushie's pink collar, torn stub & button eyes
+				var mt := (_t - 11.25) / 2.75
 				_set_cam(
-					Vector3(16.16, lerpf(1.28, 1.25, mt), lerpf(1.00, 0.82, mt)),
-					Vector3(16.05, 1.24, 0.14),
+					Vector3(16.30, lerpf(1.28, 1.25, mt), lerpf(0.96, 0.78, mt)),
+					Vector3(16.42, 1.24, 0.06),
 					40.0,
 					0.011
 				)
@@ -577,14 +609,14 @@ func _process(delta: float) -> void:
 					0.012
 				)
 
-	# Phase 3 (12.4+): Sharp exit glitch into pure black + crisp title card
+	# Phase 3 (phase2_end+): Sharp exit glitch into pure black + crisp title card
 	else:
 		if not _fade_glitch:
 			_fade_glitch = true
 			_trigger_glitch(0.95, true, 0.52, -15.0)
-		_fade_rect.color.a = clampf((_t - 12.4) / 0.85, 0.0, 1.0)
+		_fade_rect.color.a = clampf((_t - phase2_end) / 0.85, 0.0, 1.0)
 		ambient_glitch = 0.0
-		if _t > 13.3 and not _done_ui:
+		if _t > phase2_end + 0.9 and not _done_ui:
 			_done_ui = true
 			if _bought_bunny:
 				_title_lbl.text = "BROUGHT HOME"
@@ -599,7 +631,7 @@ func _process(delta: float) -> void:
 
 	# Push final glitch intensity (0 on title card so UI stays razor sharp)
 	var final_glitch: float = maxf(ambient_glitch, _glitch_burst)
-	if _t > 13.1:
+	if _t > phase2_end + 0.7:
 		final_glitch = 0.0
 	if _glitch_mat != null:
 		_glitch_mat.set_shader_parameter("intensity", final_glitch)

@@ -199,3 +199,74 @@ static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int,
 		ivb.add_child(btn)
 
 	return pc
+
+
+static func build_sticky_pad_bar(lvl: int, cost: int, can_afford: bool, on_buy: Callable) -> PanelContainer:
+	var pc := PanelContainer.new()
+	var is_owned := (cost < 0)
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = Color(0.068, 0.071, 0.078, 0.94) if is_owned else Color(0.088, 0.092, 0.100, 0.96)
+	psb.border_color = Color(0.90, 0.88, 0.83, 0.08 if is_owned else (0.28 if can_afford else 0.13))
+	psb.set_border_width_all(1)
+	psb.content_margin_left = 14
+	psb.content_margin_right = 14
+	psb.content_margin_top = 10
+	psb.content_margin_bottom = 10
+	psb.set_corner_radius_all(2)
+	pc.add_theme_stylebox_override("panel", psb)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	pc.add_child(hb)
+
+	# Mini yellow sticky note icon swatch
+	var swatch := Panel.new()
+	swatch.custom_minimum_size = Vector2(26, 26)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sw_sb := StyleBoxFlat.new()
+	sw_sb.bg_color = Color(0.84, 0.76, 0.36) if not is_owned else Color(0.50, 0.46, 0.28)
+	sw_sb.border_width_top = 6
+	sw_sb.border_color = Color(0.70, 0.62, 0.26) if not is_owned else Color(0.40, 0.37, 0.22)
+	sw_sb.set_corner_radius_all(1)
+	swatch.add_theme_stylebox_override("panel", sw_sb)
+	hb.add_child(swatch)
+
+	var txt_col := VBoxContainer.new()
+	txt_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	txt_col.add_theme_constant_override("separation", 2)
+	hb.add_child(txt_col)
+
+	var nm := Label.new()
+	nm.text = "Sticky Notes"
+	nm.add_theme_font_override("font", slim_font())
+	nm.add_theme_font_size_override("font_size", 15)
+	nm.add_theme_color_override("font_color", TEXT_MUTED if is_owned else TEXT_PRIMARY)
+	txt_col.add_child(nm)
+
+	var ds := Label.new()
+	ds.text = "Press N near any wall to write and stick your own notes."
+	ds.add_theme_font_override("font", body_font())
+	ds.add_theme_font_size_override("font_size", 12)
+	ds.add_theme_color_override("font_color", Color(0.46, 0.46, 0.44) if is_owned else TEXT_MUTED)
+	txt_col.add_child(ds)
+
+	if is_owned:
+		var owned_lbl := Label.new()
+		owned_lbl.text = "OWNED"
+		owned_lbl.custom_minimum_size = Vector2(110, 32)
+		owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+		owned_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+		owned_lbl.add_theme_font_override("font", slim_font())
+		owned_lbl.add_theme_font_size_override("font_size", 13)
+		owned_lbl.add_theme_color_override("font_color", Color(0.44, 0.44, 0.42))
+		hb.add_child(owned_lbl)
+	else:
+		var btn := Button.new()
+		btn.text = "$%d" % cost
+		btn.disabled = not can_afford
+		style_button(btn, false, 14, Vector2(110, 32))
+		if on_buy.is_valid():
+			btn.pressed.connect(on_buy)
+		hb.add_child(btn)
+
+	return pc
