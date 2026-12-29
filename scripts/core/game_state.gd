@@ -7,6 +7,7 @@ const SAVE_PATH := "user://boxed_panic_save.json"
 const MAX_NIGHT := 7
 
 signal settings_changed()
+signal achievement_unlocked(ach: Dictionary)
 
 var current_night: int = 1
 var money: int = 0
@@ -46,6 +47,9 @@ var upgrades: Dictionary = {
 }
 
 var plushie_name: String = ""
+var has_screwdriver: bool = false
+var vent_a_unlocked: bool = false
+var vent_b_unlocked: bool = false
 
 const STICKY_PAD_ITEM: Dictionary = {
 	"id": "sticky_pad",
@@ -172,6 +176,53 @@ var colorblind_mode: bool = false
 var fullscreen_mode: bool = true
 var keybinds: Dictionary = {}
 
+## Persistent Steam-style Achievements (NEVER reset by NEW SHIFT!)
+var achievements: Dictionary = {}
+var cakes_seen: Array = []
+var plush_hugs: int = 0
+var notes_placed_total: int = 0
+var shifts_cleared_total: int = 0
+var clean_shifts_cleared_total: int = 0
+
+var _ach_layer: CanvasLayer
+var _ach_panel: PanelContainer
+var _ach_title_lbl: Label
+var _ach_queue: Array[Dictionary] = []
+var _ach_showing: bool = false
+
+const ACHIEVEMENTS: Array[Dictionary] = [
+	{"id": "great_employee", "title": "Great Employee", "desc": "Meet quota on 10 shifts.", "hidden": false},
+	{"id": "dedicated_employee", "title": "Dedicated Employee", "desc": "Meet quota on 10 shifts with zero penalties.", "hidden": false},
+	{"id": "employee_of_month", "title": "Employee of the Month", "desc": "Meet quota on 20 shifts.", "hidden": false},
+	{"id": "finished_contract", "title": "Finished Contract", "desc": "Survive all 7 nights.", "hidden": false},
+	{"id": "prepared", "title": "Prepared", "desc": "Buy every Utility item.", "hidden": false},
+	{"id": "interior_decorator", "title": "Interior Decorator", "desc": "Buy every Decor item.", "hidden": false},
+	{"id": "millionaire", "title": "Millionaire", "desc": "Empty both stores completely.", "hidden": true},
+	{"id": "afraid_dark", "title": "Afraid of the Dark?", "desc": "Buy the Brighter Flashlight.", "hidden": true},
+	{"id": "sure_about_that", "title": "Are you sure about that?", "desc": "Buy the Stitched Plushie.", "hidden": true},
+	{"id": "dentist_love", "title": "Dentist's Love", "desc": "Buy every candy from the vending machine.", "hidden": true},
+	{"id": "sticky", "title": "Sticky", "desc": "Place more than 5 sticky notes.", "hidden": true},
+	{"id": "smooth_brain", "title": "Smooth Brain", "desc": "Place more than 10 sticky notes.", "hidden": true},
+	{"id": "late", "title": "Late", "desc": "Miss a quota at 04:00.", "hidden": true},
+	{"id": "no_stamina", "title": "No Stamina?", "desc": "Get caught by Jeremy in the Backrooms or Poolrooms.", "hidden": true},
+	{"id": "forgetful_fella", "title": "Forgetful Fella", "desc": "Got caught in the vent with the other side still locked.", "hidden": true},
+	{"id": "pet_hound", "title": "Were you trying to pet it?", "desc": "Get mauled by the Belt Hound.", "hidden": true},
+	{"id": "chosen_one", "title": "Chosen One.", "desc": "Get grabbed by the Chute Lurker.", "hidden": true},
+	{"id": "not_today", "title": "Not Today", "desc": "Slam the shutter to stop the Chute Lurker.", "hidden": true},
+	{"id": "pest_control", "title": "Pest Control", "desc": "Banish a Belt Hound with decontamination.", "hidden": true},
+	{"id": "butterfingers", "title": "Butterfingers", "desc": "Drop a Pink box and breach containment.", "hidden": true},
+	{"id": "spicy_cargo", "title": "Spicy Cargo", "desc": "Die from Yellow box radiation.", "hidden": true},
+	{"id": "return_to_sender", "title": "Return to Sender", "desc": "Watch a belt reverse and spit a box back.", "hidden": true},
+	{"id": "explorer", "title": "Explorer", "desc": "Escape the Backrooms.", "hidden": true},
+	{"id": "wet_explorer", "title": "Wet Explorer", "desc": "Escape the Poolrooms.", "hidden": true},
+	{"id": "duck_murder", "title": "How could you??", "desc": "Catch and incinerate a Balloon.", "hidden": true},
+	{"id": "cake_lover", "title": "Cake Lover", "desc": "Find all 4 birthday cake flavors.", "hidden": true},
+	{"id": "squeak", "title": "Squeak!", "desc": "Hug your stitched plushie 5 times.", "hidden": true},
+	{"id": "bad_ending", "title": "Bad Ending", "desc": "Reached Ending 1 (kept the plushie).", "hidden": true},
+	{"id": "good_ending", "title": "Good Ending", "desc": "Reached Ending 2 (left it behind).", "hidden": true},
+	{"id": "completionist", "title": "100% Employee", "desc": "Unlock every other achievement.", "hidden": true},
+]
+
 const REBIND_ACTIONS: Array[Dictionary] = [
 	{"action": "move_forward", "label": "Move Forward"},
 	{"action": "move_back", "label": "Move Back"},
@@ -194,6 +245,158 @@ func _ready() -> void:
 	apply_display_settings()
 	apply_audio_settings()
 	apply_keybinds()
+	_build_ach_toast_ui()
+
+
+func _build_ach_toast_ui() -> void:
+	_ach_layer = CanvasLayer.new()
+	_ach_layer.layer = 20
+	_ach_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_ach_layer)
+
+	_ach_panel = PanelContainer.new()
+	_ach_panel.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_ach_panel.offset_left = -332
+	_ach_panel.offset_right = -20
+	_ach_panel.offset_top = -84
+	_ach_panel.offset_bottom = -18
+	_ach_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ach_panel.visible = false
+	var sb := UIStyle.panel_style(0.96, 12, 0.36)
+	sb.border_color = UIStyle.ACCENT_AMBER
+	_ach_panel.add_theme_stylebox_override("panel", sb)
+	_ach_layer.add_child(_ach_panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ach_panel.add_child(hb)
+
+	var cup := UIStyle.create_trophy_icon(26.0, UIStyle.ACCENT_AMBER)
+	cup.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(cup)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 1)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(vb)
+
+	var tag := Label.new()
+	tag.text = "ACHIEVEMENT UNLOCKED"
+	tag.add_theme_font_override("font", UIStyle.slim_font())
+	tag.add_theme_font_size_override("font_size", 11)
+	tag.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(tag)
+
+	_ach_title_lbl = Label.new()
+	_ach_title_lbl.add_theme_font_override("font", UIStyle.slim_font())
+	_ach_title_lbl.add_theme_font_size_override("font_size", 17)
+	_ach_title_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	_ach_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.add_child(_ach_title_lbl)
+
+
+func get_unlocked_achievement_count() -> int:
+	var c := 0
+	for a in ACHIEVEMENTS:
+		if bool(achievements.get(str(a["id"]), false)):
+			c += 1
+	return c
+
+
+func is_achievement_unlocked(ach_id: String) -> bool:
+	return bool(achievements.get(ach_id, false))
+
+
+func unlock_achievement(ach_id: String) -> bool:
+	if bool(achievements.get(ach_id, false)):
+		return false
+	var found: Dictionary = {}
+	for a in ACHIEVEMENTS:
+		if str(a["id"]) == ach_id:
+			found = a
+			break
+	if found.is_empty():
+		return false
+	achievements[ach_id] = true
+	save_game()
+	emit_signal("achievement_unlocked", found)
+	_ach_queue.append(found)
+	if not _ach_showing:
+		_show_next_ach_toast()
+
+	# Check 100% Completionist automatically!
+	if ach_id != "completionist":
+		var all_done := true
+		for a in ACHIEVEMENTS:
+			var aid := str(a["id"])
+			if aid != "completionist" and not bool(achievements.get(aid, false)):
+				all_done = false
+				break
+		if all_done:
+			unlock_achievement("completionist")
+	return true
+
+
+func _show_next_ach_toast() -> void:
+	if _ach_queue.is_empty() or not is_instance_valid(_ach_panel):
+		_ach_showing = false
+		return
+	_ach_showing = true
+	var ach: Dictionary = _ach_queue.pop_front()
+	_ach_title_lbl.text = str(ach["title"])
+	_ach_panel.visible = true
+	_ach_panel.modulate.a = 0.0
+	AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -7.0, 1.24)
+	var tw := create_tween()
+	tw.tween_property(_ach_panel, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(3.2)
+	tw.tween_property(_ach_panel, "modulate:a", 0.0, 0.35)
+	tw.finished.connect(func():
+		_ach_panel.visible = false
+		_show_next_ach_toast()
+	)
+
+
+func check_shop_achievements() -> void:
+	if int(upgrades.get("wide_beam", 0)) >= 1:
+		unlock_achievement("afraid_dark")
+	if int(upgrades.get("desk_bobble", 0)) >= 1:
+		unlock_achievement("sure_about_that")
+	var all_util := true
+	for item in UTILITY_ITEMS:
+		if int(upgrades.get(str(item["id"]), 0)) < int(item["max_level"]):
+			all_util = false
+			break
+	if all_util:
+		unlock_achievement("prepared")
+	var all_decor := (int(upgrades.get("sticky_pad", 0)) >= 1)
+	for item in DECOR_ITEMS:
+		if int(upgrades.get(str(item["id"]), 0)) < int(item["max_level"]):
+			all_decor = false
+			break
+	if all_decor:
+		unlock_achievement("interior_decorator")
+	if all_util and all_decor:
+		unlock_achievement("millionaire")
+
+
+func record_cake_flavor(flavor: int) -> void:
+	var f := clampi(flavor, 0, 3)
+	if not cakes_seen.has(f):
+		cakes_seen.append(f)
+		save_game()
+	if cakes_seen.size() >= 4:
+		unlock_achievement("cake_lover")
+
+
+func record_plush_hug() -> void:
+	plush_hugs += 1
+	save_game()
+	if plush_hugs >= 5:
+		unlock_achievement("squeak")
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -226,6 +429,9 @@ func reset_new_run() -> void:
 	candies_bought.clear()
 	player_notes.clear()
 	plushie_name = ""
+	has_screwdriver = false
+	vent_a_unlocked = false
+	vent_b_unlocked = false
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	clear_dream_snapshot()
@@ -251,10 +457,22 @@ func commit_shift_victory(summary: Dictionary) -> void:
 		campaign_completed = true
 		end_reason_title = "CONTRACT COMPLETE"
 		end_reason_body = "You survived all 7 nights at Sub-Level 04."
+		unlock_achievement("finished_contract")
 	else:
 		current_night += 1
 		end_reason_title = "SHIFT CLEARED"
 		end_reason_body = "Payout deposited. Prepare for Night %d." % current_night
+
+	var pen: int = int(summary.get("penalties", 0))
+	shifts_cleared_total += 1
+	if pen <= 0:
+		clean_shifts_cleared_total += 1
+	if shifts_cleared_total >= 10:
+		unlock_achievement("great_employee")
+	if clean_shifts_cleared_total >= 10:
+		unlock_achievement("dedicated_employee")
+	if shifts_cleared_total >= 20:
+		unlock_achievement("employee_of_month")
 	has_save = true
 	save_game()
 
@@ -330,6 +548,7 @@ func try_buy_upgrade(item_id: String) -> bool:
 	money -= cost
 	upgrades[item_id] = int(upgrades.get(item_id, 0)) + 1
 	save_game()
+	check_shop_achievements()
 	return true
 
 
@@ -429,6 +648,11 @@ func add_player_note(pos: Vector3, normal: Vector3, rot_z: float, text: String) 
 		"text": text,
 	}
 	player_notes.append(entry)
+	notes_placed_total += 1
+	if player_notes.size() > 5 or notes_placed_total > 5:
+		unlock_achievement("sticky")
+	if player_notes.size() > 10 or notes_placed_total > 10:
+		unlock_achievement("smooth_brain")
 	save_game()
 	return player_notes.size() - 1
 
@@ -448,6 +672,9 @@ func save_game() -> void:
 		"campaign_completed": campaign_completed,
 		"upgrades": upgrades,
 		"plushie_name": plushie_name,
+		"has_screwdriver": has_screwdriver,
+		"vent_a_unlocked": vent_a_unlocked,
+		"vent_b_unlocked": vent_b_unlocked,
 		"vending_stock": vending_stock,
 		"candies_bought": candies_bought,
 		"player_notes": player_notes,
@@ -457,6 +684,12 @@ func save_game() -> void:
 		"colorblind_mode": colorblind_mode,
 		"fullscreen_mode": fullscreen_mode,
 		"keybinds": keybinds,
+		"achievements": achievements,
+		"cakes_seen": cakes_seen,
+		"plush_hugs": plush_hugs,
+		"notes_placed_total": notes_placed_total,
+		"shifts_cleared_total": shifts_cleared_total,
+		"clean_shifts_cleared_total": clean_shifts_cleared_total,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -505,4 +738,17 @@ func load_game() -> void:
 				if k == "lead_gloves" or k == "heavy_straps":
 					upgrades[k] = clampi(int(upgrades[k]), 0, 1)
 	plushie_name = str(parsed.get("plushie_name", "")).strip_edges().left(16)
+	has_screwdriver = bool(parsed.get("has_screwdriver", false))
+	vent_a_unlocked = bool(parsed.get("vent_a_unlocked", false))
+	vent_b_unlocked = bool(parsed.get("vent_b_unlocked", false))
+	var saved_ach = parsed.get("achievements", {})
+	if typeof(saved_ach) == TYPE_DICTIONARY:
+		achievements = saved_ach.duplicate(true)
+	var saved_cakes = parsed.get("cakes_seen", [])
+	if typeof(saved_cakes) == TYPE_ARRAY:
+		cakes_seen = saved_cakes.duplicate()
+	plush_hugs = int(parsed.get("plush_hugs", 0))
+	notes_placed_total = int(parsed.get("notes_placed_total", 0))
+	shifts_cleared_total = int(parsed.get("shifts_cleared_total", 0))
+	clean_shifts_cleared_total = int(parsed.get("clean_shifts_cleared_total", 0))
 	has_save = true

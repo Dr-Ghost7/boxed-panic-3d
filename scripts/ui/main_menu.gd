@@ -27,7 +27,7 @@ const ACCENT := UIStyle.ACCENT_AMBER
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music(AudioManager.MENU_MUSIC, 2.0)
+	AudioManager.play_music_buffered(AudioManager.MENU_MUSIC, 2.0, 0.5, 0.85)
 
 	_build_3d_backdrop()
 	_build_ui()
@@ -208,6 +208,45 @@ func _build_ui() -> void:
 	_level_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	lvl_box.add_child(_level_lbl)
 	add_child(lvl_box)
+
+	# Champion Trophy Cup button beside the top-right Night readout (opens Steam-style Achievements!)
+	var cup_btn := Button.new()
+	cup_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	cup_btn.offset_left = -298
+	cup_btn.offset_right = -180
+	cup_btn.offset_top = 26
+	cup_btn.offset_bottom = 66
+	cup_btn.tooltip_text = "Achievements"
+	UIStyle.style_button(cup_btn, false, 14, Vector2(118, 40))
+	var chb := HBoxContainer.new()
+	chb.set_anchors_preset(Control.PRESET_FULL_RECT)
+	chb.alignment = BoxContainer.ALIGNMENT_CENTER
+	chb.add_theme_constant_override("separation", 8)
+	chb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cup_btn.add_child(chb)
+	var cup_icon := UIStyle.create_trophy_icon(18.0, UIStyle.ACCENT_AMBER)
+	chb.add_child(cup_icon)
+	var cup_lbl := Label.new()
+	cup_lbl.text = "%d / %d" % [GameState.get_unlocked_achievement_count(), GameState.ACHIEVEMENTS.size()]
+	cup_lbl.add_theme_font_override("font", UIStyle.slim_font())
+	cup_lbl.add_theme_font_size_override("font_size", 15)
+	cup_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	cup_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chb.add_child(cup_lbl)
+	cup_btn.mouse_entered.connect(func():
+		cup_lbl.add_theme_color_override("font_color", UIStyle.TEXT_DARK)
+		(cup_icon as UIStyle.TrophyIcon).icon_color = UIStyle.TEXT_DARK
+		cup_icon.queue_redraw()
+	)
+	cup_btn.mouse_exited.connect(func():
+		cup_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+		(cup_icon as UIStyle.TrophyIcon).icon_color = UIStyle.ACCENT_AMBER
+		cup_icon.queue_redraw()
+	)
+	cup_btn.pressed.connect(func():
+		UIStyle.open_achievements_modal(self)
+	)
+	add_child(cup_btn)
 
 	# Left-aligned minimal title + monochrome button stack (keeps the spotlighted 3D box clear)
 	var left := VBoxContainer.new()

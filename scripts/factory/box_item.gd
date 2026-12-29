@@ -13,8 +13,10 @@ var penalty_charged: bool = false  # Prevents double-charging player-damaged box
 var drop_count: int = 0
 var is_held: bool = false
 var is_trash_weird: bool = false
-var trash_variant: int = 0   # 0=blank, 1=oil canister, 2=junk radio, 3=rubber duck, 4=birthday cake
+var trash_variant: int = 0   # 0=blank, 1=file box, 2=junk radio, 3=foil balloon, 4=birthday cake, 5=blue cold, 6=orange hot
 var cake_flavor: int = 0     # 0=strawberry, 1=chocolate, 2=mint matcha, 3=red velvet
+var balloon_shape: int = 0   # 0=circle, 1=fat star, 2=heart
+var balloon_color_idx: int = 0
 var pink_variant: int = 0    # 0=seal, 1=eyes, 2=blood/scratches
 
 ## Slot references
@@ -38,9 +40,14 @@ var _tap_timer: float = 1.8
 var _junk_fx_timer: float = 1.6
 var _base_mesh_pos: Vector3 = Vector3.ZERO
 var _radiation_held_time: float = 0.0
+var _heat_held_time: float = 0.0
+var _sizzle_timer: float = 0.35
 var _geiger_timer: float = 0.35
 var _anomaly_triggered: bool = false
 var _col_shape: CollisionShape3D
+var _string_root: Node3D
+var _string_segs: Array[Node3D] = []
+var _balloon_knot: Node3D
 
 const LABEL_PATHS := {
 	"green": "res://assets/textures/label_green.png",
@@ -59,7 +66,7 @@ const PINK_VARIANTS := [
 const DAMAGE_TEX_PATH := "res://assets/textures/label_damaged.png"
 
 
-func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = -1, forced_cake_flavor: int = -1, forced_pink_variant: int = -1) -> void:
+func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = -1, forced_cake_flavor: int = -1, forced_pink_variant: int = -1, forced_balloon_shape: int = -1, forced_balloon_col: int = -1) -> void:
 	box_type = type
 	is_damaged = pre_damaged
 	name = "Box_%s_%d" % [type, randi() % 9999]
@@ -84,16 +91,26 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		mass = 1.6
 		pink_variant = forced_pink_variant if forced_pink_variant >= 0 else (randi() % 3)
 	elif box_type == "trash":
-		trash_variant = forced_trash_variant if forced_trash_variant >= 0 else (randi() % 5)
+		trash_variant = forced_trash_variant if forced_trash_variant >= 0 else _roll_trash_variant()
 		if trash_variant > 0:
 			is_trash_weird = true
-		if trash_variant == 2:
+		if trash_variant == 1:
+			size = Vector3(0.54, 0.38, 0.42)  # Boring grey office file box
+		elif trash_variant == 2:
 			size = Vector3(0.46, 0.34, 0.30)  # Buzzing junk radio
 		elif trash_variant == 3:
-			size = Vector3(0.28, 0.28, 0.34)  # Slightly smaller cute rubber duck
+			balloon_shape = forced_balloon_shape if forced_balloon_shape >= 0 else (randi() % 3)
+			balloon_color_idx = forced_balloon_col if forced_balloon_col >= 0 else (randi() % 5)
+			size = Vector3(0.56, 0.68, 0.56)  # Bigger grab volume for floating metallic balloon!
+			mass = 0.25
+			gravity_scale = -0.34  # Floats up briskly toward the ceiling!
+			linear_damp = 1.8
+			angular_damp = 3.5
 		elif trash_variant == 4:
 			cake_flavor = forced_cake_flavor if forced_cake_flavor >= 0 else (randi() % 4)
 			size = Vector3(0.46, 0.36, 0.46)  # Birthday cake
+		elif trash_variant == 5 or trash_variant == 6:
+			size = Vector3(0.54, 0.46, 0.54)  # Decoy Blue COLD / Orange HOT boxes
 
 	_col_shape = CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -106,28 +123,17 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 
 	_box_mesh = MeshInstance3D.new()
 	if box_type == "trash" and trash_variant == 1:
-		# Leaky oil canister
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.20
-		cyl.bottom_radius = 0.23
-		cyl.height = 0.52
-		_box_mesh.mesh = cyl
-		var weird_mat := StandardMaterial3D.new()
-		weird_mat.albedo_color = Color(0.24, 0.26, 0.24)
-		weird_mat.roughness = 0.42
-		weird_mat.metallic = 0.45
-		_box_mesh.material_override = weird_mat
-		var band := MeshInstance3D.new()
-		var bm := CylinderMesh.new()
-		bm.top_radius = 0.224
-		bm.bottom_radius = 0.228
-		bm.height = 0.08
-		band.mesh = bm
-		var bmat := StandardMaterial3D.new()
-		bmat.albedo_color = Color(0.62, 0.24, 0.16)
-		bmat.roughness = 0.7
-		band.material_override = bmat
-		_box_mesh.add_child(band)
+		# Boring grey Office File Box (replaces Leaky Canister!)
+		var bm := BoxMesh.new()
+		bm.size = size
+		_box_mesh.mesh = bm
+		var fmat := StandardMaterial3D.new()
+		if ResourceLoader.exists("res://assets/textures/label_file_box.png"):
+			fmat.albedo_texture = load("res://assets/textures/label_file_box.png")
+		else:
+			fmat.albedo_color = Color(0.56, 0.57, 0.55)
+		fmat.roughness = 0.88
+		_box_mesh.material_override = fmat
 	elif box_type == "trash" and trash_variant == 2:
 		# Dead-frequency buzzing junk radio with glowing amber dial
 		var bmesh := BoxMesh.new()
@@ -157,75 +163,121 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 			_mesh_root.add_child(rp)
 			rp.play()
 	elif box_type == "trash" and trash_variant == 3:
-		# Cute yellow Rubber Duck facing +Z so it looks straight AT you when held!
+		# Real shiny brushed silver foil Party Balloon (AmbientCG Metal012 + clearcoat!)
 		_box_mesh.mesh = null
-		var duck_root := Node3D.new()
-		duck_root.scale = Vector3.ONE * 0.76
-		duck_root.rotation.y = PI  # Flips beak & eyes toward +Z (toward player when held!)
-		_mesh_root.add_child(duck_root)
+		var foil_mat := StandardMaterial3D.new()
+		foil_mat.albedo_color = Color(0.88, 0.90, 0.93)
+		if ResourceLoader.exists("res://assets/textures/metal012_color.png"):
+			foil_mat.albedo_texture = load("res://assets/textures/metal012_color.png")
+		if ResourceLoader.exists("res://assets/textures/metal012_normal.png"):
+			foil_mat.normal_enabled = true
+			foil_mat.normal_texture = load("res://assets/textures/metal012_normal.png")
+			foil_mat.normal_scale = 1.65
+		foil_mat.uv1_triplanar = true
+		foil_mat.uv1_scale = Vector3(2.4, 2.4, 2.4)
+		# Crisp silver foil response reflecting the Hub's UPDATE_ONCE ReflectionProbe!
+		foil_mat.metallic = 0.72
+		foil_mat.metallic_specular = 1.0
+		foil_mat.roughness = 0.16
+		foil_mat.clearcoat_enabled = true
+		foil_mat.clearcoat = 0.85
+		foil_mat.clearcoat_roughness = 0.12
+		foil_mat.rim_enabled = true
+		foil_mat.rim = 0.45
+		foil_mat.rim_tint = 0.10
 
-		var duck_mat := StandardMaterial3D.new()
-		duck_mat.albedo_color = Color(0.95, 0.80, 0.14)
-		duck_mat.roughness = 0.38
-		var beak_mat := StandardMaterial3D.new()
-		beak_mat.albedo_color = Color(0.92, 0.42, 0.08)
-		beak_mat.roughness = 0.42
-		var eye_mat := StandardMaterial3D.new()
-		eye_mat.albedo_color = Color(0.06, 0.06, 0.07)
-		eye_mat.roughness = 0.15
+		var b_root := Node3D.new()
+		b_root.position = Vector3(0.0, 0.18, 0.0)
+		b_root.scale = Vector3.ONE * 1.28
+		_mesh_root.add_child(b_root)
 
-		var body_m := MeshInstance3D.new()
-		var bs := SphereMesh.new()
-		bs.radius = 0.15; bs.height = 0.30; bs.radial_segments = 14; bs.rings = 8
-		body_m.mesh = bs
-		body_m.position = Vector3(0, -0.05, 0.02)
-		body_m.scale = Vector3(0.96, 0.78, 1.24)
-		body_m.material_override = duck_mat
-		duck_root.add_child(body_m)
+		var knot_y := -0.22
+		if balloon_shape == 1:
+			# Puffy compact 5-point foil star (tighter points + knot tucked solidly into bottom!)
+			var center_s := MeshInstance3D.new()
+			var csm := SphereMesh.new()
+			csm.radius = 0.19; csm.height = 0.38; csm.radial_segments = 16
+			center_s.mesh = csm
+			center_s.scale = Vector3(1.0, 1.0, 0.56)
+			center_s.material_override = foil_mat
+			b_root.add_child(center_s)
+			for si in range(5):
+				var ang := float(si) * (TAU / 5.0) - PI * 0.5
+				var pt := MeshInstance3D.new()
+				var psm := SphereMesh.new()
+				psm.radius = 0.125; psm.height = 0.25; psm.radial_segments = 14
+				pt.mesh = psm
+				pt.position = Vector3(cos(ang) * 0.135, -sin(ang) * 0.135, 0.0)
+				pt.rotation.z = -ang
+				pt.scale = Vector3(1.36, 0.82, 0.52)
+				pt.material_override = foil_mat
+				b_root.add_child(pt)
+			knot_y = -0.175
+		elif balloon_shape == 2:
+			# Puffy foil heart!
+			for sx in [-0.115, 0.115]:
+				var lobe := MeshInstance3D.new()
+				var lm := SphereMesh.new()
+				lm.radius = 0.145; lm.height = 0.29; lm.radial_segments = 14
+				lobe.mesh = lm
+				lobe.position = Vector3(sx, 0.08, 0.0)
+				lobe.scale = Vector3(1.0, 1.0, 0.60)
+				lobe.material_override = foil_mat
+				b_root.add_child(lobe)
+			var body_h := MeshInstance3D.new()
+			var bhm := SphereMesh.new()
+			bhm.radius = 0.19; bhm.height = 0.38; bhm.radial_segments = 14
+			body_h.mesh = bhm
+			body_h.position = Vector3(0.0, -0.055, 0.0)
+			body_h.rotation.z = PI * 0.25
+			body_h.scale = Vector3(0.95, 0.95, 0.55)
+			body_h.material_override = foil_mat
+			b_root.add_child(body_h)
+		else:
+			# Classic puffy round foil balloon!
+			var orb := MeshInstance3D.new()
+			var osm := SphereMesh.new()
+			osm.radius = 0.23; osm.height = 0.46; osm.radial_segments = 18; osm.rings = 10
+			orb.mesh = osm
+			orb.scale = Vector3(1.0, 1.02, 0.78)
+			orb.material_override = foil_mat
+			b_root.add_child(orb)
 
-		var tail_m := MeshInstance3D.new()
-		var ts := SphereMesh.new()
-		ts.radius = 0.07; ts.height = 0.14; ts.radial_segments = 10
-		tail_m.mesh = ts
-		tail_m.position = Vector3(0, 0.02, 0.18)
-		tail_m.scale = Vector3(0.75, 0.85, 1.15)
-		tail_m.material_override = duck_mat
-		duck_root.add_child(tail_m)
+		# Little foil crimp knot tucked solidly into bottom of each balloon shape!
+		var knot := MeshInstance3D.new()
+		var km := CylinderMesh.new()
+		km.top_radius = 0.025; km.bottom_radius = 0.042; km.height = 0.055
+		knot.mesh = km
+		knot.position = Vector3(0.0, knot_y, 0.0)
+		knot.material_override = foil_mat
+		b_root.add_child(knot)
+		_balloon_knot = knot
 
-		var head_m := MeshInstance3D.new()
-		var hs := SphereMesh.new()
-		hs.radius = 0.105; hs.height = 0.21; hs.radial_segments = 14; hs.rings = 8
-		head_m.mesh = hs
-		head_m.position = Vector3(0, 0.11, -0.09)
-		head_m.material_override = duck_mat
-		duck_root.add_child(head_m)
+		_string_root = Node3D.new()
+		_string_root.top_level = true  # Always hangs straight down under gravity, never tilts like a lollipop stick!
+		add_child(_string_root)
+		_string_segs.clear()
 
-		var beak_m := MeshInstance3D.new()
-		var bkm := BoxMesh.new()
-		bkm.size = Vector3(0.095, 0.036, 0.095)
-		beak_m.mesh = bkm
-		beak_m.position = Vector3(0, 0.095, -0.20)
-		beak_m.material_override = beak_mat
-		duck_root.add_child(beak_m)
+		var str_mat := StandardMaterial3D.new()
+		str_mat.albedo_color = Color(0.95, 0.94, 0.91)
+		str_mat.roughness = 0.85
 
-		for ex in [-0.048, 0.048]:
-			var em := MeshInstance3D.new()
-			var es := SphereMesh.new()
-			es.radius = 0.017; es.height = 0.034; es.radial_segments = 8
-			em.mesh = es
-			em.position = Vector3(ex, 0.14, -0.175)
-			em.material_override = eye_mat
-			duck_root.add_child(em)
-
-		for wx in [-0.135, 0.135]:
-			var wm := MeshInstance3D.new()
-			var ws := SphereMesh.new()
-			ws.radius = 0.068; ws.height = 0.136; ws.radial_segments = 10
-			wm.mesh = ws
-			wm.position = Vector3(wx, -0.03, 0.02)
-			wm.scale = Vector3(0.35, 0.65, 1.35)
-			wm.material_override = duck_mat
-			duck_root.add_child(wm)
+		var seg_len := 0.16
+		var parent_node: Node3D = _string_root
+		for si in range(5):
+			var piv := Node3D.new()
+			piv.position = Vector3.ZERO if si == 0 else Vector3(0.0, -seg_len, 0.0)
+			parent_node.add_child(piv)
+			var seg_m := MeshInstance3D.new()
+			var stm := CylinderMesh.new()
+			stm.top_radius = 0.0045; stm.bottom_radius = 0.0040; stm.height = seg_len + 0.01
+			stm.radial_segments = 6
+			seg_m.mesh = stm
+			seg_m.position = Vector3(0.0, -seg_len * 0.5, 0.0)
+			seg_m.material_override = str_mat
+			piv.add_child(seg_m)
+			_string_segs.append(piv)
+			parent_node = piv
 	elif box_type == "trash" and trash_variant == 4:
 		# Cute crooked two-tier Birthday Cake: Sponge001 PBR tinted per flavor on cake tiers ONLY,
 		# smooth untextured frosting/icing bands on top!
@@ -334,6 +386,10 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		var tex_path: String = LABEL_PATHS.get(box_type, LABEL_PATHS["trash"])
 		if box_type == "pink":
 			tex_path = PINK_VARIANTS[pink_variant]
+		elif box_type == "trash" and trash_variant == 5:
+			tex_path = "res://assets/textures/label_blue_cold.png"
+		elif box_type == "trash" and trash_variant == 6:
+			tex_path = "res://assets/textures/label_orange_hot.png"
 		if ResourceLoader.exists(tex_path):
 			mat.albedo_texture = load(tex_path)
 		else:
@@ -343,6 +399,10 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 			mat.emission_enabled = true
 			mat.emission = Color(0.95, 0.82, 0.14)
 			mat.emission_energy_multiplier = 0.55
+		elif box_type == "trash" and trash_variant == 6:
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.36, 0.08)
+			mat.emission_energy_multiplier = 0.32
 		_box_mesh.material_override = mat
 
 	_mesh_root.add_child(_box_mesh)
@@ -393,6 +453,21 @@ func _process(delta: float) -> void:
 	if _fall_grace_timer > 0.0:
 		_fall_grace_timer -= delta
 
+	# Flexible gravity-draped white string simulation for foil balloons
+	if is_instance_valid(_string_root) and is_instance_valid(_balloon_knot):
+		_string_root.global_position = _balloon_knot.global_position + Vector3(0.0, -0.02, 0.0)
+		_string_root.global_rotation = Vector3.ZERO
+		var t_s := Time.get_ticks_msec() * 0.001
+		var drag_x := clampf(-linear_velocity.x * 0.14, -0.28, 0.28)
+		var drag_z := clampf(-linear_velocity.z * 0.14, -0.28, 0.28)
+		for si in range(_string_segs.size()):
+			var seg := _string_segs[si]
+			var w := 0.35 + float(si) * 0.22
+			var tx := sin(t_s * 2.4 + float(si) * 0.9) * 0.10 * w + drag_z * (0.45 + float(si) * 0.14)
+			var tz := cos(t_s * 1.9 + float(si) * 1.1) * 0.12 * w - drag_x * (0.45 + float(si) * 0.14)
+			seg.rotation.x = lerpf(seg.rotation.x, tx, delta * 8.0)
+			seg.rotation.z = lerpf(seg.rotation.z, tz, delta * 8.0)
+
 	if _pending_drop_check:
 		_drop_check_timer -= delta
 		if _drop_check_timer <= 0.0:
@@ -426,31 +501,36 @@ func _process(delta: float) -> void:
 				global_position, get_tree().current_scene, -5.0 if is_held else -10.5, 12.0,
 				randf_range(0.90, 1.25)
 			)
+	elif box_type == "trash" and trash_variant == 3 and not is_held and on_belt == null and rack_slot_index == -1:
+		var t_ms := Time.get_ticks_msec() * 0.001
+		_mesh_root.rotation.z = sin(t_ms * 2.1) * 0.08
+		_mesh_root.position = _base_mesh_pos + Vector3(sin(t_ms * 1.4) * 0.025, 0.0, cos(t_ms * 1.6) * 0.02)
 	elif box_type == "trash" and is_held:
-		# Fun subtle side effects on useless trash items!
-		if trash_variant == 1:
-			# Leaky canister wobbles slightly + soft wet drip
-			_mesh_root.position = _base_mesh_pos + Vector3(sin(Time.get_ticks_msec() * 0.008) * 0.018, 0, 0)
-			_junk_fx_timer -= delta
-			if _junk_fx_timer <= 0.0:
-				_junk_fx_timer = randf_range(1.4, 2.4)
-				AudioManager.play_sfx("res://assets/sfx/jeremy_step.wav", -18.0, randf_range(1.5, 1.9))
-		elif trash_variant == 2:
-			# Old radio plays tinny 3D Für Elise from its attached speaker (no geiger click spam!)
+		if trash_variant == 2:
 			_mesh_root.position = _base_mesh_pos
 		elif trash_variant == 3:
-			# Rubber duck gently bobs while held and quacks!
-			_mesh_root.rotation.z = sin(Time.get_ticks_msec() * 0.007) * 0.07
-			_junk_fx_timer -= delta
-			if _junk_fx_timer <= 0.0:
-				_junk_fx_timer = randf_range(3.2, 5.5)
-				AudioManager.play_sfx("res://assets/sfx/duck_quack.wav", -10.5, randf_range(0.92, 1.12))
+			_mesh_root.position = _base_mesh_pos + Vector3(0.0, sin(Time.get_ticks_msec() * 0.006) * 0.03, 0.0)
+			_mesh_root.rotation.z = sin(Time.get_ticks_msec() * 0.004) * 0.06
 		elif trash_variant == 4:
-			# Birthday cake stays gently steady
 			_mesh_root.position = _base_mesh_pos
+		elif trash_variant == 6:
+			_heat_held_time += delta
+			_sizzle_timer -= delta
+			var hr := get_heat_ratio()
+			if _sizzle_timer <= 0.0:
+				_sizzle_timer = lerpf(0.55, 0.14, hr)
+				AudioManager.play_sfx("res://assets/sfx/decon_hiss.wav", lerpf(-16.0, -5.0, hr), randf_range(1.65, 2.15))
+			var bmat := _box_mesh.material_override as StandardMaterial3D
+			if bmat:
+				bmat.emission_energy_multiplier = lerpf(0.32, 2.4, hr)
 	else:
 		_mesh_root.position = _base_mesh_pos
 		_mesh_root.rotation.z = 0.0
+		if box_type == "trash" and trash_variant == 6:
+			_heat_held_time = maxf(0.0, _heat_held_time - delta * 1.5)
+			var bmat := _box_mesh.material_override as StandardMaterial3D
+			if bmat:
+				bmat.emission_energy_multiplier = lerpf(0.32, 2.4, get_heat_ratio())
 
 	# Yellow radiation self-glow + Geiger ticking
 	if box_type == "yellow":
@@ -474,6 +554,16 @@ func get_radiation_ratio() -> float:
 	return clampf(_radiation_held_time / GameState.get_radiation_hold_limit(), 0.0, 1.0)
 
 
+func get_heat_ratio() -> float:
+	if box_type != "trash" or trash_variant != 6:
+		return 0.0
+	return clampf(_heat_held_time / 5.2, 0.0, 1.0)
+
+
+func is_heat_lethal() -> bool:
+	return box_type == "trash" and trash_variant == 6 and _heat_held_time >= 5.2
+
+
 func is_radiation_lethal() -> bool:
 	return box_type == "yellow" and _radiation_held_time >= GameState.get_radiation_hold_limit()
 
@@ -487,8 +577,8 @@ func set_held_state(held: bool) -> void:
 		_col_shape.set_deferred("disabled", true)
 		_radiation_held_time = max(0.0, _radiation_held_time)
 		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -6.0, 0.78 if box_type == "red" else 1.0)
-		if box_type == "trash" and trash_variant == 3:
-			AudioManager.play_sfx("res://assets/sfx/duck_quack.wav", -5.5, randf_range(0.92, 1.12))
+		if box_type == "trash" and trash_variant == 4:
+			GameState.record_cake_flavor(cake_flavor)
 	else:
 		freeze = false
 		_col_shape.set_deferred("disabled", false)
@@ -531,15 +621,17 @@ func eject_safely_from_belt(launch_vel: Vector3) -> void:
 func get_prompt_label() -> String:
 	if box_type == "trash":
 		match trash_variant:
-			1: return "Pick up [Leaky Canister]"
-			2: return "Pick up [Old Radio]"
-			3: return "Pick up [Rubber Duck]"
+			1: return "[E / LMB] Pick up [File Box]"
+			2: return "[E / LMB] Pick up [Old Radio]"
+			3: return "[E / LMB] Pick up [Balloon]"
 			4:
 				var fnames := ["Strawberry Cake", "Chocolate Cake", "Matcha Cake", "Red Velvet Cake"]
-				return "Pick up [%s]" % fnames[clampi(cake_flavor, 0, 3)]
-			_: return "Pick up [%sBlank Box]" % ("DAMAGED " if is_damaged else "")
+				return "[E / LMB] Pick up [%s]" % fnames[clampi(cake_flavor, 0, 3)]
+			5: return "[E / LMB] Pick up [Blue Box]"
+			6: return "[E / LMB] Pick up [Orange Box]"
+			_: return "[E / LMB] Pick up [%sBlank Box]" % ("DAMAGED " if is_damaged else "")
 	var tag := "DAMAGED " if is_damaged else ""
-	return "Pick up [%s%s Box]" % [tag, box_type.capitalize()]
+	return "[E / LMB] Pick up [%s%s Box]" % [tag, box_type.capitalize()]
 
 
 func _on_body_entered(body: Node) -> void:
@@ -574,12 +666,27 @@ func _apply_floor_drop_damage() -> void:
 		emit_signal("anomaly_broken", self)
 		return
 
+	if box_type == "trash":
+		return  # Decoy/other boxes can be dropped freely with zero penalty!
 	if drop_count >= 4 and not is_damaged:
 		is_damaged = true
 		if _damage_overlay and not is_trash_weird:
 			_damage_overlay.visible = true
 		AudioManager.play_sfx_3d("res://assets/sfx/box_crack.wav", global_position, get_tree().current_scene, -2.0, 14.0)
 		emit_signal("box_damaged", self)
+
+
+func _roll_trash_variant() -> int:
+	# Strictly ordered from common -> rare:
+	# Blank (30) > File (22) > Balloon (16) > Radio (12) > Blue (9) > Cake (7) > Orange (4)
+	var r := randi() % 100
+	if r < 30: return 0  # Blank Box
+	if r < 52: return 1  # File Box
+	if r < 68: return 3  # Balloon
+	if r < 80: return 2  # Old Radio
+	if r < 89: return 5  # Blue Box (CLD-09)
+	if r < 96: return 4  # Birthday Cake
+	return 6             # Orange Box (HOT-03)
 
 
 func serialize_state() -> Dictionary:
@@ -590,6 +697,8 @@ func serialize_state() -> Dictionary:
 		"drop_count": drop_count,
 		"trash_variant": trash_variant,
 		"cake_flavor": cake_flavor,
+		"balloon_shape": balloon_shape,
+		"balloon_color_idx": balloon_color_idx,
 		"pink_variant": pink_variant,
 		"pos": [global_position.x, global_position.y, global_position.z],
 		"chute_slot": chute_slot_index,

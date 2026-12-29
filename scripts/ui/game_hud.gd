@@ -53,6 +53,7 @@ var _note_edit: TextEdit
 var _note_count_lbl: Label
 var _note_active: bool = false
 var _toast_timer: float = 0.0
+var _gear_strip: VBoxContainer
 var _static_timer: float = 0.0
 var _flash_alpha: float = 0.0
 
@@ -79,13 +80,13 @@ func _ready() -> void:
 	_crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_crosshair)
 
-	# Clean contextual prompt anchored bottom-middle (never under crosshair)
+	# Clean contextual prompt anchored bottom-middle (pulled slightly higher for comfort)
 	_prompt_label = Label.new()
 	_prompt_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_prompt_label.offset_left = 120
 	_prompt_label.offset_right = -120
-	_prompt_label.offset_top = -56
-	_prompt_label.offset_bottom = -28
+	_prompt_label.offset_top = -84
+	_prompt_label.offset_bottom = -54
 	_prompt_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_prompt_label.add_theme_font_override("font", _slim_font)
 	_prompt_label.add_theme_font_size_override("font_size", 15)
@@ -95,13 +96,13 @@ func _ready() -> void:
 	_prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_prompt_label)
 
-	# Clean timed repair progress bar positioned directly above the bottom-middle prompt
+	# Clean timed repair/unscrew progress bar positioned directly above the bottom-middle prompt
 	_repair_bar_bg = ColorRect.new()
 	_repair_bar_bg.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_repair_bar_bg.offset_left = -84
 	_repair_bar_bg.offset_right = 84
-	_repair_bar_bg.offset_top = -74
-	_repair_bar_bg.offset_bottom = -64
+	_repair_bar_bg.offset_top = -102
+	_repair_bar_bg.offset_bottom = -92
 	_repair_bar_bg.color = Color(0.08, 0.09, 0.10, 0.85)
 	_repair_bar_bg.visible = false
 	_repair_bar_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -152,6 +153,19 @@ func _ready() -> void:
 	bot_row.add_child(_quota_label)
 	bot_row.add_child(_cash_label)
 
+	# Sleek right-side equipped gear strip (only shows gear/tools you actually own!)
+	_gear_strip = VBoxContainer.new()
+	_gear_strip.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+	_gear_strip.offset_left = -126
+	_gear_strip.offset_right = -18
+	_gear_strip.offset_top = -120
+	_gear_strip.offset_bottom = 120
+	_gear_strip.alignment = BoxContainer.ALIGNMENT_CENTER
+	_gear_strip.add_theme_constant_override("separation", 6)
+	_gear_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_gear_strip)
+	refresh_gear_hud()
+
 	# Clear center-top notification toast (unified bone-white color, larger readable size)
 	_toast_label = Label.new()
 	_toast_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -185,6 +199,47 @@ func _ready() -> void:
 	_build_note_editor()
 	_build_pause_panel()
 	_build_glitch_overlay()
+
+
+func refresh_gear_hud() -> void:
+	if not is_instance_valid(_gear_strip):
+		return
+	for c in _gear_strip.get_children():
+		c.queue_free()
+	var entries: Array[String] = []
+	if int(GameState.upgrades.get("lead_gloves", 0)) > 0:
+		entries.append("THICK GLOVES")
+	if int(GameState.upgrades.get("heavy_straps", 0)) > 0:
+		entries.append("STRAPS")
+	if int(GameState.upgrades.get("wide_beam", 0)) > 0:
+		entries.append("HALOGEN")
+	var wl := int(GameState.upgrades.get("fast_wrench", 0))
+	if wl > 0:
+		entries.append("WRENCH  %s" % ("II" if wl >= 2 else "I"))
+	if int(GameState.upgrades.get("heavy_boots", 0)) > 0:
+		entries.append("BOOTS")
+	if GameState.has_screwdriver:
+		entries.append("SCREWDRIVER")
+
+	for label_txt in entries:
+		var pc := PanelContainer.new()
+		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.size_flags_horizontal = Control.SIZE_SHRINK_END
+		var sb := UIStyle.panel_style(0.56, 4, 0.16)
+		sb.content_margin_left = 10
+		sb.content_margin_right = 10
+		if label_txt == "SCREWDRIVER":
+			sb.border_color = Color(UIStyle.ACCENT_AMBER.r, UIStyle.ACCENT_AMBER.g, UIStyle.ACCENT_AMBER.b, 0.55)
+		pc.add_theme_stylebox_override("panel", sb)
+		var l := Label.new()
+		l.text = label_txt
+		l.add_theme_font_override("font", _slim_font)
+		l.add_theme_font_size_override("font_size", 11)
+		l.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER if label_txt == "SCREWDRIVER" else UIStyle.TEXT_PRIMARY)
+		l.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(l)
+		_gear_strip.add_child(pc)
 
 
 func _build_note_editor() -> void:

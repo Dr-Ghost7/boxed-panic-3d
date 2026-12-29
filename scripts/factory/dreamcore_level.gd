@@ -303,6 +303,7 @@ func _try_door(is_real: bool) -> void:
 		player.controls_locked = true
 		AudioManager.stop_ambience()
 		AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -2.0)
+		GameState.unlock_achievement("explorer")
 		await get_tree().create_timer(0.45).timeout
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 	else:
@@ -349,6 +350,7 @@ func _on_caught_in_dream() -> void:
 	player.release_mouse()
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
+	GameState.unlock_achievement("no_stamina")
 	GameState.record_shift_failure("LOST", "He kept the hallway.")
 	await get_tree().create_timer(0.75).timeout
 	get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")

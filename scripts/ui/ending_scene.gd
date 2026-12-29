@@ -635,6 +635,7 @@ func _process(delta: float) -> void:
 		if _t > phase2_end + 0.9 and not _done_ui:
 			_done_ui = true
 			if _bought_bunny:
+				GameState.unlock_achievement("bad_ending")
 				var pname := GameState.get_plushie_display_name()
 				_title_lbl.text = "IT WASN'T A PLUSHIE"
 				if pname != "":
@@ -642,6 +643,7 @@ func _process(delta: float) -> void:
 				else:
 					_sub_lbl.text = "Ending 1 of 2  —  You bought the plushie. The ANM-04 crate was already empty."
 			else:
+				GameState.unlock_achievement("good_ending")
 				_title_lbl.text = "CONTRACT ENDED"
 				_sub_lbl.text = "Ending 2 of 2  —  You never bought the plushie. ANM-04 stayed in its crate... until now."
 			_btn_row.visible = true

@@ -6,6 +6,7 @@ class_name PlayerController
 
 signal interaction_changed(prompt_text: String)
 signal radiation_killed()
+signal heat_killed()
 signal box_dropped_on_floor(box: BoxItem)
 signal interacted_target(target: Node, held_box: BoxItem)
 
@@ -23,7 +24,13 @@ var held_box: BoxItem = null
 var controls_locked: bool = false
 var flashlight_on: bool = false
 var blackout_active: bool = false
+var inside_vent: bool = false
+var is_crouching: bool = false
 var monster_proximity: float = 0.0  # 0..1 for flashlight flicker & dread
+
+var _col_shape: CollisionShape3D
+var _cap_shape: CapsuleShape3D
+var _eye_y: float = 1.56
 
 var _bob_time: float = 0.0
 var _step_timer: float = 0.0
@@ -47,6 +54,8 @@ func _ready() -> void:
 	cap.height = 1.72
 	col.shape = cap
 	col.position = Vector3(0, 0.86, 0)
+	_col_shape = col
+	_cap_shape = cap
 	add_child(col)
 
 	head = Node3D.new()
@@ -126,14 +135,22 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	# Movement input
+	# Movement input + crouch / crawl inside vents!
+	var want_crouch := inside_vent or Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_CTRL)
+	is_crouching = want_crouch
+	var target_h := 0.88 if is_crouching else 1.72
+	var target_eye := 0.66 if is_crouching else 1.56
+	_cap_shape.height = lerpf(_cap_shape.height, target_h, delta * 14.0)
+	_col_shape.position.y = _cap_shape.height * 0.5
+	_eye_y = lerpf(_eye_y, target_eye, delta * 14.0)
+
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (transform.basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
 
 	var has_boots := GameState.has_heavy_boots()
-	var is_sprinting := Input.is_action_pressed("sprint") and dir.length() > 0.1 and _stamina > 0.08
+	var is_sprinting := (not is_crouching) and Input.is_action_pressed("sprint") and dir.length() > 0.1 and _stamina > 0.08
 	var cur_sprint := sprint_speed + (0.28 if has_boots else 0.0)
-	var speed := cur_sprint if is_sprinting else walk_speed
+	var speed := (1.92 if inside_vent else 2.10) if is_crouching else (cur_sprint if is_sprinting else walk_speed)
 	if is_sprinting:
 		_stamina = maxf(0.0, _stamina - delta * (0.20 if has_boots else 0.30))
 	else:
@@ -163,16 +180,16 @@ func _physics_process(delta: float) -> void:
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	if flat_speed > 0.55 and is_on_floor():
 		_bob_time += delta * flat_speed * (2.0 if heavy else 2.3)
-		var bob_y := sin(_bob_time) * (0.036 if heavy else 0.022)
-		head.position.y = lerpf(head.position.y, 1.56 + bob_y, delta * 12.0)
+		var bob_y := sin(_bob_time) * (0.036 if heavy else (0.014 if is_crouching else 0.022))
+		head.position.y = lerpf(head.position.y, _eye_y + bob_y, delta * 12.0)
 		_step_timer -= delta
 		if _step_timer <= 0.0:
-			_step_timer = (0.72 if heavy else 0.58) * (0.78 if is_sprinting else 1.0)
+			_step_timer = (0.72 if heavy else (0.50 if is_crouching else 0.58)) * (0.78 if is_sprinting else 1.0)
 			var step_sfx := "res://assets/sfx/footstep_heavy.wav" if heavy else "res://assets/sfx/footstep_concrete.wav"
-			var step_db := (-21.0 if not heavy else -16.5) - (3.0 if has_boots else 0.0)
+			var step_db := (-21.0 if not heavy else -16.5) - (3.0 if has_boots else 0.0) - (4.0 if is_crouching else 0.0)
 			AudioManager.play_sfx(step_sfx, step_db, randf_range(0.88, 1.04))
 	else:
-		head.position.y = lerpf(head.position.y, 1.56, delta * 10.0)
+		head.position.y = lerpf(head.position.y, _eye_y, delta * 10.0)
 
 	# Subtle strafe camera roll + heavy dip
 	var target_roll := -input_vec.x * 0.025
@@ -198,6 +215,8 @@ func _physics_process(delta: float) -> void:
 		held_box.global_rotation = held_box.global_rotation.lerp(Vector3(0.0, camera.global_rotation.y, 0.0), delta * 14.0)
 		if held_box.is_radiation_lethal():
 			emit_signal("radiation_killed")
+		elif held_box.is_heat_lethal():
+			emit_signal("heat_killed")
 	else:
 		held_box = null
 
@@ -241,8 +260,6 @@ func _try_interact() -> void:
 			emit_signal("interacted_target", _current_target, null)
 			return
 		emit_signal("interacted_target", _current_target, held_box)
-	elif held_box != null:
-		drop_held_box_to_floor()
 
 
 func grab_box(box: BoxItem) -> void:

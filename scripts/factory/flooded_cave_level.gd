@@ -451,6 +451,7 @@ func _exit_school() -> void:
 	player.controls_locked = true
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -2.0)
+	GameState.unlock_achievement("wet_explorer")
 	await get_tree().create_timer(0.45).timeout
 	get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 
@@ -489,6 +490,7 @@ func _on_caught_in_school() -> void:
 	player.release_mouse()
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
+	GameState.unlock_achievement("no_stamina")
 	GameState.record_shift_failure("DROWNED", "The water didn't stop rising.")
 	await get_tree().create_timer(0.75).timeout
 	get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
