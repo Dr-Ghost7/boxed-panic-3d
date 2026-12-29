@@ -27,7 +27,7 @@ const ACCENT := UIStyle.ACCENT_AMBER
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music_buffered(AudioManager.MENU_MUSIC, 2.0, 0.55, 0.90)
+	AudioManager.play_music(AudioManager.MENU_MUSIC, 2.0)
 
 	_build_3d_backdrop()
 	_build_ui()
@@ -241,7 +241,7 @@ func _build_ui() -> void:
 	left.add_child(sp)
 
 	if GameState.has_save:
-		var btn_cont := _make_styled_button("CONTINUE   NIGHT  %d" % GameState.current_night)
+		var btn_cont := _make_styled_button("CONTINUE NIGHT %d" % GameState.current_night)
 		btn_cont.pressed.connect(func():
 			GameState.clear_dream_snapshot()
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -452,7 +452,7 @@ func _rebuild_shop() -> void:
 		c.queue_free()
 
 	var items: Array[Dictionary] = GameState.UTILITY_ITEMS if _shop_tab == "utility" else GameState.DECOR_ITEMS
-	_shop_grid.columns = 3 if _shop_tab == "utility" else 2
+	_shop_grid.columns = 3
 	for item in items:
 		var id: String = item["id"]
 		var lvl: int = int(GameState.upgrades.get(id, 0))

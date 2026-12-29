@@ -32,7 +32,6 @@ const CANDY_FLAVORS: Array[Dictionary] = [
 
 ## Flat upgrades split into Utility (survival gear) and Decor (break shelf).
 var upgrades: Dictionary = {
-	"extra_rack": 0,      # 0..2 extra buffer rack slots (base 2 -> 3 -> 4)
 	"lead_gloves": 0,     # 0..1 Thick Gloves (Yellow hold 5.0s -> 8.5s)
 	"heavy_straps": 0,    # 0..1 Support Straps (faster carry with Red boxes)
 	"wide_beam": 0,       # 0..1 Brighter Flashlight (wider/stronger beam)
@@ -42,6 +41,7 @@ var upgrades: Dictionary = {
 	"desk_bobble": 0,     # 0..1 Stitched Plushie on break shelf (nameable!)
 	"string_lights": 0,   # 0..1 String Lights above break shelf
 	"desk_plant": 0,      # 0..2 Plant on break shelf
+	"desk_photo": 0,      # 0..1 Framed photo on break shelf
 	"sticky_pad": 0,      # 0..1 buyable yellow sticky note pad (press N on walls)
 }
 
@@ -59,13 +59,6 @@ const MAX_PLAYER_NOTES := 24
 var player_notes: Array = []  # Array of {pos:[x,y,z], normal:[x,y,z], rot_z:float, text:String}
 
 const UTILITY_ITEMS: Array[Dictionary] = [
-	{
-		"id": "extra_rack",
-		"name": "Extra Rack Slot",
-		"desc": "+1 temp storage slot beside the chute.",
-		"costs": [110, 210],
-		"max_level": 2,
-	},
 	{
 		"id": "lead_gloves",
 		"name": "Thick Gloves",
@@ -131,6 +124,13 @@ const DECOR_ITEMS: Array[Dictionary] = [
 		"desc": "A dusty shelf plant. Lv2 adds a fern.",
 		"costs": [40, 75],
 		"max_level": 2,
+	},
+	{
+		"id": "desk_photo",
+		"name": "Photo Frame",
+		"desc": "A framed photo for your shelf.",
+		"costs": [35],
+		"max_level": 1,
 	},
 ]
 
@@ -277,7 +277,7 @@ func clear_dream_snapshot() -> void:
 
 
 func get_rack_slot_count() -> int:
-	return 2 + int(upgrades.get("extra_rack", 0))
+	return 2
 
 
 func get_radiation_hold_limit() -> float:

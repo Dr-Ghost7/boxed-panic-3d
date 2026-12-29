@@ -89,7 +89,7 @@ func _make_block(pos: Vector3, size: Vector3, mat: Material) -> void:
 	add_child(b)
 
 
-func _place_graffiti(pos: Vector3, rot_y: float, tex_path: String, size: Vector2) -> void:
+func _place_graffiti(pos: Vector3, rot_y: float, rot_z: float, tex_path: String, size: Vector2, alpha: float = 0.80) -> void:
 	if not ResourceLoader.exists(tex_path):
 		return
 	var g := MeshInstance3D.new()
@@ -97,12 +97,12 @@ func _place_graffiti(pos: Vector3, rot_y: float, tex_path: String, size: Vector2
 	q.size = size
 	g.mesh = q
 	g.position = pos
-	g.rotation.y = rot_y
+	g.rotation = Vector3(0.0, rot_y, rot_z)
 	var gm := StandardMaterial3D.new()
 	gm.albedo_texture = load(tex_path)
 	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(0.85, 0.85, 0.82, 0.82)
-	gm.roughness = 0.88
+	gm.albedo_color = Color(0.86, 0.84, 0.80, alpha)
+	gm.roughness = 0.90
 	g.material_override = gm
 	add_child(g)
 
@@ -177,11 +177,35 @@ func _build_school() -> void:
 		_build_school_locker_bank(Vector3(-7.52, 0.20, lz), PI * 0.5, locker_mat)
 		_build_school_locker_bank(Vector3(7.52, 0.20, lz), -PI * 0.5, locker_mat)
 
-	# Sparingly scattered GraffitiSet001 decals (just 4 spots!)
-	_place_graffiti(Vector3(-7.84, 2.10, 0.5), PI * 0.5, "res://assets/textures/graffiti_part_0.png", Vector2(2.4, 1.6))
-	_place_graffiti(Vector3(7.84, 1.95, -8.0), -PI * 0.5, "res://assets/textures/graffiti_part_1.png", Vector2(2.2, 1.5))
-	_place_graffiti(Vector3(-3.6, 1.95, -8.24), 0.0, "res://assets/textures/graffiti_part_2.png", Vector2(2.1, 1.5))
-	_place_graffiti(Vector3(3.6, 2.05, -18.24), 0.0, "res://assets/textures/graffiti_part_3.png", Vector2(2.2, 1.5))
+	# Chaotically scattered, stretched & tilted individual graffiti tags (no clean 2x2 grids!)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9012
+	var placements := [
+		[Vector3(-7.84, 2.15, 7.2), PI * 0.5],
+		[Vector3(-7.84, 1.55, 2.8), PI * 0.5],
+		[Vector3(-7.84, 2.55, -4.4), PI * 0.5],
+		[Vector3(-7.84, 1.85, -14.8), PI * 0.5],
+		[Vector3(-7.84, 2.35, -24.0), PI * 0.5],
+		[Vector3(-7.84, 1.68, -32.2), PI * 0.5],
+		[Vector3(7.84, 2.32, 6.4), -PI * 0.5],
+		[Vector3(7.84, 1.62, -3.8), -PI * 0.5],
+		[Vector3(7.84, 2.48, -14.2), -PI * 0.5],
+		[Vector3(7.84, 1.92, -29.8), -PI * 0.5],
+		[Vector3(-3.8, 1.98, -8.24), 0.0],
+		[Vector3(-2.4, 2.42, -8.24), 0.0],
+		[Vector3(3.1, 1.72, -18.24), 0.0],
+		[Vector3(-3.2, 2.18, -27.74), 0.0],
+	]
+	for idx in range(placements.size()):
+		var p: Array = placements[idx]
+		var tag_i := (idx + rng.randi_range(0, 15)) % 16
+		var tpath := "res://assets/textures/graffiti_tag_%d.png" % tag_i
+		var sx := rng.randf_range(0.95, 2.35)
+		var sy := rng.randf_range(0.65, 1.48)
+		var rz := rng.randf_range(-0.34, 0.34)
+		var y_jit := rng.randf_range(-0.22, 0.28)
+		var pos_v: Vector3 = p[0] + Vector3(0.0, y_jit, 0.0)
+		_place_graffiti(pos_v, float(p[1]), rz, tpath, Vector2(sx, sy), rng.randf_range(0.58, 0.88))
 
 	# REAL animated rippling GLSL water plane (subdivided mesh for vertex waves + footstep rings!)
 	var water := MeshInstance3D.new()

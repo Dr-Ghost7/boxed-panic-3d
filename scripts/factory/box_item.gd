@@ -13,7 +13,8 @@ var penalty_charged: bool = false  # Prevents double-charging player-damaged box
 var drop_count: int = 0
 var is_held: bool = false
 var is_trash_weird: bool = false
-var trash_variant: int = 0   # 0=blank, 1=oil canister, 2=junk radio, 3=scrap crate
+var trash_variant: int = 0   # 0=blank, 1=oil canister, 2=junk radio, 3=rubber duck, 4=birthday cake
+var cake_flavor: int = 0     # 0=strawberry, 1=chocolate, 2=mint matcha, 3=red velvet
 var pink_variant: int = 0    # 0=seal, 1=eyes, 2=blood/scratches
 
 ## Slot references
@@ -58,7 +59,7 @@ const PINK_VARIANTS := [
 const DAMAGE_TEX_PATH := "res://assets/textures/label_damaged.png"
 
 
-func setup(type: String, pre_damaged: bool = false) -> void:
+func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = -1, forced_cake_flavor: int = -1, forced_pink_variant: int = -1) -> void:
 	box_type = type
 	is_damaged = pre_damaged
 	name = "Box_%s_%d" % [type, randi() % 9999]
@@ -81,15 +82,18 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 	elif box_type == "pink":
 		size = Vector3(0.52, 0.50, 0.52)
 		mass = 1.6
-		pink_variant = randi() % 3
+		pink_variant = forced_pink_variant if forced_pink_variant >= 0 else (randi() % 3)
 	elif box_type == "trash":
-		trash_variant = randi() % 4
+		trash_variant = forced_trash_variant if forced_trash_variant >= 0 else (randi() % 5)
 		if trash_variant > 0:
 			is_trash_weird = true
 		if trash_variant == 2:
 			size = Vector3(0.46, 0.34, 0.30)  # Buzzing junk radio
 		elif trash_variant == 3:
-			size = Vector3(0.66, 0.28, 0.52)  # Flat crooked scrap crate
+			size = Vector3(0.28, 0.28, 0.34)  # Slightly smaller cute rubber duck
+		elif trash_variant == 4:
+			cake_flavor = forced_cake_flavor if forced_cake_flavor >= 0 else (randi() % 4)
+			size = Vector3(0.46, 0.36, 0.46)  # Birthday cake
 
 	_col_shape = CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -152,6 +156,176 @@ func setup(type: String, pre_damaged: bool = false) -> void:
 			)
 			_mesh_root.add_child(rp)
 			rp.play()
+	elif box_type == "trash" and trash_variant == 3:
+		# Cute yellow Rubber Duck facing +Z so it looks straight AT you when held!
+		_box_mesh.mesh = null
+		var duck_root := Node3D.new()
+		duck_root.scale = Vector3.ONE * 0.76
+		duck_root.rotation.y = PI  # Flips beak & eyes toward +Z (toward player when held!)
+		_mesh_root.add_child(duck_root)
+
+		var duck_mat := StandardMaterial3D.new()
+		duck_mat.albedo_color = Color(0.95, 0.80, 0.14)
+		duck_mat.roughness = 0.38
+		var beak_mat := StandardMaterial3D.new()
+		beak_mat.albedo_color = Color(0.92, 0.42, 0.08)
+		beak_mat.roughness = 0.42
+		var eye_mat := StandardMaterial3D.new()
+		eye_mat.albedo_color = Color(0.06, 0.06, 0.07)
+		eye_mat.roughness = 0.15
+
+		var body_m := MeshInstance3D.new()
+		var bs := SphereMesh.new()
+		bs.radius = 0.15; bs.height = 0.30; bs.radial_segments = 14; bs.rings = 8
+		body_m.mesh = bs
+		body_m.position = Vector3(0, -0.05, 0.02)
+		body_m.scale = Vector3(0.96, 0.78, 1.24)
+		body_m.material_override = duck_mat
+		duck_root.add_child(body_m)
+
+		var tail_m := MeshInstance3D.new()
+		var ts := SphereMesh.new()
+		ts.radius = 0.07; ts.height = 0.14; ts.radial_segments = 10
+		tail_m.mesh = ts
+		tail_m.position = Vector3(0, 0.02, 0.18)
+		tail_m.scale = Vector3(0.75, 0.85, 1.15)
+		tail_m.material_override = duck_mat
+		duck_root.add_child(tail_m)
+
+		var head_m := MeshInstance3D.new()
+		var hs := SphereMesh.new()
+		hs.radius = 0.105; hs.height = 0.21; hs.radial_segments = 14; hs.rings = 8
+		head_m.mesh = hs
+		head_m.position = Vector3(0, 0.11, -0.09)
+		head_m.material_override = duck_mat
+		duck_root.add_child(head_m)
+
+		var beak_m := MeshInstance3D.new()
+		var bkm := BoxMesh.new()
+		bkm.size = Vector3(0.095, 0.036, 0.095)
+		beak_m.mesh = bkm
+		beak_m.position = Vector3(0, 0.095, -0.20)
+		beak_m.material_override = beak_mat
+		duck_root.add_child(beak_m)
+
+		for ex in [-0.048, 0.048]:
+			var em := MeshInstance3D.new()
+			var es := SphereMesh.new()
+			es.radius = 0.017; es.height = 0.034; es.radial_segments = 8
+			em.mesh = es
+			em.position = Vector3(ex, 0.14, -0.175)
+			em.material_override = eye_mat
+			duck_root.add_child(em)
+
+		for wx in [-0.135, 0.135]:
+			var wm := MeshInstance3D.new()
+			var ws := SphereMesh.new()
+			ws.radius = 0.068; ws.height = 0.136; ws.radial_segments = 10
+			wm.mesh = ws
+			wm.position = Vector3(wx, -0.03, 0.02)
+			wm.scale = Vector3(0.35, 0.65, 1.35)
+			wm.material_override = duck_mat
+			duck_root.add_child(wm)
+	elif box_type == "trash" and trash_variant == 4:
+		# Cute crooked two-tier Birthday Cake: Sponge001 PBR tinted per flavor on cake tiers ONLY,
+		# smooth untextured frosting/icing bands on top!
+		_box_mesh.mesh = null
+		var flavor_palettes := [
+			[Color(0.95, 0.86, 0.68), Color(0.86, 0.56, 0.64), Color(0.54, 0.72, 0.88)],  # Strawberry Cream (vanilla sponge + pink icing)
+			[Color(0.32, 0.19, 0.12), Color(0.22, 0.12, 0.08), Color(0.92, 0.76, 0.30)],  # Chocolate Fudge
+			[Color(0.58, 0.76, 0.56), Color(0.92, 0.90, 0.84), Color(0.88, 0.46, 0.52)],  # Mint Matcha
+			[Color(0.56, 0.16, 0.18), Color(0.92, 0.88, 0.82), Color(0.92, 0.76, 0.34)],  # Red Velvet
+		]
+		var pal: Array = flavor_palettes[clampi(cake_flavor, 0, 3)]
+		var plate_mat := StandardMaterial3D.new()
+		plate_mat.albedo_color = Color(0.88, 0.86, 0.82)
+		plate_mat.roughness = 0.65
+
+		# Textured spongy cake body ONLY (grayscale Sponge001 tinted cleanly by flavor!)
+		var sponge_mat := StandardMaterial3D.new()
+		sponge_mat.albedo_color = pal[0]
+		if ResourceLoader.exists("res://assets/textures/sponge001_color.png"):
+			sponge_mat.albedo_texture = load("res://assets/textures/sponge001_color.png")
+			if ResourceLoader.exists("res://assets/textures/sponge001_normal.png"):
+				sponge_mat.normal_enabled = true
+				sponge_mat.normal_texture = load("res://assets/textures/sponge001_normal.png")
+			if ResourceLoader.exists("res://assets/textures/sponge001_rough.png"):
+				sponge_mat.roughness_texture = load("res://assets/textures/sponge001_rough.png")
+				sponge_mat.roughness = 1.0
+			sponge_mat.uv1_scale = Vector3(2.4, 1.4, 2.4)
+		else:
+			sponge_mat.roughness = 0.92
+
+		# Smooth untextured frosting/icing trim
+		var trim_icing := StandardMaterial3D.new()
+		trim_icing.albedo_color = pal[1]
+		trim_icing.roughness = 0.66
+
+		var plate := MeshInstance3D.new()
+		var plm := CylinderMesh.new()
+		plm.top_radius = 0.24; plm.bottom_radius = 0.21; plm.height = 0.025
+		plate.mesh = plm
+		plate.position = Vector3(0, -0.155, 0)
+		plate.material_override = plate_mat
+		_mesh_root.add_child(plate)
+
+		var tier1 := MeshInstance3D.new()
+		var t1m := CylinderMesh.new()
+		t1m.top_radius = 0.19; t1m.bottom_radius = 0.19; t1m.height = 0.14
+		tier1.mesh = t1m
+		tier1.position = Vector3(0, -0.075, 0)
+		tier1.material_override = sponge_mat
+		_mesh_root.add_child(tier1)
+
+		var band1 := MeshInstance3D.new()
+		var b1m := CylinderMesh.new()
+		b1m.top_radius = 0.196; b1m.bottom_radius = 0.196; b1m.height = 0.042
+		band1.mesh = b1m
+		band1.position = Vector3(0, -0.012, 0)
+		band1.material_override = trim_icing
+		_mesh_root.add_child(band1)
+
+		var tier2 := MeshInstance3D.new()
+		var t2m := CylinderMesh.new()
+		t2m.top_radius = 0.13; t2m.bottom_radius = 0.13; t2m.height = 0.11
+		tier2.mesh = t2m
+		tier2.position = Vector3(0.01, 0.055, -0.01)
+		tier2.material_override = sponge_mat
+		_mesh_root.add_child(tier2)
+
+		var band2 := MeshInstance3D.new()
+		var b2m := CylinderMesh.new()
+		b2m.top_radius = 0.136; b2m.bottom_radius = 0.136; b2m.height = 0.036
+		band2.mesh = b2m
+		band2.position = Vector3(0.01, 0.104, -0.01)
+		band2.material_override = trim_icing
+		_mesh_root.add_child(band2)
+
+		# Little birthday candle + subtle unshaded flame speck (no OmniLight3D!)
+		var candle := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.014; cm.bottom_radius = 0.014; cm.height = 0.095
+		candle.mesh = cm
+		candle.position = Vector3(0.01, 0.155, -0.01)
+		candle.rotation.z = 0.08
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = pal[2]
+		cmat.roughness = 0.55
+		candle.material_override = cmat
+		_mesh_root.add_child(candle)
+
+		var flame := MeshInstance3D.new()
+		var fm := SphereMesh.new()
+		fm.radius = 0.016; fm.height = 0.044; fm.radial_segments = 8
+		flame.mesh = fm
+		flame.position = Vector3(0.005, 0.215, -0.01)
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color(1.0, 0.82, 0.28)
+		fmat.emission_enabled = true
+		fmat.emission = Color(1.0, 0.68, 0.18)
+		fmat.emission_energy_multiplier = 3.2
+		flame.material_override = fmat
+		_mesh_root.add_child(flame)
 	else:
 		var bmesh := BoxMesh.new()
 		bmesh.size = size
@@ -265,8 +439,15 @@ func _process(delta: float) -> void:
 			# Old radio plays tinny 3D Für Elise from its attached speaker (no geiger click spam!)
 			_mesh_root.position = _base_mesh_pos
 		elif trash_variant == 3:
-			# Crooked scrap crate sways slightly
-			_mesh_root.rotation.z = sin(Time.get_ticks_msec() * 0.006) * 0.08
+			# Rubber duck gently bobs while held and quacks!
+			_mesh_root.rotation.z = sin(Time.get_ticks_msec() * 0.007) * 0.07
+			_junk_fx_timer -= delta
+			if _junk_fx_timer <= 0.0:
+				_junk_fx_timer = randf_range(3.2, 5.5)
+				AudioManager.play_sfx("res://assets/sfx/duck_quack.wav", -10.5, randf_range(0.92, 1.12))
+		elif trash_variant == 4:
+			# Birthday cake stays gently steady
+			_mesh_root.position = _base_mesh_pos
 	else:
 		_mesh_root.position = _base_mesh_pos
 		_mesh_root.rotation.z = 0.0
@@ -306,6 +487,8 @@ func set_held_state(held: bool) -> void:
 		_col_shape.set_deferred("disabled", true)
 		_radiation_held_time = max(0.0, _radiation_held_time)
 		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -6.0, 0.78 if box_type == "red" else 1.0)
+		if box_type == "trash" and trash_variant == 3:
+			AudioManager.play_sfx("res://assets/sfx/duck_quack.wav", -5.5, randf_range(0.92, 1.12))
 	else:
 		freeze = false
 		_col_shape.set_deferred("disabled", false)
@@ -336,7 +519,10 @@ func get_prompt_label() -> String:
 		match trash_variant:
 			1: return "Pick up [Leaky Canister]"
 			2: return "Pick up [Old Radio]"
-			3: return "Pick up [Scrap Crate]"
+			3: return "Pick up [Rubber Duck]"
+			4:
+				var fnames := ["Strawberry Cake", "Chocolate Cake", "Matcha Cake", "Red Velvet Cake"]
+				return "Pick up [%s]" % fnames[clampi(cake_flavor, 0, 3)]
 			_: return "Pick up [%sBlank Box]" % ("DAMAGED " if is_damaged else "")
 	var tag := "DAMAGED " if is_damaged else ""
 	return "Pick up [%s%s Box]" % [tag, box_type.capitalize()]
@@ -388,6 +574,9 @@ func serialize_state() -> Dictionary:
 		"damaged": is_damaged,
 		"penalty_charged": penalty_charged,
 		"drop_count": drop_count,
+		"trash_variant": trash_variant,
+		"cake_flavor": cake_flavor,
+		"pink_variant": pink_variant,
 		"pos": [global_position.x, global_position.y, global_position.z],
 		"chute_slot": chute_slot_index,
 		"rack_slot": rack_slot_index,

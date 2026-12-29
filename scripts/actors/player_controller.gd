@@ -31,6 +31,11 @@ var _shake_amount: float = 0.0
 var _current_target: Node = null
 var _stamina: float = 1.0
 
+# Red-box shoulder-harness Support Straps (visible ONLY when holding a Red box with the upgrade!)
+var _straps_root: Node3D
+var _strap_l: Node3D
+var _strap_r: Node3D
+
 
 func _ready() -> void:
 	collision_layer = 4  # Player layer
@@ -74,6 +79,8 @@ func _ready() -> void:
 	flashlight.shadow_enabled = true
 	flashlight.visible = flashlight_on
 	camera.add_child(flashlight)
+
+	_build_support_straps()
 
 
 func capture_mouse() -> void:
@@ -205,6 +212,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			flashlight.light_energy = lerpf(flashlight.light_energy, base_energy, delta * 14.0)
 
+	_update_support_straps(heavy, flat_speed)
 	_update_interaction_ray()
 
 
@@ -274,3 +282,82 @@ func drop_held_box_to_floor() -> void:
 	b.angular_velocity = Vector3(randf_range(-0.6, 0.6), randf_range(-0.4, 0.4), randf_range(-0.6, 0.6))
 	b.set_held_state(false)
 	emit_signal("box_dropped_on_floor", b)
+
+
+func _build_support_straps() -> void:
+	# Woven nylon shoulder-harness Support Straps using AmbientCG Fabric029!
+	_straps_root = Node3D.new()
+	_straps_root.visible = false
+	camera.add_child(_straps_root)
+
+	var strap_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/fabric029_color.png"):
+		strap_mat.albedo_texture = load("res://assets/textures/fabric029_color.png")
+		strap_mat.albedo_color = Color(0.28, 0.28, 0.30)  # Dark charcoal woven nylon
+		if ResourceLoader.exists("res://assets/textures/fabric029_normal.png"):
+			strap_mat.normal_enabled = true
+			strap_mat.normal_texture = load("res://assets/textures/fabric029_normal.png")
+		if ResourceLoader.exists("res://assets/textures/fabric029_rough.png"):
+			strap_mat.roughness_texture = load("res://assets/textures/fabric029_rough.png")
+			strap_mat.roughness = 1.0
+		strap_mat.uv1_scale = Vector3(1.0, 5.5, 1.0)
+	else:
+		strap_mat.albedo_color = Color(0.06, 0.06, 0.07)
+		strap_mat.roughness = 0.84
+
+	var buckle_mat := StandardMaterial3D.new()
+	buckle_mat.albedo_color = Color(0.56, 0.58, 0.60)
+	buckle_mat.metallic = 0.82
+	buckle_mat.roughness = 0.34
+
+	_strap_l = _build_single_strap(strap_mat, buckle_mat)
+	_strap_r = _build_single_strap(strap_mat, buckle_mat)
+	_straps_root.add_child(_strap_l)
+	_straps_root.add_child(_strap_r)
+
+
+func _build_single_strap(strap_mat: Material, buckle_mat: Material) -> Node3D:
+	var root := Node3D.new()
+	var belt := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.052, 0.012, 1.0)
+	belt.mesh = bm
+	belt.material_override = strap_mat
+	belt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(belt)
+
+	# Small metal tension buckle framing the outer lower corner
+	var buckle := MeshInstance3D.new()
+	var bkm := BoxMesh.new()
+	bkm.size = Vector3(0.064, 0.022, 0.048)
+	buckle.mesh = bkm
+	buckle.position = Vector3(0.0, 0.004, -0.10)
+	buckle.material_override = buckle_mat
+	buckle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(buckle)
+	return root
+
+
+func _update_support_straps(heavy: bool, flat_speed: float) -> void:
+	if not is_instance_valid(_straps_root):
+		return
+	var show_straps := heavy and int(GameState.upgrades.get("heavy_straps", 0)) > 0
+	_straps_root.visible = show_straps
+	if not show_straps:
+		return
+	var bob := sin(_bob_time * 0.5) * 0.012 if flat_speed > 0.5 else 0.0
+	var box_y := -0.44 + bob * 0.5
+	# Gently frame outer edges of screen from shoulder level down to Red box corners
+	_orient_strap(_strap_l, Vector3(-0.42, 0.16, -0.20), Vector3(-0.35, box_y + 0.04, -0.94))
+	_orient_strap(_strap_r, Vector3(0.42, 0.16, -0.20), Vector3(0.35, box_y + 0.04, -0.94))
+
+
+func _orient_strap(strap: Node3D, start_pt: Vector3, end_pt: Vector3) -> void:
+	var mid := (start_pt + end_pt) * 0.5
+	var dir := end_pt - start_pt
+	var dist := dir.length()
+	if dist < 0.01:
+		return
+	var b := Basis.looking_at(dir / dist, Vector3.UP)
+	strap.basis = b.scaled_local(Vector3(1.0, 1.0, dist))
+	strap.position = mid

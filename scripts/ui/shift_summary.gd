@@ -24,11 +24,11 @@ func _ready() -> void:
 
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(760, 0)
-	card.add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 30, 0.26))
+	card.add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 20, 0.26))
 	center.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
+	vb.add_theme_constant_override("separation", 9)
 	card.add_child(vb)
 
 	var title := Label.new()
@@ -40,7 +40,7 @@ func _ready() -> void:
 		title.add_theme_color_override("font_color", Color(0.92, 0.14, 0.16))
 	else:
 		title.add_theme_font_override("font", UIStyle.slim_font())
-		title.add_theme_font_size_override("font_size", 36)
+		title.add_theme_font_size_override("font_size", 30)
 		title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	vb.add_child(title)
 
@@ -74,7 +74,7 @@ func _ready() -> void:
 	if GameState.last_shift_won and not GameState.last_shift_summary.is_empty():
 		var s := GameState.last_shift_summary
 		var stats_box := PanelContainer.new()
-		var ssb := UIStyle.panel_style(0.75, 14, 0.12)
+		var ssb := UIStyle.panel_style(0.75, 10, 0.12)
 		ssb.bg_color = Color(0.08, 0.084, 0.092, 0.90)
 		stats_box.add_theme_stylebox_override("panel", ssb)
 		vb.add_child(stats_box)
@@ -130,8 +130,8 @@ func _ready() -> void:
 
 		_shop_grid = GridContainer.new()
 		_shop_grid.columns = 3
-		_shop_grid.add_theme_constant_override("h_separation", 12)
-		_shop_grid.add_theme_constant_override("v_separation", 12)
+		_shop_grid.add_theme_constant_override("h_separation", 10)
+		_shop_grid.add_theme_constant_override("v_separation", 8)
 		vb.add_child(_shop_grid)
 
 		_shop_pad_slot = VBoxContainer.new()
@@ -188,7 +188,7 @@ func _rebuild_shop() -> void:
 		c.queue_free()
 
 	var items: Array[Dictionary] = GameState.UTILITY_ITEMS if _shop_tab == "utility" else GameState.DECOR_ITEMS
-	_shop_grid.columns = 3 if _shop_tab == "utility" else 2
+	_shop_grid.columns = 3
 	for item in items:
 		var id: String = item["id"]
 		var lvl: int = int(GameState.upgrades.get(id, 0))

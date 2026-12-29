@@ -184,18 +184,18 @@ static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxCont
 
 static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int, can_afford: bool, on_buy: Callable, extra_action_text: String = "", on_extra: Callable = Callable()) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(236, 138)
+	pc.custom_minimum_size = Vector2(236, 114)
 	var is_owned := (cost < 0)
 	var psb := StyleBoxFlat.new()
 	psb.bg_color = Color(0.068, 0.071, 0.078, 0.94) if is_owned else Color(0.088, 0.092, 0.100, 0.96)
 	psb.border_color = Color(0.90, 0.88, 0.83, 0.08 if is_owned else (0.28 if can_afford else 0.13))
 	psb.set_border_width_all(1)
-	psb.set_content_margin_all(14)
+	psb.set_content_margin_all(11)
 	psb.set_corner_radius_all(2)
 	pc.add_theme_stylebox_override("panel", psb)
 
 	var ivb := VBoxContainer.new()
-	ivb.add_theme_constant_override("separation", 8)
+	ivb.add_theme_constant_override("separation", 6)
 	pc.add_child(ivb)
 
 	# Header: Item title (left) + minimal square level pips (right)

@@ -52,7 +52,6 @@ var _note_panel: PanelContainer
 var _note_edit: TextEdit
 var _note_count_lbl: Label
 var _note_active: bool = false
-var _hint_label: Label
 var _toast_timer: float = 0.0
 var _static_timer: float = 0.0
 var _flash_alpha: float = 0.0
@@ -153,28 +152,17 @@ func _ready() -> void:
 	bot_row.add_child(_quota_label)
 	bot_row.add_child(_cash_label)
 
-	# Quiet top-right hint
-	_hint_label = _make_hud_label(_hint_text(), 12, Color(0.84, 0.84, 0.80, 0.38))
-	_hint_label.add_theme_font_override("font", _slim_font)
-	_hint_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_hint_label.offset_left = -260
-	_hint_label.offset_right = -22
-	_hint_label.offset_top = 20
-	_hint_label.offset_bottom = 40
-	_hint_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_hint_label)
-
-	# Quiet center-top toast (smaller font)
+	# Clear center-top notification toast (unified bone-white color, larger readable size)
 	_toast_label = Label.new()
 	_toast_label.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_toast_label.offset_top = 30
-	_toast_label.offset_bottom = 60
+	_toast_label.offset_top = 26
+	_toast_label.offset_bottom = 66
 	_toast_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.add_theme_font_override("font", _slim_font)
-	_toast_label.add_theme_font_size_override("font_size", 15)
-	_toast_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
-	_toast_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	_toast_label.add_theme_constant_override("outline_size", 3)
+	_toast_label.add_theme_font_size_override("font_size", 22)
+	_toast_label.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	_toast_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
+	_toast_label.add_theme_constant_override("outline_size", 4)
 	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toast_label)
 
@@ -197,12 +185,6 @@ func _ready() -> void:
 	_build_note_editor()
 	_build_pause_panel()
 	_build_glitch_overlay()
-
-
-func _hint_text() -> String:
-	if int(GameState.upgrades.get("sticky_pad", 0)) > 0:
-		return "ESC Menu   F Light   N Note"
-	return "ESC Menu   F Light"
 
 
 func _build_note_editor() -> void:
@@ -705,9 +687,9 @@ func update_stats(night_title: String, clock_str: String, sorted: int, quota: in
 	_cash_label.text = "$%d" % cash
 
 
-func show_toast(msg: String, duration: float = 3.0, col: Color = Color(1.0, 0.85, 0.45)) -> void:
+func show_toast(msg: String, duration: float = 3.0, _col: Color = UIStyle.TEXT_PRIMARY) -> void:
 	_toast_label.text = msg
-	_toast_label.add_theme_color_override("font_color", col)
+	_toast_label.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
 	_toast_timer = duration
 
 

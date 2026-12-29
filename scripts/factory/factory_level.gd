@@ -921,10 +921,156 @@ func _build_chute_and_rack() -> void:
 			r_inter.used.connect(func(_i, hb): _interact_rack_slot(slot_idx, hb))
 			add_child(r_inter)
 		else:
-			# Full-width steel lockout bars anchored cleanly between outer post & center divider!
-			var bar_cx := 3.655 if col_idx == 0 else 4.645
-			_make_box_solid(Vector3(bar_cx, ry + 0.30, -4.87), Vector3(0.98, 0.06, 0.05), _mat_dark_metal, "walls")
-			_make_box_solid(Vector3(bar_cx, ry + 0.12, -4.87), Vector3(0.98, 0.06, 0.05), _mat_dark_metal, "walls")
+			# Upper bays permanently occupied by dusty factory clutter + solid blocker collider!
+			_build_upper_rack_junk(i, rx, ry - 0.01)
+
+
+func _build_upper_rack_junk(bay_idx: int, rx: float, deck_y: float) -> void:
+	# Invisible solid bay volume so dropped boxes bounce off & can never exploit the upper shelf
+	var blocker := StaticBody3D.new()
+	blocker.position = Vector3(rx, deck_y + 0.34, -5.32)
+	blocker.collision_layer = 1
+	blocker.add_to_group("walls")
+	var bcol := CollisionShape3D.new()
+	var bsh := BoxShape3D.new()
+	bsh.size = Vector3(0.88, 0.68, 0.90)
+	bcol.shape = bsh
+	blocker.add_child(bcol)
+	add_child(blocker)
+
+	var crate_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/crate_cardboard.png"):
+		crate_mat.albedo_texture = load("res://assets/textures/crate_cardboard.png")
+		crate_mat.albedo_color = Color(0.68, 0.64, 0.58)  # Dusty aged cardboard
+	else:
+		crate_mat.albedo_color = Color(0.38, 0.30, 0.22)
+	crate_mat.roughness = 0.94
+
+	var rust_mat := StandardMaterial3D.new()
+	rust_mat.albedo_color = Color(0.42, 0.26, 0.20)
+	rust_mat.roughness = 0.80
+	rust_mat.metallic = 0.38
+
+	var tin_mat := StandardMaterial3D.new()
+	tin_mat.albedo_color = Color(0.30, 0.34, 0.36)
+	tin_mat.roughness = 0.62
+	tin_mat.metallic = 0.55
+
+	var olive_mat := StandardMaterial3D.new()
+	olive_mat.albedo_color = Color(0.24, 0.28, 0.22)
+	olive_mat.roughness = 0.68
+	olive_mat.metallic = 0.35
+
+	var root := Node3D.new()
+	root.position = Vector3(rx, deck_y, -5.32)
+	add_child(root)
+
+	if bay_idx == 2:
+		# Upper Left Bay: crooked storage crate + stacked parts bin + rusted tin + cable spool
+		var c1 := MeshInstance3D.new()
+		var cm1 := BoxMesh.new()
+		cm1.size = Vector3(0.48, 0.32, 0.44)
+		c1.mesh = cm1
+		c1.position = Vector3(-0.14, 0.16, -0.06)
+		c1.rotation.y = 0.18
+		c1.material_override = crate_mat
+		root.add_child(c1)
+
+		var c2 := MeshInstance3D.new()
+		var cm2 := BoxMesh.new()
+		cm2.size = Vector3(0.36, 0.20, 0.32)
+		c2.mesh = cm2
+		c2.position = Vector3(-0.10, 0.42, -0.08)
+		c2.rotation.y = -0.34
+		c2.material_override = olive_mat
+		root.add_child(c2)
+
+		var can := MeshInstance3D.new()
+		var canm := CylinderMesh.new()
+		canm.top_radius = 0.10; canm.bottom_radius = 0.10; canm.height = 0.26
+		can.mesh = canm
+		can.position = Vector3(0.24, 0.13, 0.08)
+		can.material_override = rust_mat
+		root.add_child(can)
+
+		var spool := MeshInstance3D.new()
+		var spm := CylinderMesh.new()
+		spm.top_radius = 0.13; spm.bottom_radius = 0.13; spm.height = 0.10
+		spool.mesh = spm
+		spool.position = Vector3(0.22, 0.13, -0.22)
+		spool.rotation = Vector3(PI * 0.5, 0.4, 0.0)
+		spool.material_override = _mat_dark_metal
+		root.add_child(spool)
+
+		# Small tipped crate lid leaning forward
+		var lid := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.34, 0.03, 0.28)
+		lid.mesh = lm
+		lid.position = Vector3(-0.08, 0.14, 0.24)
+		lid.rotation = Vector3(1.12, 0.15, 0.0)
+		lid.material_override = crate_mat
+		root.add_child(lid)
+	else:
+		# Upper Right Bay: heavy metal toolbox + stacked paint cans + coiled hose + spare crate
+		var tb := MeshInstance3D.new()
+		var tbm := BoxMesh.new()
+		tbm.size = Vector3(0.46, 0.24, 0.26)
+		tb.mesh = tbm
+		tb.position = Vector3(0.14, 0.12, -0.10)
+		tb.rotation.y = -0.22
+		tb.material_override = tin_mat
+		root.add_child(tb)
+
+		var handle := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.18, 0.03, 0.03)
+		handle.mesh = hm
+		handle.position = Vector3(0.14, 0.26, -0.10)
+		handle.rotation.y = -0.22
+		handle.material_override = _mat_metal
+		root.add_child(handle)
+
+		# Stacked rusted paint cans
+		var p1 := MeshInstance3D.new()
+		var pm1 := CylinderMesh.new()
+		pm1.top_radius = 0.105; pm1.bottom_radius = 0.105; pm1.height = 0.24
+		p1.mesh = pm1
+		p1.position = Vector3(-0.22, 0.12, 0.06)
+		p1.material_override = rust_mat
+		root.add_child(p1)
+
+		var p2 := MeshInstance3D.new()
+		var pm2 := CylinderMesh.new()
+		pm2.top_radius = 0.088; pm2.bottom_radius = 0.088; pm2.height = 0.20
+		p2.mesh = pm2
+		p2.position = Vector3(-0.20, 0.34, 0.04)
+		p2.rotation.z = 0.06
+		p2.material_override = tin_mat
+		root.add_child(p2)
+
+		# Coiled dark rubber hose leaning against the rear-left corner
+		var hose := MeshInstance3D.new()
+		var htm := TorusMesh.new()
+		htm.inner_radius = 0.10; htm.outer_radius = 0.15
+		hose.mesh = htm
+		hose.position = Vector3(-0.18, 0.15, -0.24)
+		hose.rotation = Vector3(0.32, 0.45, 0.0)
+		var hmat := StandardMaterial3D.new()
+		hmat.albedo_color = Color(0.11, 0.12, 0.13)
+		hmat.roughness = 0.88
+		hose.material_override = hmat
+		root.add_child(hose)
+
+		# Crooked flat cardboard box tucked up front-right
+		var sb := MeshInstance3D.new()
+		var sbm := BoxMesh.new()
+		sbm.size = Vector3(0.34, 0.16, 0.30)
+		sb.mesh = sbm
+		sb.position = Vector3(0.18, 0.08, 0.18)
+		sb.rotation.y = 0.28
+		sb.material_override = crate_mat
+		root.add_child(sb)
 
 
 func _build_wings_and_belts() -> void:
@@ -1451,16 +1597,20 @@ func _build_break_shelf() -> void:
 		)
 		add_child(p_inter)
 
-	# Shelf Plant (Lv1: dusty tin-can succulent; Lv2: fuller fern + mini sprout pot!)
+	# Big potted Plant on FLOOR beside the shelf; Lv2 keeps a tiny ivy pot on the far-left shelf corner (clear of mug/candies/plushie!)
 	var plant_lvl: int = int(GameState.upgrades.get("desk_plant", 0))
 	if plant_lvl > 0:
-		_build_shelf_plant(Vector3(-4.72, 0.90, 5.50), plant_lvl >= 2)
+		_build_floor_plant(Vector3(-3.04, 0.0, 5.42), plant_lvl >= 2)
 		if plant_lvl >= 2:
-			_build_shelf_sprout(Vector3(-3.56, 0.90, 5.52))
+			_build_table_sprout(Vector3(-4.74, 0.90, 5.56))
 
 	# Warm amber String Lights draped along the South-West wall above the break shelf
 	if int(GameState.upgrades.get("string_lights", 0)) > 0:
 		_build_shelf_string_lights()
+
+	# Framed Photo hung on the South wall right beside the Exit Door (larger wall frame!)
+	if int(GameState.upgrades.get("desk_photo", 0)) > 0:
+		_build_wall_photo_frame(Vector3(-1.82, 1.72, 5.91))
 
 	# Persistent wrapped candy pile (inside mug, overflowing onto shelf and floor!)
 	_candy_root = Node3D.new()
@@ -1468,87 +1618,235 @@ func _build_break_shelf() -> void:
 	_rebuild_candy_pile()
 
 
-func _build_shelf_plant(pos: Vector3, is_full_fern: bool) -> void:
+func _build_floor_plant(pos: Vector3, is_full_fern: bool) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
 
-	var can_mat := StandardMaterial3D.new()
-	can_mat.albedo_color = Color(0.42, 0.34, 0.28)
-	can_mat.metallic = 0.45
-	can_mat.roughness = 0.72
+	var pot_mat := StandardMaterial3D.new()
+	pot_mat.albedo_color = Color(0.46, 0.31, 0.25)
+	pot_mat.roughness = 0.78
+
+	var rim_mat := StandardMaterial3D.new()
+	rim_mat.albedo_color = Color(0.36, 0.24, 0.19)
+	rim_mat.roughness = 0.74
 
 	var pot := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
-	pm.top_radius = 0.078
-	pm.bottom_radius = 0.068
-	pm.height = 0.14
+	pm.top_radius = 0.21
+	pm.bottom_radius = 0.16
+	pm.height = 0.38
 	pot.mesh = pm
-	pot.position = Vector3(0, 0.07, 0)
-	pot.material_override = can_mat
+	pot.position = Vector3(0, 0.19, 0)
+	pot.material_override = pot_mat
 	root.add_child(pot)
+
+	var rim := MeshInstance3D.new()
+	var rm := CylinderMesh.new()
+	rm.top_radius = 0.23
+	rm.bottom_radius = 0.22
+	rm.height = 0.055
+	rim.mesh = rm
+	rim.position = Vector3(0, 0.37, 0)
+	rim.material_override = rim_mat
+	root.add_child(rim)
 
 	var soil := MeshInstance3D.new()
 	var sm := CylinderMesh.new()
-	sm.top_radius = 0.072
-	sm.bottom_radius = 0.072
-	sm.height = 0.02
+	sm.top_radius = 0.195
+	sm.bottom_radius = 0.195
+	sm.height = 0.03
 	soil.mesh = sm
-	soil.position = Vector3(0, 0.135, 0)
+	soil.position = Vector3(0, 0.37, 0)
 	var soil_mat := StandardMaterial3D.new()
-	soil_mat.albedo_color = Color(0.14, 0.11, 0.09)
+	soil_mat.albedo_color = Color(0.14, 0.10, 0.08)
 	soil_mat.roughness = 0.96
 	soil.material_override = soil_mat
 	root.add_child(soil)
 
-	var leaf_mat := StandardMaterial3D.new()
-	leaf_mat.albedo_color = Color(0.24, 0.38, 0.22)
-	leaf_mat.roughness = 0.86
+	var stem_mat := StandardMaterial3D.new()
+	stem_mat.albedo_color = Color(0.24, 0.22, 0.16)
+	stem_mat.roughness = 0.90
 
-	var count := 9 if is_full_fern else 5
-	for i in range(count):
-		var ang := float(i) * (TAU / float(count))
+	# Build real alpha-cutout botanical leaf materials from AmbientCG LeafSet019 & LeafSet022!
+	var broad_mats: Array[StandardMaterial3D] = []
+	for bi in range(3):
+		var bp := "res://assets/textures/leaf_broad_%d.png" % bi
+		if ResourceLoader.exists(bp):
+			var lm := StandardMaterial3D.new()
+			lm.albedo_texture = load(bp)
+			lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			lm.alpha_scissor_threshold = 0.45
+			lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			lm.roughness = 0.72
+			broad_mats.append(lm)
+
+	var fern_mat: StandardMaterial3D = null
+	if ResourceLoader.exists("res://assets/textures/leaf_fern_frond.png"):
+		fern_mat = StandardMaterial3D.new()
+		fern_mat.albedo_texture = load("res://assets/textures/leaf_fern_frond.png")
+		fern_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		fern_mat.alpha_scissor_threshold = 0.40
+		fern_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fern_mat.roughness = 0.76
+
+	# Inner crown of weathered broad houseplant leaves (Lv1 & Lv2)
+	var bcount := 8 if is_full_fern else 7
+	for i in range(bcount):
+		var ang := float(i) * (TAU / float(bcount)) + randf_range(-0.14, 0.14)
+		var piv := Node3D.new()
+		piv.position = Vector3(cos(ang) * 0.04, 0.36, sin(ang) * 0.04)
+		piv.rotation = Vector3(0.0, -ang + PI * 0.5, 0.0)
+		root.add_child(piv)
+
+		var h := (0.44 + float(i % 3) * 0.08) if is_full_fern else (0.36 + float(i % 2) * 0.08)
+		var qm := QuadMesh.new()
+		qm.size = Vector2(h * 0.58, h)
 		var leaf := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		var h := (0.20 + float(i % 2) * 0.06) if is_full_fern else (0.11 + float(i % 2) * 0.03)
-		lm.size = Vector3(0.032, h, 0.012)
-		leaf.mesh = lm
-		leaf.position = Vector3(cos(ang) * 0.028, 0.135 + h * 0.38, sin(ang) * 0.028)
-		leaf.rotation = Vector3(sin(ang) * 0.58, -ang, -cos(ang) * 0.58)
-		leaf.material_override = leaf_mat
-		root.add_child(leaf)
+		leaf.mesh = qm
+		leaf.position = Vector3(0.0, h * 0.46, 0.0)
+		piv.rotation.x = randf_range(0.32, 0.62)
+		if not broad_mats.is_empty():
+			leaf.material_override = broad_mats[i % broad_mats.size()]
+		else:
+			leaf.material_override = stem_mat
+		piv.add_child(leaf)
+
+	# Outer ring of arching photorealistic cypress/fern fronds on Lv2!
+	if is_full_fern and fern_mat != null:
+		var fcount := 9
+		for fi in range(fcount):
+			var ang := float(fi) * (TAU / float(fcount)) + 0.22
+			var fpiv := Node3D.new()
+			fpiv.position = Vector3(cos(ang) * 0.09, 0.37, sin(ang) * 0.09)
+			fpiv.rotation = Vector3(0.0, -ang + PI * 0.5, 0.0)
+			root.add_child(fpiv)
+			var fh := 0.58 + float(fi % 2) * 0.12
+			var fq := QuadMesh.new()
+			fq.size = Vector2(fh * 0.48, fh)
+			var fleaf := MeshInstance3D.new()
+			fleaf.mesh = fq
+			fleaf.position = Vector3(0.0, fh * 0.44, 0.0)
+			fpiv.rotation.x = randf_range(0.68, 0.98)
+			fleaf.material_override = fern_mat
+			fpiv.add_child(fleaf)
 
 
-func _build_shelf_sprout(pos: Vector3) -> void:
+func _build_table_sprout(pos: Vector3) -> void:
 	var root := Node3D.new()
 	root.position = pos
 	add_child(root)
 
 	var pot := MeshInstance3D.new()
 	var pm := CylinderMesh.new()
-	pm.top_radius = 0.052
-	pm.bottom_radius = 0.044
-	pm.height = 0.09
+	pm.top_radius = 0.070
+	pm.bottom_radius = 0.056
+	pm.height = 0.125
 	pot.mesh = pm
-	pot.position = Vector3(0, 0.045, 0)
+	pot.position = Vector3(0, 0.0625, 0)
 	var pmat := StandardMaterial3D.new()
-	pmat.albedo_color = Color(0.54, 0.38, 0.30)
+	pmat.albedo_color = Color(0.52, 0.36, 0.28)
 	pmat.roughness = 0.84
 	pot.material_override = pmat
 	root.add_child(pot)
 
-	var lmat := StandardMaterial3D.new()
-	lmat.albedo_color = Color(0.30, 0.46, 0.26)
-	lmat.roughness = 0.82
-	for sx in [-1.0, 1.0]:
+	# Real botanical Ivy leaves from AmbientCG LeafSet017!
+	var ivy_mats: Array[StandardMaterial3D] = []
+	for ii in range(2):
+		var ip := "res://assets/textures/leaf_ivy_%d.png" % ii
+		if ResourceLoader.exists(ip):
+			var im := StandardMaterial3D.new()
+			im.albedo_texture = load(ip)
+			im.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			im.alpha_scissor_threshold = 0.45
+			im.cull_mode = BaseMaterial3D.CULL_DISABLED
+			im.roughness = 0.72
+			ivy_mats.append(im)
+
+	for i in range(6):
+		var ang := float(i) * (TAU / 6.0) + 0.3
+		var piv := Node3D.new()
+		piv.position = Vector3(cos(ang) * 0.022, 0.122, sin(ang) * 0.022)
+		piv.rotation = Vector3(randf_range(0.42, 0.82), -ang + PI * 0.5, 0.0)
+		root.add_child(piv)
+		var qm := QuadMesh.new()
+		var s := randf_range(0.115, 0.155)
+		qm.size = Vector2(s, s)
 		var leaf := MeshInstance3D.new()
-		var lm := BoxMesh.new()
-		lm.size = Vector3(0.026, 0.075, 0.010)
-		leaf.mesh = lm
-		leaf.position = Vector3(sx * 0.016, 0.115, 0.0)
-		leaf.rotation.z = -sx * 0.48
-		leaf.material_override = lmat
-		root.add_child(leaf)
+		leaf.mesh = qm
+		leaf.position = Vector3(0.0, s * 0.44, 0.0)
+		if not ivy_mats.is_empty():
+			leaf.material_override = ivy_mats[i % ivy_mats.size()]
+		piv.add_child(leaf)
+
+
+func _build_wall_photo_frame(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	root.rotation.y = PI  # Flush on South wall, facing straight into Hub!
+	add_child(root)
+
+	# Real PBR wood grain from AmbientCG Wood018!
+	var frame_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/wood018_color.png"):
+		frame_mat.albedo_texture = load("res://assets/textures/wood018_color.png")
+		if ResourceLoader.exists("res://assets/textures/wood018_normal.png"):
+			frame_mat.normal_enabled = true
+			frame_mat.normal_texture = load("res://assets/textures/wood018_normal.png")
+		if ResourceLoader.exists("res://assets/textures/wood018_rough.png"):
+			frame_mat.roughness_texture = load("res://assets/textures/wood018_rough.png")
+			frame_mat.roughness = 1.0
+		frame_mat.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	else:
+		frame_mat.albedo_color = Color(0.28, 0.18, 0.12)
+		frame_mat.roughness = 0.58
+
+	var backing := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.60, 0.60, 0.032)
+	backing.mesh = bm
+	backing.material_override = frame_mat
+	root.add_child(backing)
+
+	# Raised wooden frame molding bars framing the photo realistically
+	for bar in [
+		[Vector3(0.0, 0.275, 0.024), Vector3(0.60, 0.052, 0.028)],
+		[Vector3(0.0, -0.275, 0.024), Vector3(0.60, 0.052, 0.028)],
+		[Vector3(-0.275, 0.0, 0.024), Vector3(0.052, 0.50, 0.028)],
+		[Vector3(0.275, 0.0, 0.024), Vector3(0.052, 0.50, 0.028)],
+	]:
+		var m := MeshInstance3D.new()
+		var mb := BoxMesh.new()
+		mb.size = bar[1]
+		m.mesh = mb
+		m.position = bar[0]
+		m.material_override = frame_mat
+		root.add_child(m)
+
+	var mat_border := MeshInstance3D.new()
+	var mbm := QuadMesh.new()
+	mbm.size = Vector2(0.50, 0.50)
+	mat_border.mesh = mbm
+	mat_border.position = Vector3(0.0, 0.0, 0.019)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.86, 0.83, 0.77)
+	bmat.roughness = 0.90
+	mat_border.material_override = bmat
+	root.add_child(mat_border)
+
+	var photo := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.43, 0.43)
+	photo.mesh = qm
+	photo.position = Vector3(0.0, 0.0, 0.022)
+	var pmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/creator_pfp.png"):
+		pmat.albedo_texture = load("res://assets/textures/creator_pfp.png")
+	else:
+		pmat.albedo_color = Color(0.76, 0.72, 0.68)
+	pmat.roughness = 0.35
+	photo.material_override = pmat
+	root.add_child(photo)
 
 
 func _build_shelf_string_lights() -> void:
@@ -1849,6 +2147,54 @@ func _build_ribbed_drum(pos: Vector3) -> void:
 	body.add_child(bung)
 
 
+func _build_taped_controls_paper(pos: Vector3) -> void:
+	var holder := Node3D.new()
+	holder.position = pos
+	holder.rotation = Vector3(0.0, PI * 0.5, 0.035)  # Faces East (+X) from West wall, slight crooked tilt!
+	add_child(holder)
+
+	var sheet := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.86, 1.09)  # Matches 680:860 aspect ratio!
+	sheet.mesh = qm
+	var smat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/controls_paper.png"):
+		smat.albedo_texture = load("res://assets/textures/controls_paper.png")
+	else:
+		smat.albedo_color = Color(0.86, 0.82, 0.74)
+	if ResourceLoader.exists("res://assets/textures/paper003_normal.png"):
+		smat.normal_enabled = true
+		smat.normal_texture = load("res://assets/textures/paper003_normal.png")
+		smat.normal_scale = 0.75
+	if ResourceLoader.exists("res://assets/textures/paper003_rough.png"):
+		smat.roughness_texture = load("res://assets/textures/paper003_rough.png")
+		smat.roughness = 1.0
+	else:
+		smat.roughness = 0.92
+	sheet.material_override = smat
+	holder.add_child(sheet)
+
+	# Translucent masking tape strips holding the corners to the concrete wall!
+	var tape_mat := StandardMaterial3D.new()
+	tape_mat.albedo_color = Color(0.82, 0.76, 0.58, 0.72)
+	tape_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tape_mat.roughness = 0.55
+
+	for tcfg in [
+		[Vector3(-0.34, 0.50, 0.008), 0.58, Vector2(0.24, 0.072)],   # Top-left angled
+		[Vector3(0.35, 0.49, 0.008), -0.46, Vector2(0.23, 0.072)],   # Top-right angled
+		[Vector3(0.02, -0.535, 0.008), 0.06, Vector2(0.28, 0.065)],  # Bottom center
+	]:
+		var tape := MeshInstance3D.new()
+		var tq := QuadMesh.new()
+		tq.size = tcfg[2]
+		tape.mesh = tq
+		tape.position = tcfg[0]
+		tape.rotation.z = float(tcfg[1])
+		tape.material_override = tape_mat
+		holder.add_child(tape)
+
+
 func _build_sticky_note(pos: Vector3, rot_y: float, rot_z: float, tex_path: String) -> void:
 	if not ResourceLoader.exists(tex_path):
 		return
@@ -1975,6 +2321,9 @@ func _build_architectural_details() -> void:
 
 	# Only ONE pre-existing sticky note: pale-blue warning about Jeremy (distinct from player's yellow pad!)
 	_build_sticky_note(Vector3(-2.22, 1.62, -5.96), 0.0, 0.05, "res://assets/textures/note_jeremy.png")
+
+	# Taped Paper003 pencil-scribbled Controls sheet on the Hub West wall beside the Rules Board!
+	_build_taped_controls_paper(Vector3(-5.76, 1.84, -3.72))
 
 	# Persistent player-written yellow sticky notes
 	_player_notes_root = Node3D.new()
@@ -2221,11 +2570,10 @@ func _process(delta: float) -> void:
 
 	if elapsed_time >= dur:
 		elapsed_time = dur
-		if sorted_count >= int(cfg.get("quota", 11)):
-			_trigger_game_over("FIRED", "04:00. You never clocked out.")
-		else:
+		# Only get fired if quota was NOT met; once quota is done, you can stay as long as you like!
+		if sorted_count < int(cfg.get("quota", 11)):
 			_trigger_game_over("FIRED", "04:00. Quota missed (%d / %d)." % [sorted_count, int(cfg.get("quota", 11))])
-		return
+			return
 
 	# Hour-wise shift clock only (22:00 -> 23:00 -> 00:00 -> ... -> 04:00)
 	var pct := clampf(elapsed_time / dur, 0.0, 1.0)
@@ -3093,7 +3441,13 @@ func _restore_from_dream() -> void:
 	for s in GameState.dream_return_boxes_state:
 		var box := BoxItem.new()
 		add_child(box)
-		box.setup(str(s.get("type", "green")), bool(s.get("damaged", false)))
+		box.setup(
+			str(s.get("type", "green")),
+			bool(s.get("damaged", false)),
+			int(s.get("trash_variant", -1)),
+			int(s.get("cake_flavor", -1)),
+			int(s.get("pink_variant", -1))
+		)
 		box.penalty_charged = bool(s.get("penalty_charged", false))
 		box.drop_count = int(s.get("drop_count", 0))
 		var p: Array = s.get("pos", [0, 1.2, -4.76])
@@ -3115,7 +3469,7 @@ func _restore_from_dream() -> void:
 	player.controls_locked = false
 	player.capture_mouse()
 	hud.trigger_flash(0.9)
-	hud.show_toast("You woke up at the chute... breakers reset.", 4.0, Color(0.92, 0.85, 0.45))
+	hud.show_toast("You woke up at the chute... power breakers reset.", 4.0)
 
 
 func _try_exit_shift() -> void:
