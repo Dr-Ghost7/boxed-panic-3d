@@ -51,10 +51,16 @@ var _repair_progress: float = 0.0
 var _repair_tick_timer: float = 0.0
 # Ventilation crawlspace & Screwdriver state
 var _vents: Dictionary = {}
+var _vent_lights: Array[OmniLight3D] = []
+var _vent_light_mats: Array[StandardMaterial3D] = []
+var _vent_is_red: bool = false
 var _unscrewing_vent: String = ""
 var _unscrew_progress: float = 0.0
 var _unscrew_tick_timer: float = 0.0
 var _screwdriver_spawned: bool = false
+var _shift_got_screwdriver: bool = false
+var _shift_vent_a: bool = false
+var _shift_vent_b: bool = false
 var _last_vent_entry: String = ""
 const UNSCREW_DURATION := 2.6
 # Player sticky notes
@@ -134,7 +140,13 @@ var _mat_crate: StandardMaterial3D
 
 
 func _ready() -> void:
-	cfg = NightConfigs.get_night(GameState.current_night)
+	match GameState.game_mode:
+		"relax":
+			cfg = NightConfigs.get_relax_config()
+		"rush":
+			cfg = NightConfigs.get_rush_config()
+		_:
+			cfg = NightConfigs.get_night(GameState.current_night)
 	_create_materials()
 	_setup_environment()
 	_build_geometry()
@@ -305,6 +317,14 @@ func _setup_environment() -> void:
 	# Cinematic damp, rusty underground basement atmosphere (no floating particles!)
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.015, 0.014, 0.013)
+	if ResourceLoader.exists("res://assets/textures/foil_env.png"):
+		var sky := Sky.new()
+		var pmat := PanoramaSkyMaterial.new()
+		pmat.panorama = load("res://assets/textures/foil_env.png")
+		pmat.energy_multiplier = 2.40
+		sky.sky_material = pmat
+		env.sky = sky
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.125, 0.114, 0.102)
 	env.ambient_light_energy = 0.24
@@ -636,16 +656,8 @@ func _build_geometry() -> void:
 	_hub_rules_wash.shadow_enabled = false
 	add_child(_hub_rules_wash)
 
-	# Lightweight baked Hub reflection probe (UPDATE_ONCE = zero runtime FPS hit!)
-	# Gives silver foil balloons, metal levers & steel real basement reflections.
-	var hub_probe := ReflectionProbe.new()
-	hub_probe.position = Vector3(0.0, 2.2, 0.0)
-	hub_probe.size = Vector3(13.5, 5.2, 13.5)
-	hub_probe.box_projection = true
-	hub_probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	hub_probe.intensity = 1.65
-	hub_probe.ambient_mode = ReflectionProbe.AMBIENT_ENVIRONMENT
-	add_child(hub_probe)
+	# (ReflectionProbe removed — static foil_env.png panorama sky handles metallic
+	# reflections without D3D12 cubemap bake stalls or DXGI_ERROR_DEVICE_REMOVED crashes.)
 
 	# Wing A trusses at x = -9.5, -13.5, -17.5 -> bay midpoints are -11.5 and -15.5!
 	_add_ceiling_lamp(Vector3(-11.5, 4.58, 0.0), wing_a_lights, wing_a_fixtures, Color(0.76, 0.91, 0.79), 2.15, 15.0)
@@ -697,6 +709,8 @@ func _build_wing_doors_and_decon() -> void:
 				return "Inactive"
 			if float(doors[w_copy]["decon_timer"]) > 0.0:
 				return "Purging Wing %s... (%.1fs)" % [w_copy, float(doors[w_copy]["decon_timer"])]
+			if float(doors[w_copy].get("lockdown_timer", 0.0)) > 0.0:
+				return "Door Sealed (%.0fs)" % ceilf(float(doors[w_copy]["lockdown_timer"]))
 			return "[E] Pull Decontamination Lever (Wing %s)" % w_copy
 		d_inter.used.connect(func(_i, _h): _trigger_decontamination(w_copy))
 		add_child(d_inter)
@@ -730,6 +744,7 @@ func _build_wing_doors_and_decon() -> void:
 			"is_open": false,
 			"sealed": not wing_open,
 			"decon_timer": 0.0,
+			"lockdown_timer": 0.0,
 			"decon_lamp": lparts["lamp"],
 			"decon_pivot": lparts["pivot"],
 			"decon_light": decon_light,
@@ -821,10 +836,7 @@ func _build_chute_and_rack() -> void:
 
 	# Open-frame industrial steel pallet Buffer Rack (waist/chest eye-level!)
 	# Sealed back steel panel flush to North wall so zero boxes can ever fall behind.
-	var mat_rack_orange := StandardMaterial3D.new()
-	mat_rack_orange.albedo_color = Color(0.84, 0.38, 0.12)
-	mat_rack_orange.roughness = 0.50
-	mat_rack_orange.metallic = 0.28
+	var mat_rack_orange := _make_pbr_metal("metal055b", Color(1.0, 0.54, 0.20), Vector3(0.85, 0.85, 0.85), Color(0.84, 0.38, 0.12))
 
 	# Back wall seal sheet (thin panel flush at z = -5.92) + lower eye-level canopy cap
 	_make_box_solid(Vector3(4.15, 1.07, -5.92), Vector3(2.08, 2.14, 0.14), _mat_chute_steel, "walls")
@@ -845,7 +857,7 @@ func _build_chute_and_rack() -> void:
 	rack_lbl.font = UIStyle.slim_font()
 	rack_lbl.font_size = 56
 	rack_lbl.pixel_size = 0.0024
-	rack_lbl.modulate = Color(0.95, 0.72, 0.32)
+	rack_lbl.modulate = Color(0.812, 0.773, 0.678)
 	rack_lbl.outline_size = 4
 	rack_lbl.outline_modulate = Color(0.05, 0.05, 0.05, 0.85)
 	add_child(rack_lbl)
@@ -898,9 +910,8 @@ func _build_chute_and_rack() -> void:
 	# Center upright divider bar between left/right slots
 	_make_box_solid(Vector3(4.15, 1.06, -5.35), Vector3(0.06, 2.12, 0.92), _mat_dark_metal, "walls")
 
-	# Painted floor zone + connecting guide line leading right from the chute apron to the rack!
-	_add_floor_lane(Vector3(4.15, 0.012, -4.52), Vector3(2.22, 0.01, 0.16), Color(0.86, 0.44, 0.14))
-	_add_floor_lane(Vector3(2.44, 0.012, -4.52), Vector3(1.38, 0.01, 0.12), Color(0.86, 0.44, 0.14))
+	# Painted floor zone directly under the Buffer Rack (chute-to-rack connecting line removed!)
+	_add_floor_lane(Vector3(4.15, 0.012, -4.52), Vector3(2.22, 0.01, 0.16), Color(0.56, 0.52, 0.44))
 
 	for i in range(4):
 		var col_idx := i % 2
@@ -941,7 +952,7 @@ func _build_chute_and_rack() -> void:
 			r_inter.custom_prompt_fn = func(hb: BoxItem):
 				var occ = rack_slots[slot_idx]
 				if occ == null and hb != null:
-					return "[E / LMB] Store"
+					return "[E] Store"
 				elif occ != null and hb == null:
 					return "[E / LMB] Take %s Box from Rack" % (occ as BoxItem).box_type.capitalize()
 				return ""
@@ -1105,7 +1116,7 @@ func _build_vent_system() -> void:
 	var duct_mat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/mplates014_color.png"):
 		duct_mat.albedo_texture = load("res://assets/textures/mplates014_color.png")
-		duct_mat.albedo_color = Color(0.72, 0.70, 0.68)
+		duct_mat.albedo_color = Color(0.58, 0.56, 0.54)
 		if ResourceLoader.exists("res://assets/textures/mplates014_normal.png"):
 			duct_mat.normal_enabled = true
 			duct_mat.normal_texture = load("res://assets/textures/mplates014_normal.png")
@@ -1132,19 +1143,19 @@ func _build_vent_system() -> void:
 	_make_box_solid(Vector3(0.0, 0.62, 10.00), Vector3(44.4, 1.56, 0.30), duct_mat, "walls")    # Outer South wall
 	_make_box_solid(Vector3(0.0, 0.62, 8.40), Vector3(41.8, 1.56, 0.30), duct_mat, "walls")     # Inner North wall
 
-	# Outer West & East walls of duct legs
+	# Outer West & East walls of duct legs — kept strictly BEHIND concrete walls (x <= -20.25 / x >= 20.25!)
 	_make_box_solid(Vector3(-22.20, 0.62, 7.20), Vector3(0.30, 1.56, 5.80), duct_mat, "walls")
-	_make_box_solid(Vector3(-21.10, 0.62, 4.40), Vector3(2.50, 1.56, 0.30), duct_mat, "walls")  # End cap North of stub A
+	_make_box_solid(Vector3(-21.25, 0.62, 4.40), Vector3(2.00, 1.56, 0.30), duct_mat, "walls")  # End cap North of stub A
 	_make_box_solid(Vector3(-20.60, 0.62, 7.20), Vector3(0.30, 1.56, 2.70), duct_mat, "walls")  # Inner leg wall A
 	_make_box_solid(Vector3(22.20, 0.62, 7.20), Vector3(0.30, 1.56, 5.80), duct_mat, "walls")
-	_make_box_solid(Vector3(21.10, 0.62, 4.40), Vector3(2.50, 1.56, 0.30), duct_mat, "walls")   # End cap North of stub B
+	_make_box_solid(Vector3(21.25, 0.62, 4.40), Vector3(2.00, 1.56, 0.30), duct_mat, "walls")   # End cap North of stub B
 	_make_box_solid(Vector3(20.60, 0.62, 7.20), Vector3(0.30, 1.56, 2.70), duct_mat, "walls")   # Inner leg wall B
 
-	# Bridge stubs joining Wing A/B outer walls cleanly into duct legs
-	_make_box_solid(Vector3(-20.65, -0.15, 5.20), Vector3(1.80, 0.30, 1.70), duct_mat, "floor")
-	_make_box_solid(Vector3(-20.65, 1.39, 5.20), Vector3(1.80, 0.30, 1.70), duct_mat, "walls")
-	_make_box_solid(Vector3(20.65, -0.15, 5.20), Vector3(1.80, 0.30, 1.70), duct_mat, "floor")
-	_make_box_solid(Vector3(20.65, 1.39, 5.20), Vector3(1.80, 0.30, 1.70), duct_mat, "walls")
+	# Bridge stubs joining Wing A/B outer walls cleanly into duct legs (ZERO protrusion into wings!)
+	_make_box_solid(Vector3(-20.90, -0.15, 5.20), Vector3(1.30, 0.30, 1.70), duct_mat, "floor")
+	_make_box_solid(Vector3(-20.90, 1.39, 5.20), Vector3(1.30, 0.30, 1.70), duct_mat, "walls")
+	_make_box_solid(Vector3(20.90, -0.15, 5.20), Vector3(1.30, 0.30, 1.70), duct_mat, "floor")
+	_make_box_solid(Vector3(20.90, 1.39, 5.20), Vector3(1.30, 0.30, 1.70), duct_mat, "walls")
 
 	# Riveted steel structural seam ribs + old dusty duct junk tucked against the side edges!
 	var rng := RandomNumberGenerator.new()
@@ -1155,6 +1166,19 @@ func _build_vent_system() -> void:
 	junk_card.albedo_color = Color(0.36, 0.30, 0.22); junk_card.roughness = 0.95
 	var wire_mat := StandardMaterial3D.new()
 	wire_mat.albedo_color = Color(0.10, 0.10, 0.12); wire_mat.roughness = 0.88
+
+	var scrap_mats: Array[StandardMaterial3D] = []
+	for si in range(4):
+		var sp := "res://assets/textures/cardboard_scrap_%d.png" % si
+		if ResourceLoader.exists(sp):
+			var scm := StandardMaterial3D.new()
+			scm.albedo_texture = load(sp)
+			scm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			scm.alpha_scissor_threshold = 0.45
+			scm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			scm.albedo_color = Color(0.78, 0.74, 0.70)
+			scm.roughness = 0.96
+			scrap_mats.append(scm)
 
 	for rx in range(-18, 20, 4):
 		var top_r := MeshInstance3D.new()
@@ -1176,13 +1200,22 @@ func _build_vent_system() -> void:
 			can.rotation = Vector3(PI * 0.5, rng.randf_range(0, TAU), 0.0)
 			can.material_override = junk_rust
 			add_child(can)
-		if rng.randf() < 0.50:
+		if rng.randf() < 0.72:
 			var scrap := MeshInstance3D.new()
-			var sm := BoxMesh.new(); sm.size = Vector3(0.32, 0.025, 0.24)
-			scrap.mesh = sm
-			scrap.position = Vector3(float(rx) + rng.randf_range(-1.4, 1.4), 0.015, side_z)
-			scrap.rotation.y = rng.randf_range(-0.6, 0.6)
-			scrap.material_override = junk_card
+			if not scrap_mats.is_empty():
+				var sq := QuadMesh.new()
+				var s_w := rng.randf_range(0.28, 0.48)
+				sq.size = Vector2(s_w, s_w * rng.randf_range(0.75, 1.1))
+				scrap.mesh = sq
+				scrap.position = Vector3(float(rx) + rng.randf_range(-1.5, 1.5), 0.012, rng.randf_range(8.80, 9.60))
+				scrap.rotation = Vector3(-PI * 0.5, rng.randf_range(0.0, TAU), 0.0)
+				scrap.material_override = scrap_mats[rng.randi() % scrap_mats.size()]
+			else:
+				var sm := BoxMesh.new(); sm.size = Vector3(0.32, 0.025, 0.24)
+				scrap.mesh = sm
+				scrap.position = Vector3(float(rx) + rng.randf_range(-1.4, 1.4), 0.015, side_z)
+				scrap.rotation.y = rng.randf_range(-0.6, 0.6)
+				scrap.material_override = junk_card
 			add_child(scrap)
 		if rng.randf() < 0.45:
 			var wire := MeshInstance3D.new()
@@ -1193,35 +1226,231 @@ func _build_vent_system() -> void:
 			wire.material_override = wire_mat
 			add_child(wire)
 
-	# Build both rusted hinged MetalWalkway004 grates + 4 ScrewSet001 corner screws!
+	# Build both proper industrial riveted vent collars + full framed hinged hatch doors!
 	_build_crawl_vent_grate("A", Vector3(-20.0, 0.0, 5.20), true)
 	_build_crawl_vent_grate("B", Vector3(20.0, 0.0, 5.20), false)
 
+	# ONLY 3 dim warm-yellow 3-slat recessed louver lights, ALL on the South wall!
+	# Switches to dim emergency Red during blackouts. Tight omni_range prevents wall bleed!
+	_vent_lights.clear()
+	_vent_light_mats.clear()
+	_vent_is_red = is_blackout
+	var init_col := Color(0.92, 0.14, 0.10) if is_blackout else Color(0.95, 0.78, 0.42)
+	var slat_housing := StandardMaterial3D.new()
+	slat_housing.albedo_color = Color(0.09, 0.095, 0.10)
+	slat_housing.roughness = 0.78
+	slat_housing.metallic = 0.52
+
+	var slat_mat := StandardMaterial3D.new()
+	slat_mat.albedo_color = init_col
+	slat_mat.emission_enabled = true
+	slat_mat.emission = init_col
+	slat_mat.emission_energy_multiplier = 0.92
+	_vent_light_mats.append(slat_mat)
+
+	var vent_stations: Array = [
+		[Vector3(-12.00, 0.72, 9.62), Vector3(-12.00, 0.68, 9.83), PI],
+		[Vector3(0.00, 0.72, 9.62),   Vector3(0.00, 0.68, 9.83),   PI],
+		[Vector3(12.00, 0.72, 9.62),  Vector3(12.00, 0.68, 9.83),  PI],
+	]
+	for st in vent_stations:
+		var lpos: Vector3 = st[0]
+		var fpos: Vector3 = st[1]
+		var frot: float = float(st[2])
+		var fix_root := Node3D.new()
+		fix_root.position = fpos
+		fix_root.rotation.y = frot
+		add_child(fix_root)
+		var hbox := MeshInstance3D.new()
+		var hbm := BoxMesh.new(); hbm.size = Vector3(0.46, 0.22, 0.03)
+		hbox.mesh = hbm; hbox.material_override = slat_housing
+		fix_root.add_child(hbox)
+		# 3 horizontal glowing louver slits grouped tightly together
+		for sy in [-0.056, 0.0, 0.056]:
+			var slat := MeshInstance3D.new()
+			var slm := BoxMesh.new(); slm.size = Vector3(0.38, 0.026, 0.018)
+			slat.mesh = slm
+			slat.position = Vector3(0.0, sy, 0.012)
+			slat.material_override = slat_mat
+			fix_root.add_child(slat)
+
+		var vlight := OmniLight3D.new()
+		vlight.position = lpos
+		vlight.light_color = init_col
+		vlight.light_energy = 0.46 if is_blackout else 0.34
+		vlight.omni_range = 3.6
+		vlight.omni_attenuation = 1.65
+		vlight.shadow_enabled = false
+		add_child(vlight)
+		_vent_lights.append(vlight)
+
+	# Old torn damp paper scrap stuck on the center-left South wall (clean edges, logo only!)
+	var scrap_logo := MeshInstance3D.new()
+	var lq := QuadMesh.new(); lq.size = Vector2(0.44, 0.44)
+	scrap_logo.mesh = lq
+	scrap_logo.position = Vector3(2.2, 0.62, 9.835)
+	scrap_logo.rotation = Vector3(0.0, PI, -0.07)
+	var mmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/vent_torn_logo.png"):
+		mmat.albedo_texture = load("res://assets/textures/vent_torn_logo.png")
+		mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mmat.alpha_scissor_threshold = 0.45
+		mmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	else:
+		mmat.albedo_color = Color(0.72, 0.73, 0.70)
+	mmat.roughness = 0.96
+	scrap_logo.material_override = mmat
+	add_child(scrap_logo)
+
+
+func _has_screwdriver_now() -> bool:
+	return GameState.has_screwdriver or _shift_got_screwdriver
+
+
+func _is_vent_unlocked(wing: String) -> bool:
+	if wing == "A":
+		return GameState.vent_a_unlocked or _shift_vent_a
+	return GameState.vent_b_unlocked or _shift_vent_b
+
 
 func _build_crawl_vent_grate(wing: String, base_pos: Vector3, is_west: bool) -> void:
-	# Outer dark riveted steel frame bezel on the Wing wall
-	var frame_x := base_pos.x + (0.04 if is_west else -0.04)
+	# Authentic industrial ventilation hatch:
+	# 1) Recessed steel liner sleeve lining all 4 inner edges of the concrete wall hole
+	# 2) Heavy riveted dark-iron outer mounting flange + top drip hood + DUCT stencil plate
+	# 3) Full 4-bar solid framed hinged hatch door carrying the MetalWalkway004 grating!
+	var dir_x := 1.0 if is_west else -1.0
+
+	var frame_mat := StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.13, 0.14, 0.15)
+	frame_mat.roughness = 0.72
+	frame_mat.metallic = 0.56
+
+	var door_mat := StandardMaterial3D.new()
+	door_mat.albedo_color = Color(0.18, 0.19, 0.20)
+	door_mat.roughness = 0.66
+	door_mat.metallic = 0.62
+
+	var rivet_mat := StandardMaterial3D.new()
+	rivet_mat.albedo_color = Color(0.32, 0.34, 0.36)
+	rivet_mat.roughness = 0.48
+	rivet_mat.metallic = 0.75
+
+	# 1) Recessed inner wall tunnel sleeve (x = base_pos.x - dir_x * 0.25)
+	var sleeve_x := base_pos.x - dir_x * 0.25
+	for sbar in [
+		[Vector3(sleeve_x, 1.225, base_pos.z), Vector3(0.54, 0.03, 1.32)],
+		[Vector3(sleeve_x, 0.015, base_pos.z), Vector3(0.54, 0.03, 1.32)],
+		[Vector3(sleeve_x, 0.62, base_pos.z - 0.635), Vector3(0.54, 1.24, 0.03)],
+		[Vector3(sleeve_x, 0.62, base_pos.z + 0.635), Vector3(0.54, 1.24, 0.03)],
+	]:
+		var sm_lin := MeshInstance3D.new()
+		var sbm := BoxMesh.new(); sbm.size = sbar[1]
+		sm_lin.mesh = sbm; sm_lin.position = sbar[0]; sm_lin.material_override = frame_mat
+		add_child(sm_lin)
+
+	# 2) Heavy outer riveted wall mounting flange (flush on wall face!)
+	var fx := base_pos.x + dir_x * 0.032
 	for bar in [
-		[Vector3(frame_x, 1.26, base_pos.z), Vector3(0.10, 0.09, 1.46)],
-		[Vector3(frame_x, 0.04, base_pos.z), Vector3(0.10, 0.07, 1.46)],
-		[Vector3(frame_x, 0.64, base_pos.z - 0.68), Vector3(0.10, 1.26, 0.09)],
-		[Vector3(frame_x, 0.64, base_pos.z + 0.68), Vector3(0.10, 1.26, 0.09)],
+		[Vector3(fx, 1.31, base_pos.z), Vector3(0.064, 0.14, 1.58)],          # Top flange
+		[Vector3(fx + dir_x * 0.01, 0.03, base_pos.z), Vector3(0.084, 0.06, 1.58)], # Bottom sill
+		[Vector3(fx, 0.65, base_pos.z - 0.72), Vector3(0.064, 1.18, 0.14)],   # Left flange
+		[Vector3(fx, 0.65, base_pos.z + 0.72), Vector3(0.064, 1.18, 0.14)],   # Right flange
 	]:
 		var m := MeshInstance3D.new()
 		var bm := BoxMesh.new(); bm.size = bar[1]
-		m.mesh = bm; m.position = bar[0]; m.material_override = _mat_dark_metal
+		m.mesh = bm; m.position = bar[0]; m.material_override = frame_mat
 		add_child(m)
 
-	# Hinged upward-swinging rusted grate pivot at the top edge!
+	# Subtle angled top sheet-metal hood lip + stenciled DUCT plate
+	var hood := MeshInstance3D.new()
+	var hdm := BoxMesh.new(); hdm.size = Vector3(0.14, 0.03, 1.62)
+	hood.mesh = hdm
+	hood.position = Vector3(base_pos.x + dir_x * 0.085, 1.385, base_pos.z)
+	hood.material_override = door_mat
+	add_child(hood)
+
+	var dplate := MeshInstance3D.new()
+	var dpm := BoxMesh.new(); dpm.size = Vector3(0.03, 0.16, 0.56)
+	dplate.mesh = dpm
+	dplate.position = Vector3(base_pos.x + dir_x * 0.02, 1.51, base_pos.z)
+	dplate.material_override = frame_mat
+	add_child(dplate)
+
+	var dlbl := Label3D.new()
+	dlbl.text = "DUCT %s" % wing
+	dlbl.position = Vector3(base_pos.x + dir_x * 0.042, 1.51, base_pos.z)
+	dlbl.rotation.y = PI * 0.5 if is_west else -PI * 0.5
+	dlbl.font = UIStyle.slim_font()
+	dlbl.font_size = 46
+	dlbl.pixel_size = 0.0022
+	dlbl.modulate = Color(0.86, 0.80, 0.66)
+	dlbl.outline_size = 4
+	dlbl.outline_modulate = Color(0.04, 0.04, 0.04, 0.85)
+	add_child(dlbl)
+
+	# 8 small flange rivets anchored cleanly on the outer steel collar
+	for rp in [
+		Vector3(fx + dir_x * 0.034, 1.31, base_pos.z - 0.71),
+		Vector3(fx + dir_x * 0.034, 1.31, base_pos.z),
+		Vector3(fx + dir_x * 0.034, 1.31, base_pos.z + 0.71),
+		Vector3(fx + dir_x * 0.034, 0.66, base_pos.z - 0.72),
+		Vector3(fx + dir_x * 0.034, 0.66, base_pos.z + 0.72),
+		Vector3(fx + dir_x * 0.034, 0.14, base_pos.z - 0.72),
+		Vector3(fx + dir_x * 0.034, 0.14, base_pos.z + 0.72),
+	]:
+		var rv := MeshInstance3D.new()
+		var rcm := CylinderMesh.new(); rcm.top_radius = 0.017; rcm.bottom_radius = 0.017; rcm.height = 0.018
+		rv.mesh = rcm
+		rv.position = rp
+		rv.rotation.z = PI * 0.5
+		rv.material_override = rivet_mat
+		add_child(rv)
+
+	# 2 visible cylindrical steel hinge barrels along the top seam
+	for hz in [-0.36, 0.36]:
+		var hg := MeshInstance3D.new()
+		var hgm := CylinderMesh.new(); hgm.top_radius = 0.022; hgm.bottom_radius = 0.022; hgm.height = 0.18
+		hg.mesh = hgm
+		hg.position = Vector3(base_pos.x + dir_x * 0.056, 1.225, base_pos.z + hz)
+		hg.rotation.x = PI * 0.5
+		hg.material_override = rivet_mat
+		add_child(hg)
+
+	# 3) Full FRAMED hinged vent hatch door (swings solidly upward as one unit!)
 	var pivot := Node3D.new()
-	pivot.position = Vector3(base_pos.x, 1.22, base_pos.z)
+	pivot.position = Vector3(base_pos.x + dir_x * 0.044, 1.22, base_pos.z)
 	add_child(pivot)
 
+	# 4-bar solid perimeter steel door frame + center cross-brace
+	for dbar in [
+		[Vector3(0.0, -0.032, 0.0),    Vector3(0.042, 0.064, 1.28)],   # Top rail
+		[Vector3(0.0, -1.108, 0.0),    Vector3(0.042, 0.064, 1.28)],   # Bottom rail
+		[Vector3(0.0, -0.57, -0.608),  Vector3(0.042, 1.012, 0.064)],  # Left stile
+		[Vector3(0.0, -0.57, +0.608),  Vector3(0.042, 1.012, 0.064)],  # Right stile
+		[Vector3(0.0, -0.57, 0.0),     Vector3(0.030, 0.036, 1.152)],  # Mid horizontal brace
+	]:
+		var db := MeshInstance3D.new()
+		var dbm := BoxMesh.new(); dbm.size = dbar[1]
+		db.mesh = dbm; db.position = dbar[0]; db.material_override = door_mat
+		pivot.add_child(db)
+
+	# Exterior steel lift handle bar near bottom rail
+	var hnd := MeshInstance3D.new()
+	var hndm := BoxMesh.new(); hndm.size = Vector3(0.022, 0.026, 0.24)
+	hnd.mesh = hndm; hnd.position = Vector3(dir_x * 0.042, -0.99, 0.0); hnd.material_override = rivet_mat
+	pivot.add_child(hnd)
+	for hsz in [-0.105, 0.105]:
+		var hpost := MeshInstance3D.new()
+		var hpm := BoxMesh.new(); hpm.size = Vector3(0.032, 0.024, 0.024)
+		hpost.mesh = hpm; hpost.position = Vector3(dir_x * 0.026, -0.99, hsz); hpost.material_override = rivet_mat
+		pivot.add_child(hpost)
+
+	# Recessed MetalWalkway004 louver grating nested cleanly INSIDE the door frame!
 	var grate := MeshInstance3D.new()
 	var gq := QuadMesh.new()
-	gq.size = Vector2(1.28, 1.18)
+	gq.size = Vector2(1.156, 1.016)
 	grate.mesh = gq
-	grate.position = Vector3(0.0, -0.59, 0.0)
+	grate.position = Vector3(0.0, -0.57, 0.0)
 	grate.rotation.y = PI * 0.5 if is_west else -PI * 0.5
 	var gmat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/walkway004_rgba.png"):
@@ -1237,7 +1466,7 @@ func _build_crawl_vent_grate(wing: String, base_pos: Vector3, is_west: bool) -> 
 	grate.material_override = gmat
 	pivot.add_child(grate)
 
-	# 4 corner ScrewSet001 Phillips-head screws (visible while locked, vanish one-by-one when unscrewing!)
+	# 4 corner ScrewSet001 bolts mounted right onto the solid steel door frame corners!
 	var screw_meshes: Array[MeshInstance3D] = []
 	var smat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/vent_screw.png"):
@@ -1245,25 +1474,26 @@ func _build_crawl_vent_grate(wing: String, base_pos: Vector3, is_west: bool) -> 
 		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		smat.alpha_scissor_threshold = 0.45
 		smat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		smat.albedo_color = Color(0.68, 0.66, 0.64)
 	else:
-		smat.albedo_color = Color(0.62, 0.62, 0.64)
+		smat.albedo_color = Color(0.54, 0.54, 0.56)
 	smat.metallic = 0.72
-	smat.roughness = 0.40
+	smat.roughness = 0.42
 
-	var is_unlocked: bool = GameState.vent_a_unlocked if wing == "A" else GameState.vent_b_unlocked
-	for sy in [-0.14, -1.04]:
-		for sz in [-0.52, 0.52]:
+	var is_unlocked := _is_vent_unlocked(wing)
+	for sy in [-0.032, -1.108]:
+		for sz in [-0.608, 0.608]:
 			var sm := MeshInstance3D.new()
-			var sq := QuadMesh.new(); sq.size = Vector2(0.085, 0.085)
+			var sq := QuadMesh.new(); sq.size = Vector2(0.042, 0.042)
 			sm.mesh = sq
-			sm.position = Vector3(0.025 if is_west else -0.025, sy, sz)
+			sm.position = Vector3(dir_x * 0.025, sy, sz)
 			sm.rotation.y = PI * 0.5 if is_west else -PI * 0.5
 			sm.material_override = smat
 			sm.visible = not is_unlocked
 			pivot.add_child(sm)
 			screw_meshes.append(sm)
 
-	# Solid blocking collider when grate is closed!
+	# Solid blocking collider when hatch is closed!
 	var blocker := StaticBody3D.new()
 	blocker.position = Vector3(base_pos.x, 0.62, base_pos.z)
 	blocker.collision_layer = 1
@@ -1274,15 +1504,17 @@ func _build_crawl_vent_grate(wing: String, base_pos: Vector3, is_west: bool) -> 
 	blocker.add_child(bcol)
 	add_child(blocker)
 
-	# Interactable reachable from BOTH inside and outside the duct!
+	# Interactable reachable from BOTH inside and outside (unscrewing blocked from inside!)
 	var inter := Interactable.new()
 	inter.setup("vent_grate", Vector3(1.15, 1.30, 1.35), wing)
 	inter.position = Vector3(base_pos.x, 0.64, base_pos.z)
 	var w_copy := wing
 	inter.custom_prompt_fn = func(_hb: BoxItem):
-		var unlocked := GameState.vent_a_unlocked if w_copy == "A" else GameState.vent_b_unlocked
+		var unlocked := _is_vent_unlocked(w_copy)
 		if not unlocked:
-			if GameState.has_screwdriver:
+			if player.inside_vent:
+				return "Locked (Unscrew from outside)"
+			if _has_screwdriver_now():
 				return "[E / LMB] Unscrew Vent"
 			return "Locked (Needs Screwdriver)"
 		var v: Dictionary = _vents[w_copy]
@@ -1304,9 +1536,9 @@ func _build_crawl_vent_grate(wing: String, base_pos: Vector3, is_west: bool) -> 
 
 
 func _interact_vent_grate(wing: String) -> void:
-	var unlocked := GameState.vent_a_unlocked if wing == "A" else GameState.vent_b_unlocked
+	var unlocked := _is_vent_unlocked(wing)
 	if not unlocked:
-		if not GameState.has_screwdriver:
+		if player.inside_vent or not _has_screwdriver_now():
 			AudioManager.play_sfx(AudioManager.REJECT_SFX, -9.0)
 			return
 		_unscrewing_vent = wing
@@ -1340,10 +1572,29 @@ func _update_vents(delta: float) -> void:
 				]
 				if _last_vent_entry == "B":
 					wps.reverse()
-				jeremy.enter_vent_chase(ent, wps, 2.22)
+				jeremy.enter_vent_chase(ent, wps, 1.72)
 		else:
 			if jeremy.in_vent_chase:
-				jeremy.exit_vent_chase()
+				jeremy.notify_player_left_vent()
+
+	# Switch vent 3-slat louver lights: WARM YELLOW normally, EMERGENCY RED during blackout!
+	if _vent_is_red != is_blackout:
+		_vent_is_red = is_blackout
+		var lcol := Color(0.92, 0.14, 0.10) if is_blackout else Color(0.95, 0.78, 0.42)
+		for smat in _vent_light_mats:
+			smat.albedo_color = lcol
+			smat.emission = lcol
+		for vl in _vent_lights:
+			vl.light_color = lcol
+			vl.light_energy = 0.46 if is_blackout else 0.34
+
+	# Atmospheric duct fog/ambient (flashlight + 4 dim 3-slat louver lights!)
+	var env: Environment = world_env.environment
+	if env != null:
+		var target_fog := 0.048 if player.inside_vent else 0.042
+		var target_amb := 0.065 if player.inside_vent else 0.24
+		env.fog_density = lerpf(env.fog_density, target_fog, minf(1.0, delta * 9.0))
+		env.ambient_light_energy = lerpf(env.ambient_light_energy, target_amb, minf(1.0, delta * 9.0))
 
 	# Animate hinged grates swinging UP & falling shut behind you!
 	for wing in _vents.keys():
@@ -1360,12 +1611,12 @@ func _update_vents(delta: float) -> void:
 		var piv: Node3D = v["pivot"]
 		piv.rotation.z = lerpf(piv.rotation.z, target_z, delta * (12.0 if t_open > 0.0 else 9.0))
 
-	# Timed hold-E unscrewing with the Screwdriver!
+	# Timed hold-E unscrewing with the Screwdriver (shift-local until Night victory!)
 	if _unscrewing_vent == "":
 		return
 	var uv: Dictionary = _vents[_unscrewing_vent]
 	var dist := player.global_position.distance_to(uv["pos"])
-	var still_holding := Input.is_action_pressed("interact") and dist < 2.8 and GameState.has_screwdriver
+	var still_holding := Input.is_action_pressed("interact") and dist < 2.8 and _has_screwdriver_now() and not player.inside_vent
 	if not still_holding:
 		_unscrewing_vent = ""
 		_unscrew_progress = 0.0
@@ -1385,10 +1636,9 @@ func _update_vents(delta: float) -> void:
 	if _unscrew_progress >= UNSCREW_DURATION:
 		var done_wing := _unscrewing_vent
 		if done_wing == "A":
-			GameState.vent_a_unlocked = true
+			_shift_vent_a = true
 		else:
-			GameState.vent_b_unlocked = true
-		GameState.save_game()
+			_shift_vent_b = true
 		for sm in screws:
 			(sm as MeshInstance3D).visible = false
 		_unscrewing_vent = ""
@@ -1431,9 +1681,8 @@ func _spawn_screwdriver_pickup() -> void:
 	sd_inter.position = chute_slot_positions[1] + Vector3(0.0, -0.18, 0.28)
 	sd_inter.prompt_empty = "[E / LMB] Pick up [Screwdriver]"
 	sd_inter.used.connect(func(_i, _hb):
-		GameState.has_screwdriver = true
-		GameState.save_game()
-		hud.refresh_gear_hud()
+		_shift_got_screwdriver = true
+		hud.refresh_gear_hud(true)
 		hud.show_toast("Screwdriver added to gear.", 2.6)
 		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -4.0, 1.35)
 		root.queue_free()
@@ -1693,7 +1942,7 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 				return "[G / RMB] Repair"
 			return "[E / LMB] Repair"
 		if hb != null:
-			return "[E / LMB] Place"
+			return "[E] Place"
 		return ""
 	b_inter.used.connect(func(_i, hb): _interact_belt(belt_id, hb))
 	add_child(b_inter)
@@ -1989,10 +2238,10 @@ func _build_break_shelf() -> void:
 		)
 		add_child(p_inter)
 
-	# Big potted Plant on FLOOR beside the shelf; Lv2 keeps a tiny ivy pot on the far-left shelf corner (clear of mug/candies/plushie!)
+	# Lv1 = full lush floor fern & broad leaves; Lv2 adds the small ivy sprout on the shelf corner!
 	var plant_lvl: int = int(GameState.upgrades.get("desk_plant", 0))
 	if plant_lvl > 0:
-		_build_floor_plant(Vector3(-3.04, 0.0, 5.42), plant_lvl >= 2)
+		_build_floor_plant(Vector3(-3.04, 0.0, 5.42), true)
 		if plant_lvl >= 2:
 			_build_table_sprout(Vector3(-4.74, 0.90, 5.56))
 
@@ -2785,7 +3034,7 @@ func _spawn_player_and_hud() -> void:
 
 func _setup_events() -> void:
 	_scheduled_events.clear()
-	var dur: float = float(cfg.get("shift_duration", 210.0))
+	var dur: float = 480.0 if GameState.game_mode == "relax" else float(cfg.get("shift_duration", 210.0))
 
 	var lo_count: int = int(cfg.get("lights_out_count", 0))
 	for i in range(lo_count):
@@ -2807,10 +3056,18 @@ func _setup_events() -> void:
 		var at_t := dur * lerpf(0.22, 0.78, frac) + randf_range(-6.0, 6.0)
 		_scheduled_events.append({"id": "reverse_%d" % i, "type": "reverse", "at": clampf(at_t, 24.0, dur - 35.0)})
 
+	var lock_count: int = int(cfg.get("lockdown_count", 0))
+	for i in range(lock_count):
+		var frac := (float(i) + 1.0) / (float(lock_count) + 1.0)
+		var at_t := dur * lerpf(0.26, 0.76, frac) + randf_range(-5.0, 5.0)
+		_scheduled_events.append({"id": "lockdown_%d" % i, "type": "lockdown", "at": clampf(at_t, 30.0, dur - 28.0)})
+
 	_belt_monster_timer = float(cfg.get("belt_monster_interval", 50.0)) * randf_range(0.55, 0.85)
 
 
 func _is_exit_time_open() -> bool:
+	if GameState.game_mode == "relax":
+		return true
 	# Door unlocks immediately once quota is met!
 	return sorted_count >= int(cfg.get("quota", 11))
 
@@ -2965,30 +3222,57 @@ func _process(delta: float) -> void:
 		return
 
 	elapsed_time += delta
-	var dur: float = float(cfg.get("shift_duration", 210.0))
-
-	if elapsed_time >= dur:
-		elapsed_time = dur
-		# Only get fired if quota was NOT met; once quota is done, you can stay as long as you like!
-		if sorted_count < int(cfg.get("quota", 11)):
-			_trigger_game_over("FIRED", "04:00. Quota missed (%d / %d)." % [sorted_count, int(cfg.get("quota", 11))])
-			return
-
-	# Hour-wise shift clock only (22:00 -> 23:00 -> 00:00 -> ... -> 04:00)
-	var pct := clampf(elapsed_time / dur, 0.0, 1.0)
-	var whole_hours := mini(5, int(pct * 6.0))
-	var hr := (int(cfg.get("start_hour", 22)) + whole_hours) % 24
-	var quota: int = int(cfg.get("quota", 11))
+	var dur: float = float(cfg.get("shift_duration", 340.0))
+	var quota: int = int(cfg.get("quota", 16))
 	var quota_met := sorted_count >= quota
-	var exit_open := quota_met
-	var clock_str := "--:--" if quota_met else "%02d:00" % hr
+	var exit_open := _is_exit_time_open()
+	var clock_str := ""
+	var night_title := "NIGHT %d" % int(cfg["night"])
 
-	if is_instance_valid(clock_south_label_3d):
-		clock_south_label_3d.text = "" if quota_met else clock_str
-	if is_instance_valid(clock_south_glow):
-		clock_south_glow.light_energy = 0.0 if quota_met else 0.65
-
-	hud.update_stats("NIGHT %d" % int(cfg["night"]), clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), quota_met, exit_open)
+	if GameState.game_mode == "relax":
+		night_title = "RELAX"
+		clock_str = "ENDLESS"
+		if sorted_count >= 25:
+			GameState.unlock_achievement("zen_sorter")
+		if is_instance_valid(clock_south_label_3d):
+			clock_south_label_3d.text = "RELAX"
+		if is_instance_valid(clock_south_glow):
+			clock_south_glow.light_energy = 0.45
+		hud.update_stats(night_title, clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), false, true)
+	elif GameState.game_mode == "rush":
+		night_title = "RUSH"
+		var rem := maxf(0.0, dur - elapsed_time)
+		if rem <= 0.0 and not quota_met:
+			_trigger_game_over("FIRED", "Time expired (%d / %d)." % [sorted_count, quota])
+			return
+		var mins := int(rem) / 60
+		var secs := int(rem) % 60
+		clock_str = "--:--" if quota_met else "%d:%02d" % [mins, secs]
+		if is_instance_valid(clock_south_label_3d):
+			clock_south_label_3d.text = "" if quota_met else clock_str
+		if is_instance_valid(clock_south_glow):
+			clock_south_glow.light_energy = 0.0 if quota_met else 0.75
+		hud.update_stats(night_title, clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), quota_met, exit_open)
+	else:
+		if elapsed_time >= dur:
+			elapsed_time = dur
+			# Only get fired if quota was NOT met; once quota is done, you can stay as long as you like!
+			if sorted_count < quota:
+				_trigger_game_over("FIRED", "%02d:00. Quota missed (%d / %d)." % [int(cfg.get("end_hour", 6)), sorted_count, quota])
+				return
+		# Dynamic hour-wise shift clock (22:00 -> 23:00 -> 00:00 -> ... -> 06:00)
+		var pct := clampf(elapsed_time / dur, 0.0, 1.0)
+		var total_hrs: int = (int(cfg.get("end_hour", 6)) - int(cfg.get("start_hour", 22)) + 24) % 24
+		if total_hrs <= 0:
+			total_hrs = 8
+		var whole_hours := mini(total_hrs - 1, int(pct * float(total_hrs)))
+		var hr := (int(cfg.get("start_hour", 22)) + whole_hours) % 24
+		clock_str = "--:--" if quota_met else "%02d:00" % hr
+		if is_instance_valid(clock_south_label_3d):
+			clock_south_label_3d.text = "" if quota_met else clock_str
+		if is_instance_valid(clock_south_glow):
+			clock_south_glow.light_energy = 0.0 if quota_met else 0.65
+		hud.update_stats(night_title, clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), quota_met, exit_open)
 
 	# Radiation / Orange HOT-03 heat warning overlay feedback
 	var rad_ratio := 0.0
@@ -3048,7 +3332,7 @@ func _process(delta: float) -> void:
 	_update_vents(delta)
 
 	# Spawn the rusted Screwdriver from the chute once on Night 4+ if the player doesn't own it yet!
-	if not GameState.has_screwdriver and not _screwdriver_spawned and int(cfg.get("night", 1)) >= 4 and elapsed_time >= 22.0:
+	if not _has_screwdriver_now() and not _screwdriver_spawned and int(cfg.get("night", 1)) >= 4 and elapsed_time >= 22.0:
 		_spawn_screwdriver_pickup()
 
 	# Automatic doors & decontamination updates
@@ -3066,6 +3350,7 @@ func _update_doors_and_decon(delta: float) -> void:
 		var dist_to_door := Vector2(player.global_position.x - door_pos.x, player.global_position.z - door_pos.z).length()
 
 		var decon_t := float(d["decon_timer"])
+		var lock_t := float(d.get("lockdown_timer", 0.0))
 		if decon_t > 0.0:
 			decon_t = maxf(0.0, decon_t - delta)
 			d["decon_timer"] = decon_t
@@ -3076,11 +3361,24 @@ func _update_doors_and_decon(delta: float) -> void:
 			if decon_t <= 0.0:
 				(d["decon_light"] as OmniLight3D).light_energy = 0.0
 				(d["gas_mesh"] as MeshInstance3D).visible = false
-				d["sealed"] = false if (wing == "A" or bool(cfg.get("wing_b_open", true))) else true
+				d["sealed"] = false if (lock_t <= 0.0 and (wing == "A" or bool(cfg.get("wing_b_open", true)))) else true
 				if belt_monster.is_present and belt_monster.target_wing == wing:
 					belt_monster.banish()
 					GameState.unlock_achievement("pest_control")
-				_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3))
+				_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3) if not d["sealed"] else Color(0.95, 0.22, 0.18))
+		elif lock_t > 0.0:
+			if is_blackout:
+				d["lockdown_timer"] = 0.0
+				d["sealed"] = false if (wing == "A" or bool(cfg.get("wing_b_open", true))) else true
+			else:
+				lock_t = maxf(0.0, lock_t - delta)
+				d["lockdown_timer"] = lock_t
+				var lp := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.010)
+				_set_lamp_color(d["decon_lamp"], Color(0.95, 0.16, 0.14).lerp(Color(0.32, 0.04, 0.04), lp))
+				if lock_t <= 0.0:
+					d["sealed"] = false if (wing == "A" or bool(cfg.get("wing_b_open", true))) else true
+					_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3))
+					hud.show_status_banner("Wing %s Door Online" % wing, 2.2, UIStyle.ACCENT_BONE)
 		else:
 			_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3) if not d["sealed"] else Color(0.95, 0.22, 0.18))
 
@@ -3116,7 +3414,7 @@ func _trigger_decontamination(wing: String) -> void:
 		return
 	if wing == "B" and not bool(cfg.get("wing_b_open", true)):
 		return
-	if float(d["decon_timer"]) > 0.0:
+	if float(d["decon_timer"]) > 0.0 or float(d.get("lockdown_timer", 0.0)) > 0.0:
 		return
 
 	# Pull lever to seal & purge the wing (and banish the Belt Hound!)
@@ -3377,9 +3675,9 @@ func _use_vending_machine() -> void:
 	if total_candies > 6 and int(GameState.upgrades.get("desk_mug", 0)) > 0:
 		hud.show_toast("%s candy — mug's overflowing!" % flavor_name, 2.8, flavor_col.lightened(0.28))
 	elif int(GameState.upgrades.get("desk_mug", 0)) > 0:
-		hud.show_toast("Got %s candy (tossed in your mug)." % flavor_name, 2.5, flavor_col.lightened(0.28))
+		hud.show_toast("Got %s candy." % flavor_name, 2.5, flavor_col.lightened(0.28))
 	else:
-		hud.show_toast("Got %s candy (left on your shelf)." % flavor_name, 2.5, flavor_col.lightened(0.28))
+		hud.show_toast("Got %s candy." % flavor_name, 2.5, flavor_col.lightened(0.28))
 
 
 func _update_lights(delta: float) -> void:
@@ -3516,6 +3814,7 @@ func _fire_event(ev_type: String) -> void:
 			breaker_b_flipped = false
 			player.blackout_active = true
 			AudioManager.play_sfx("res://assets/sfx/power_down.wav", -1.0)
+			AudioManager.play_music_buffered(AudioManager.BLACKOUT_MUSIC, -1.5, 0.12, 0.55)
 			player.add_shake(0.08)
 			if bool(cfg.get("jeremy_enabled", false)):
 				var sx := 10.5 if player.global_position.x < 0 else -10.5
@@ -3542,6 +3841,19 @@ func _fire_event(ev_type: String) -> void:
 			if not rcands.is_empty():
 				var rpick: String = rcands[randi() % rcands.size()]
 				belts[rpick]["reverse_armed"] = true
+		"lockdown":
+			if is_blackout:
+				return
+			var lcands: Array[String] = []
+			for w in ["A", "B"]:
+				if (w == "A" or bool(cfg.get("wing_b_open", true))) and float(doors[w]["decon_timer"]) <= 0.0 and float(doors[w].get("lockdown_timer", 0.0)) <= 0.0:
+					lcands.append(w)
+			if not lcands.is_empty():
+				var lpick: String = lcands[randi() % lcands.size()]
+				doors[lpick]["sealed"] = true
+				doors[lpick]["lockdown_timer"] = 18.0
+				AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -2.5, 0.72)
+				hud.show_status_banner("Wing %s Door Sealed — 18s" % lpick, 3.0, UIStyle.ACCENT_SORT)
 
 
 func _flip_breaker(wing: String) -> void:
@@ -3559,6 +3871,7 @@ func _flip_breaker(wing: String) -> void:
 		is_blackout = false
 		player.blackout_active = false
 		jeremy.dismiss()
+		AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.25, 0.85)
 		_belt_monster_timer = maxf(_belt_monster_timer, 14.0)  # Grace buffer before hound can spawn
 		hud.trigger_flash(0.45)
 	elif is_blackout and (breaker_a_flipped or breaker_b_flipped) and jeremy.is_active:
@@ -3670,6 +3983,10 @@ func _spawn_chute_box(forced_type: String = "") -> BoxItem:
 func _on_box_damaged_by_player(box: BoxItem) -> void:
 	if box == null or box.penalty_charged or box.is_trash_weird or box.box_type == "trash":
 		return
+	if GameState.game_mode == "rush":
+		box.penalty_charged = true
+		_trigger_game_over("TERMINATED", "Zero damage allowed in Rush Mode.")
+		return
 	var dmg_pen := int(cfg.get("damage_penalty", 12))
 	box.penalty_charged = true
 	damaged_count += 1
@@ -3756,7 +4073,7 @@ func _update_belt_repair(delta: float) -> void:
 		_repair_progress = 0.0
 		hud.set_repair_progress(0.0)
 		AudioManager.play_sfx("res://assets/sfx/intercom_chime.wav", -4.0, 1.0)
-		hud.show_status_banner("Belt Online", 2.2, Color(0.28, 0.88, 0.92))
+		hud.show_status_banner("Belt Online", 2.2, Color(0.0, 1.0, 0.0))
 
 
 func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
@@ -3796,6 +4113,10 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 	var dmg_pen := int(cfg.get("damage_penalty", 12))
 
 	if box.is_damaged:
+		if GameState.game_mode == "rush":
+			box.queue_free()
+			_trigger_game_over("TERMINATED", "Zero mistakes allowed in Rush Mode.")
+			return
 		# Do not double-charge if already penalized when the player dropped it a 4th time
 		if not box.penalty_charged:
 			box.penalty_charged = true
@@ -3804,6 +4125,10 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 			hud.show_money_delta(-dmg_pen)
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
 	elif box.box_type == "trash":
+		if GameState.game_mode == "rush":
+			box.queue_free()
+			_trigger_game_over("TERMINATED", "Trash sent down a belt in Rush Mode.")
+			return
 		wrong_count += 1
 		total_penalties += wrong_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
@@ -3814,6 +4139,10 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 		AudioManager.play_sfx(AudioManager.ACCEPT_SFX, -3.5)
 		hud.show_money_delta(pay)
 	else:
+		if GameState.game_mode == "rush":
+			box.queue_free()
+			_trigger_game_over("TERMINATED", "Wrong belt in Rush Mode.")
+			return
 		wrong_count += 1
 		total_penalties += wrong_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
@@ -3864,7 +4193,7 @@ func _on_pink_anomaly_broken(_box: BoxItem) -> void:
 
 
 func _on_jeremy_touched() -> void:
-	if player.inside_vent and (not GameState.vent_a_unlocked or not GameState.vent_b_unlocked):
+	if player.inside_vent and (not _is_vent_unlocked("A") or not _is_vent_unlocked("B")):
 		GameState.unlock_achievement("forgetful_fella")
 	# 75% Backrooms maze, 25% rare Flooded Ankle-Deep Water Cave!
 	var scene_path := "res://scenes/flooded_cave.tscn" if randf() < 0.25 else "res://scenes/dreamcore.tscn"
@@ -3899,6 +4228,9 @@ func _send_to_dream(scene_path: String) -> void:
 	GameState.dream_return_wing_b_power = true
 	GameState.dream_return_vending_spent = _shift_vending_spent
 	GameState.dream_return_candies = _shift_new_candies.duplicate()
+	GameState.dream_return_got_screwdriver = _shift_got_screwdriver
+	GameState.dream_return_vent_a = _shift_vent_a
+	GameState.dream_return_vent_b = _shift_vent_b
 
 	var snap: Array = []
 	for b in active_boxes:
@@ -3929,6 +4261,16 @@ func _restore_from_dream() -> void:
 	breaker_b_flipped = true
 	_shift_vending_spent = GameState.dream_return_vending_spent
 	_shift_new_candies = GameState.dream_return_candies.duplicate()
+	_shift_got_screwdriver = GameState.dream_return_got_screwdriver
+	_shift_vent_a = GameState.dream_return_vent_a
+	_shift_vent_b = GameState.dream_return_vent_b
+	if _shift_got_screwdriver:
+		_screwdriver_spawned = true
+	for vw in ["A", "B"]:
+		if _vents.has(vw) and _is_vent_unlocked(vw):
+			for sm in (_vents[vw]["screws"] as Array):
+				(sm as MeshInstance3D).visible = false
+	hud.refresh_gear_hud(_shift_got_screwdriver)
 	_rebuild_candy_pile()
 
 	for s in GameState.dream_return_boxes_state:
@@ -3970,7 +4312,17 @@ func _restore_from_dream() -> void:
 func _try_exit_shift() -> void:
 	if _shift_closing:
 		return
-	var quota := int(cfg.get("quota", 11))
+	if GameState.game_mode == "relax":
+		_shift_closing = true
+		player.controls_locked = true
+		player.release_mouse()
+		AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -3.0)
+		GameState.commit_relax_finish(sorted_count)
+		hud.trigger_flash(0.45)
+		await get_tree().create_timer(0.50).timeout
+		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
+		return
+	var quota := int(cfg.get("quota", 16))
 	if sorted_count < quota:
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
 		hud.show_toast("Sort %d more box(es) first." % (quota - sorted_count), 2.6, Color(1.0, 0.52, 0.42))
@@ -3980,6 +4332,13 @@ func _try_exit_shift() -> void:
 	player.controls_locked = true
 	player.release_mouse()
 	AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -2.0)
+
+	if GameState.game_mode == "rush":
+		GameState.commit_rush_victory(elapsed_time, sorted_count)
+		hud.trigger_flash(0.5)
+		await get_tree().create_timer(0.55).timeout
+		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
+		return
 
 	var net_pay: int = maxi(0, shift_pay - total_penalties)
 	var summary := {
@@ -3995,6 +4354,9 @@ func _try_exit_shift() -> void:
 		"damaged_count": damaged_count,
 		"trash_count": trash_count,
 		"dreams_survived": dream_count,
+		"got_screwdriver": _shift_got_screwdriver,
+		"vent_a_unlocked": _shift_vent_a,
+		"vent_b_unlocked": _shift_vent_b,
 	}
 	GameState.commit_shift_victory(summary)
 	hud.trigger_flash(0.5)

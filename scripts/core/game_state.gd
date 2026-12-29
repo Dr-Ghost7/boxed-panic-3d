@@ -14,6 +14,10 @@ var money: int = 0
 var total_earned: int = 0  # Lifetime earnings paid out (never reduced by shop/vending spending)
 var has_save: bool = false
 var campaign_completed: bool = false
+var modes_unlocked: bool = false        # Permanently unlocked on Story clear (survives NEW SHIFT!)
+var game_mode: String = "story"         # "story", "relax", or "rush"
+var relax_best_sorted: int = 0
+var rush_best_time: float = 0.0         # Best clear time in seconds (0.0 = none yet)
 
 ## Persistent Vending Machine candy economy (finite stock, never refills!).
 const MAX_VENDING_STOCK := 24
@@ -125,7 +129,7 @@ const DECOR_ITEMS: Array[Dictionary] = [
 	{
 		"id": "desk_plant",
 		"name": "Plant",
-		"desc": "A dusty shelf plant. Lv2 adds a fern.",
+		"desc": "Lush floor fern. Lv2 adds a table sprout.",
 		"costs": [40, 75],
 		"max_level": 2,
 	},
@@ -162,6 +166,9 @@ var dream_return_wing_a_power: bool = true
 var dream_return_wing_b_power: bool = true
 var dream_return_vending_spent: int = 0
 var dream_return_candies: Array = []
+var dream_return_got_screwdriver: bool = false
+var dream_return_vent_a: bool = false
+var dream_return_vent_b: bool = false
 
 ## Game over / ending reason displayed on the status screen.
 var end_reason_title: String = ""
@@ -220,6 +227,9 @@ const ACHIEVEMENTS: Array[Dictionary] = [
 	{"id": "squeak", "title": "Squeak!", "desc": "Hug your stitched plushie 5 times.", "hidden": true},
 	{"id": "bad_ending", "title": "Bad Ending", "desc": "Reached Ending 1 (kept the plushie).", "hidden": true},
 	{"id": "good_ending", "title": "Good Ending", "desc": "Reached Ending 2 (left it behind).", "hidden": true},
+	{"id": "zen_sorter", "title": "Sorting Master", "desc": "Sort 25 boxes in a single Relax Mode shift.", "hidden": true},
+	{"id": "rush_clear", "title": "Rush Out", "desc": "Beat Rush Mode (20 boxes, 3:30, zero mistakes).", "hidden": true},
+	{"id": "rush_speed", "title": "Rush King", "desc": "Beat Rush Mode in under 2:45.", "hidden": true},
 	{"id": "completionist", "title": "100% Employee", "desc": "Unlock every other achievement.", "hidden": true},
 ]
 
@@ -263,7 +273,7 @@ func _build_ach_toast_ui() -> void:
 	_ach_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ach_panel.visible = false
 	var sb := UIStyle.panel_style(0.96, 12, 0.36)
-	sb.border_color = UIStyle.ACCENT_AMBER
+	sb.border_color = UIStyle.ACCENT_SORT
 	_ach_panel.add_theme_stylebox_override("panel", sb)
 	_ach_layer.add_child(_ach_panel)
 
@@ -272,7 +282,7 @@ func _build_ach_toast_ui() -> void:
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ach_panel.add_child(hb)
 
-	var cup := UIStyle.create_trophy_icon(26.0, UIStyle.ACCENT_AMBER)
+	var cup := UIStyle.create_trophy_icon(26.0, UIStyle.ACCENT_SORT)
 	cup.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(cup)
 
@@ -286,7 +296,7 @@ func _build_ach_toast_ui() -> void:
 	tag.text = "ACHIEVEMENT UNLOCKED"
 	tag.add_theme_font_override("font", UIStyle.slim_font())
 	tag.add_theme_font_size_override("font_size", 11)
-	tag.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+	tag.add_theme_color_override("font_color", UIStyle.ACCENT_SORT)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.add_child(tag)
 
@@ -311,6 +321,16 @@ func is_achievement_unlocked(ach_id: String) -> bool:
 
 
 func unlock_achievement(ach_id: String) -> bool:
+	# Prevent cheating achievements across modes:
+	# Relax unlocks only "zen_sorter"; Rush unlocks only "rush_clear"/"rush_speed";
+	# all other achievements unlock strictly in Story Mode!
+	if ach_id != "completionist":
+		if game_mode == "relax" and ach_id != "zen_sorter":
+			return false
+		if game_mode == "rush" and ach_id != "rush_clear" and ach_id != "rush_speed":
+			return false
+		if game_mode == "story" and (ach_id == "zen_sorter" or ach_id == "rush_clear" or ach_id == "rush_speed"):
+			return false
 	if bool(achievements.get(ach_id, false)):
 		return false
 	var found: Dictionary = {}
@@ -449,14 +469,22 @@ func commit_shift_victory(summary: Dictionary) -> void:
 	vending_stock = clampi(vending_stock - new_candies.size(), 0, MAX_VENDING_STOCK)
 	for c in new_candies:
 		candies_bought.append(c)
+	# Commit shift-found screwdriver & unlocked vents ONLY when clearing the shift!
+	if bool(summary.get("got_screwdriver", false)):
+		has_screwdriver = true
+	if bool(summary.get("vent_a_unlocked", false)):
+		vent_a_unlocked = true
+	if bool(summary.get("vent_b_unlocked", false)):
+		vent_b_unlocked = true
 	last_shift_summary = summary.duplicate(true)
 	last_shift_won = true
 	clear_dream_snapshot()
 
 	if current_night >= MAX_NIGHT:
 		campaign_completed = true
+		modes_unlocked = true
 		end_reason_title = "CONTRACT COMPLETE"
-		end_reason_body = "You survived all 7 nights at Sub-Level 04."
+		end_reason_body = "You survived all 7 nights at Sub-Level 04. Relax & Rush Modes unlocked!"
 		unlock_achievement("finished_contract")
 	else:
 		current_night += 1
@@ -477,6 +505,33 @@ func commit_shift_victory(summary: Dictionary) -> void:
 	save_game()
 
 
+func commit_relax_finish(sorted: int) -> void:
+	# Separate Relax Mode record — never modifies Story wallet, night, or upgrades!
+	if sorted > relax_best_sorted:
+		relax_best_sorted = sorted
+	last_shift_summary = {"mode": "relax", "sorted": sorted, "best_sorted": relax_best_sorted}
+	last_shift_won = true
+	end_reason_title = "SHIFT PAUSED"
+	end_reason_body = "Relax Mode shift logged. Story progress untouched."
+	clear_dream_snapshot()
+	save_game()
+
+
+func commit_rush_victory(time_sec: float, sorted: int) -> void:
+	# Separate Rush Mode record — never modifies Story wallet, night, or upgrades!
+	if rush_best_time <= 0.0 or time_sec < rush_best_time:
+		rush_best_time = time_sec
+	unlock_achievement("rush_clear")
+	if time_sec <= 165.0:
+		unlock_achievement("rush_speed")
+	last_shift_summary = {"mode": "rush", "sorted": sorted, "time_sec": time_sec, "best_time": rush_best_time}
+	last_shift_won = true
+	end_reason_title = "RUSH CLEARED"
+	end_reason_body = "Flawless run. Zero mistakes, beat the clock."
+	clear_dream_snapshot()
+	save_game()
+
+
 func record_shift_failure(title: String, body: String) -> void:
 	clear_dream_snapshot()
 	last_shift_won = false
@@ -492,6 +547,9 @@ func clear_dream_snapshot() -> void:
 	dream_return_events_done.clear()
 	dream_return_vending_spent = 0
 	dream_return_candies.clear()
+	dream_return_got_screwdriver = false
+	dream_return_vent_a = false
+	dream_return_vent_b = false
 
 
 func get_rack_slot_count() -> int:
@@ -670,6 +728,9 @@ func save_game() -> void:
 		"money": money,
 		"total_earned": total_earned,
 		"campaign_completed": campaign_completed,
+		"modes_unlocked": modes_unlocked,
+		"relax_best_sorted": relax_best_sorted,
+		"rush_best_time": rush_best_time,
 		"upgrades": upgrades,
 		"plushie_name": plushie_name,
 		"has_screwdriver": has_screwdriver,
@@ -715,6 +776,9 @@ func load_game() -> void:
 	money = max(0, int(parsed.get("money", 0)))
 	total_earned = max(0, int(parsed.get("total_earned", 0)))
 	campaign_completed = bool(parsed.get("campaign_completed", false))
+	modes_unlocked = bool(parsed.get("modes_unlocked", false)) or campaign_completed
+	relax_best_sorted = int(parsed.get("relax_best_sorted", 0))
+	rush_best_time = float(parsed.get("rush_best_time", 0.0))
 	vending_stock = clampi(int(parsed.get("vending_stock", MAX_VENDING_STOCK)), 0, MAX_VENDING_STOCK)
 	var saved_candies = parsed.get("candies_bought", [])
 	if typeof(saved_candies) == TYPE_ARRAY:

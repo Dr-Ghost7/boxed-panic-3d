@@ -12,13 +12,17 @@ var move_speed: float = 2.40
 var grace_pause: float = 0.0
 var is_enraged: bool = false
 var in_vent_chase: bool = false
+var _approaching_vent: bool = false
+var _vent_entrance: Vector3 = Vector3.ZERO
+var allow_shadow_blink: bool = false  # Only enabled inside Backrooms/Poolrooms — fair in Factory!
 var vent_waypoints: Array[Vector3] = []
-var _vent_speed: float = 2.22
+var _vent_speed: float = 1.78
 
 var _base_speed: float = 2.40
 var _blink_cooldown: float = 5.0
 var _eye_mat: StandardMaterial3D
 var _face_glow: OmniLight3D
+var _aura_mesh: MeshInstance3D
 var _visual: Node3D
 var _torso_pivot: Node3D
 var _head_pivot: Node3D
@@ -74,6 +78,7 @@ func _build_visuals() -> void:
 	else:
 		amat.albedo_color = Color(0, 0, 0, 0.0)
 	aura.material_override = amat
+	_aura_mesh = aura
 	_visual.add_child(aura)
 
 	# Animated hip-pivoted gaunt legs for creepy stalking stride!
@@ -350,44 +355,71 @@ func dismiss() -> void:
 	is_active = false
 	is_enraged = false
 	in_vent_chase = false
+	_approaching_vent = false
 	vent_waypoints.clear()
 	if _visual:
 		_visual.scale = Vector3.ONE
+		_visual.rotation.x = 0.0
+		_visual.position.y = 0.0
+	if _aura_mesh:
+		_aura_mesh.visible = true
 	visible = false
 	if _drone_player:
 		_drone_player.stop()
 
 
-func enter_vent_chase(entrance_pos: Vector3, path_pts: Array[Vector3], crawl_speed: float = 2.22) -> void:
+func enter_vent_chase(entrance_pos: Vector3, path_pts: Array[Vector3], crawl_speed: float = 1.72) -> void:
 	if not is_active or in_vent_chase:
 		return
+	# Walk physically up to the vent entrance first — never teleport!
 	in_vent_chase = true
+	_approaching_vent = true
+	_vent_entrance = entrance_pos
 	vent_waypoints = path_pts.duplicate()
 	_vent_speed = crawl_speed
-	global_position = entrance_pos
-	grace_pause = 2.6  # Audible bone-cracking/folding delay before he squeezes inside!
-	AudioManager.play_sfx_3d("res://assets/sfx/bone_crack.wav", global_position, get_tree().current_scene, 2.5, 36.0, 1.0)
+	grace_pause = 0.0
+
+
+func notify_player_left_vent() -> void:
+	if not in_vent_chase:
+		return
+	# If Jeremy hasn't entered the vent yet, cancel cleanly and stalk normally in the room!
+	# If he IS already inside the duct, DO NOT teleport/phase through walls — force him to
+	# finish crawling all the way out to the exit hatch before standing up!
+	if _approaching_vent:
+		exit_vent_chase()
 
 
 func exit_vent_chase() -> void:
 	if not in_vent_chase:
 		return
 	in_vent_chase = false
+	_approaching_vent = false
 	vent_waypoints.clear()
 	if _visual:
 		_visual.scale = Vector3.ONE
+		_visual.rotation.x = 0.0
+		_visual.position.y = 0.0
+	if _aura_mesh:
+		_aura_mesh.visible = true
 
 
 func tick_jeremy(delta: float, player_pos: Vector3, player_forward: Vector3 = Vector3.FORWARD) -> float:
 	if not is_active:
 		return 0.0
 
-	# Fold/crouch posture smoothly while twisting into & crawling through the vent duct!
-	var target_sy := 0.48 if in_vent_chase else 1.0
-	var target_sxz := 0.88 if in_vent_chase else 1.0
-	_visual.scale = _visual.scale.lerp(Vector3(target_sxz, target_sy, target_sxz), delta * 6.0)
+	# TRUE crawling posture on belly/all-fours inside the vent (NOT a shrunken walking man!)
+	var should_crawl := in_vent_chase and not _approaching_vent
+	var target_pitch := (PI * 0.44) if should_crawl else 0.0
+	var target_vy := 0.36 if should_crawl else 0.0
+	var target_sc := Vector3(0.86, 0.90, 0.86) if should_crawl else Vector3.ONE
+	_visual.rotation.x = lerpf(_visual.rotation.x, target_pitch, delta * 6.5)
+	_visual.position.y = lerpf(_visual.position.y, target_vy, delta * 6.5)
+	_visual.scale = _visual.scale.lerp(target_sc, delta * 6.5)
+	if _aura_mesh:
+		_aura_mesh.visible = not should_crawl
 
-	var stride_rate := (5.8 if is_enraged else 4.9) if grace_pause <= 0.0 else 1.2
+	var stride_rate := (7.4 if should_crawl else (5.8 if is_enraged else 4.9)) if grace_pause <= 0.0 else 1.2
 	_stride_t += delta * stride_rate
 
 	# Sharp unsettling full-body monster twitches (faster when enraged!)
@@ -405,21 +437,37 @@ func tick_jeremy(delta: float, player_pos: Vector3, player_forward: Vector3 = Ve
 		_head_pivot.position.x = lerpf(_head_pivot.position.x, 0.0, delta * 14.0)
 		_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.18, delta * 3.5)
 		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, 0.0, delta * 4.0)
-		_torso_pivot.rotation.z = lerpf(_torso_pivot.rotation.z, sin(_stride_t * 0.5) * 0.06, delta * 5.0)
+		_torso_pivot.rotation.z = lerpf(_torso_pivot.rotation.z, sin(_stride_t * 0.5) * (0.14 if should_crawl else 0.06), delta * 5.0)
 
-	# Creepy asymmetric monster stride & reaching arms!
+	# Lift chin horizontally while crawling so glowing eyes stare straight down the duct!
+	_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -PI * 0.36 if should_crawl else 0.0, delta * 7.0)
+
+	# Crawling lunges vs upright stalking stride!
 	var moving := grace_pause <= 0.0
-	var amp := (0.64 if is_enraged else 0.55) if moving else 0.04
-	_left_leg.rotation.x = sin(_stride_t) * amp
-	_right_leg.rotation.x = -sin(_stride_t) * amp
-	_torso_pivot.position.y = 1.38 + abs(sin(_stride_t)) * (0.11 if moving else 0.02)
-
-	# Long clawed arms swing forward & jerk slightly while chasing
-	var arm_reach := (-0.65 if is_enraged else -0.48) if moving else -0.05
-	_left_arm.rotation.x = arm_reach + sin(_stride_t + 0.4) * (0.56 if moving else 0.08)
-	_right_arm.rotation.x = arm_reach - sin(_stride_t + 0.9) * (0.60 if moving else 0.08)
-	_left_arm.rotation.z = 0.08 + sin(_stride_t * 1.4) * 0.14
-	_right_arm.rotation.z = -0.08 - sin(_stride_t * 1.3) * 0.14
+	if should_crawl:
+		var c_amp := 0.78 if moving else 0.10
+		_left_leg.rotation.x = sin(_stride_t) * c_amp
+		_right_leg.rotation.x = -sin(_stride_t) * c_amp
+		_left_leg.rotation.z = -0.22
+		_right_leg.rotation.z = 0.22
+		_torso_pivot.position.y = 1.38 + sin(_stride_t * 2.0) * 0.04
+		# Long clawed arms reach forward ahead of his head & pull himself down the duct!
+		_left_arm.rotation.x = -1.65 + sin(_stride_t) * (0.62 if moving else 0.06)
+		_right_arm.rotation.x = -1.65 - sin(_stride_t) * (0.62 if moving else 0.06)
+		_left_arm.rotation.z = 0.24
+		_right_arm.rotation.z = -0.24
+	else:
+		var amp := (0.64 if is_enraged else 0.55) if moving else 0.04
+		_left_leg.rotation.x = sin(_stride_t) * amp
+		_right_leg.rotation.x = -sin(_stride_t) * amp
+		_left_leg.rotation.z = lerpf(_left_leg.rotation.z, 0.0, delta * 6.0)
+		_right_leg.rotation.z = lerpf(_right_leg.rotation.z, 0.0, delta * 6.0)
+		_torso_pivot.position.y = 1.38 + abs(sin(_stride_t)) * (0.11 if moving else 0.02)
+		var arm_reach := (-0.65 if is_enraged else -0.48) if moving else -0.05
+		_left_arm.rotation.x = arm_reach + sin(_stride_t + 0.4) * (0.56 if moving else 0.08)
+		_right_arm.rotation.x = arm_reach - sin(_stride_t + 0.9) * (0.60 if moving else 0.08)
+		_left_arm.rotation.z = 0.08 + sin(_stride_t * 1.4) * 0.14
+		_right_arm.rotation.z = -0.08 - sin(_stride_t * 1.3) * 0.14
 
 	var target := Vector3(player_pos.x, global_position.y, player_pos.z)
 	var diff := target - global_position
@@ -435,57 +483,96 @@ func tick_jeremy(delta: float, player_pos: Vector3, player_forward: Vector3 = Ve
 			_head_pivot.rotation.z = cos(Time.get_ticks_msec() * 0.05) * 0.48
 		return clampf(1.0 - (dist / 16.0), 0.0, 0.75)
 
-	# Inside the crawlspace vent: follow exact duct waypoints at brisk chase speed!
+	# Inside / approaching the crawlspace vent!
 	if in_vent_chase:
+		var p_in_duct := (player_pos.x < -20.0 or player_pos.x > 20.0 or player_pos.z > 8.1)
+		if _approaching_vent:
+			var ent_flat := Vector3(_vent_entrance.x, global_position.y, _vent_entrance.z)
+			var ediff := ent_flat - global_position
+			ediff.y = 0.0
+			var edist := ediff.length()
+			if edist < 0.95:
+				_approaching_vent = false
+				global_position = ent_flat
+				grace_pause = 2.8  # Bone-folding squeeze pause right at the hatch!
+				AudioManager.play_sfx_3d("res://assets/sfx/bone_crack.wav", global_position, get_tree().current_scene, 2.5, 36.0, 1.0)
+				return clampf(1.0 - (dist / 16.0), 0.0, 0.85)
+			var approach_spd := maxf(move_speed, 2.95)
+			look_at(global_position + ediff.normalized(), Vector3.UP)
+			global_position += ediff.normalized() * approach_spd * delta
+			_step_timer -= delta
+			if _step_timer <= 0.0:
+				_step_timer = 0.50
+				AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -5.5, 24.0, 1.06)
+			# NEVER catch a player who is already inside the vent before Jeremy crawls in!
+			if (not p_in_duct) and dist < 1.15:
+				dismiss()
+				emit_signal("touched_player")
+				return 1.0
+			return clampf(1.0 - (dist / 16.0), 0.0, 0.85)
+
 		var chase_target := Vector3(player_pos.x, global_position.y, player_pos.z)
 		if not vent_waypoints.is_empty():
 			var wp := vent_waypoints[0]
 			var flat_wp := Vector3(wp.x, global_position.y, wp.z)
-			if global_position.distance_to(flat_wp) < 0.75:
+			if global_position.distance_to(flat_wp) < 0.28:
 				vent_waypoints.pop_front()
 			else:
 				chase_target = flat_wp
+		else:
+			# Physically crawled ALL the way out the exit hatch — stand back up cleanly!
+			exit_vent_chase()
+			grace_pause = 0.95
+			AudioManager.play_sfx_3d("res://assets/sfx/vent_slam.wav", global_position, get_tree().current_scene, -3.0, 24.0, 0.90)
+			return clampf(1.0 - (dist / 15.0), 0.0, 0.85)
 		var wdiff := chase_target - global_position
 		wdiff.y = 0.0
 		if wdiff.length() > 0.05:
 			look_at(global_position + wdiff.normalized(), Vector3.UP)
 			global_position += wdiff.normalized() * _vent_speed * delta
+		# Keep Jeremy dead-center in the South run lane (z = 9.20) so he never hugs the North wall!
+		if abs(global_position.x) < 20.6 and global_position.z > 8.4:
+			global_position.z = lerpf(global_position.z, 9.20, delta * 8.0)
+		elif abs(global_position.x) >= 20.6 and global_position.z < 8.7:
+			var leg_x := -21.40 if global_position.x < 0.0 else 21.40
+			global_position.x = lerpf(global_position.x, leg_x, delta * 8.0)
 		_step_timer -= delta
 		if _step_timer <= 0.0 and dist > 1.0:
-			_step_timer = 0.44
+			_step_timer = 0.46
 			AudioManager.play_sfx_3d("res://assets/sfx/vent_slam.wav", global_position, get_tree().current_scene, -11.0, 26.0, randf_range(1.3, 1.7))
-		if dist < 1.38:
+		# Only catch player if player is ALSO inside the duct (never through solid walls!)
+		if p_in_duct and dist < 1.24:
 			dismiss()
 			emit_signal("touched_player")
 			return 1.0
 		return clampf(1.0 - (dist / 14.0), 0.0, 1.0)
 
-	# Fair off-screen shadow blink: if the player sprints far ahead across the factory
-	# and isn't looking at Jeremy, he re-manifests closer behind/flanking them!
-	_blink_cooldown -= delta
-	var max_leash := 11.5 if is_enraged else 14.5
-	if _blink_cooldown <= 0.0 and dist > max_leash:
-		var flat_fwd := Vector3(player_forward.x, 0.0, player_forward.z)
-		if flat_fwd.length() > 0.01:
-			flat_fwd = flat_fwd.normalized()
-		else:
-			flat_fwd = Vector3.FORWARD
-		var to_jeremy := (global_position - player_pos)
-		to_jeremy.y = 0.0
-		var dot_view := flat_fwd.dot(to_jeremy.normalized()) if to_jeremy.length() > 0.01 else -1.0
-		if dot_view < 0.35:
-			var side := flat_fwd.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
-			var dest := player_pos - flat_fwd * randf_range(7.2, 9.2) + side * randf_range(1.2, 2.8)
-			dest.x = clampf(dest.x, -18.2, 18.2)
-			dest.z = clampf(dest.z, -4.4, 4.4)
-			dest.y = 0.0
-			global_position = dest
-			_blink_cooldown = 4.2 if is_enraged else 6.2
-			AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -5.0, 26.0, 0.62)
-			diff = target - global_position
-			dist = diff.length()
-			if dist > 0.05:
-				look_at(target, Vector3.UP)
+	# Off-screen shadow blink ONLY when enabled (Backrooms/Poolrooms — NOT in Factory!)
+	if allow_shadow_blink:
+		_blink_cooldown -= delta
+		var max_leash := 11.5 if is_enraged else 14.5
+		if _blink_cooldown <= 0.0 and dist > max_leash:
+			var flat_fwd := Vector3(player_forward.x, 0.0, player_forward.z)
+			if flat_fwd.length() > 0.01:
+				flat_fwd = flat_fwd.normalized()
+			else:
+				flat_fwd = Vector3.FORWARD
+			var to_jeremy := (global_position - player_pos)
+			to_jeremy.y = 0.0
+			var dot_view := flat_fwd.dot(to_jeremy.normalized()) if to_jeremy.length() > 0.01 else -1.0
+			if dot_view < 0.35:
+				var side := flat_fwd.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+				var dest := player_pos - flat_fwd * randf_range(7.2, 9.2) + side * randf_range(1.2, 2.8)
+				dest.x = clampf(dest.x, -18.2, 18.2)
+				dest.z = clampf(dest.z, -4.4, 4.4)
+				dest.y = 0.0
+				global_position = dest
+				_blink_cooldown = 4.2 if is_enraged else 6.2
+				AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -5.0, 26.0, 0.62)
+				diff = target - global_position
+				dist = diff.length()
+				if dist > 0.05:
+					look_at(target, Vector3.UP)
 
 	if dist > 0.05:
 		var lunge_boost := 0.62 if is_enraged else 0.50

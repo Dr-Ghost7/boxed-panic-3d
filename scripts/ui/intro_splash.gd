@@ -75,7 +75,7 @@ func _ready() -> void:
 	_title_wrap.add_child(_title_main)
 
 	_rule = ColorRect.new()
-	_rule.color = Color(UIStyle.ACCENT_AMBER.r, UIStyle.ACCENT_AMBER.g, UIStyle.ACCENT_AMBER.b, 0.78)
+	_rule.color = Color(UIStyle.ACCENT_SORT.r, UIStyle.ACCENT_SORT.g, UIStyle.ACCENT_SORT.b, 0.86)
 	_rule.custom_minimum_size = Vector2(0, 1)
 	_rule.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_title_box.add_child(_rule)
@@ -85,7 +85,7 @@ func _ready() -> void:
 	_sub_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_sub_lbl.add_theme_font_override("font", UIStyle.slim_font())
 	_sub_lbl.add_theme_font_size_override("font_size", 14)
-	_sub_lbl.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+	_sub_lbl.add_theme_color_override("font_color", UIStyle.ACCENT_BONE)
 	_sub_lbl.modulate.a = 0.0
 	_title_box.add_child(_sub_lbl)
 

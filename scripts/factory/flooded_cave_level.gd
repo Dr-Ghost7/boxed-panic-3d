@@ -7,20 +7,21 @@ extends Node3D
 
 var player: PlayerController
 var jeremy: JeremyMonster
+var hud: GameHUD
+var is_paused: bool = false
 var _closing: bool = false
 var _splash_timer: float = 0.0
 var _step_pulse: float = 1.0
 var _water_mat: ShaderMaterial
 var _flicker_lights: Array[OmniLight3D] = []
-var _prompt_label: Label
 
 
 func _ready() -> void:
 	_setup_env()
 	_build_school()
 	_spawn_entities()
-	AudioManager.stop_music()
-	AudioManager.play_ambience_buffered("res://assets/sfx/dream_hum.wav", -11.0, 0.45, 0.75)
+	AudioManager.play_music_buffered(AudioManager.BACKROOMS_CHASE_MUSIC, -1.5, 0.15, 0.55)
+	AudioManager.play_ambience_buffered("res://assets/audio/bulb_hum.mp3", -13.0, 0.35, 0.65)
 
 
 func _setup_env() -> void:
@@ -409,39 +410,49 @@ func _spawn_entities() -> void:
 
 	jeremy = JeremyMonster.new()
 	add_child(jeremy)
+	jeremy.allow_shadow_blink = true
 	jeremy.summon(Vector3(0, 0, 14.0), 2.55, 2.6)
 	jeremy.touched_player.connect(_on_caught_in_school)
 
-	var cl := CanvasLayer.new()
-	add_child(cl)
-	var top := Label.new()
-	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top.offset_top = 48
-	top.offset_bottom = 94
-	top.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	top.text = "GET OUT"
-	top.add_theme_font_size_override("font_size", 24)
-	top.add_theme_color_override("font_color", Color(0.82, 0.92, 0.96, 0.88))
-	cl.add_child(top)
-	_prompt_label = Label.new()
-	_prompt_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_prompt_label.offset_left = 120
-	_prompt_label.offset_right = -120
-	_prompt_label.offset_top = -56
-	_prompt_label.offset_bottom = -28
-	_prompt_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_label.add_theme_font_override("font", UIStyle.slim_font())
-	_prompt_label.add_theme_font_size_override("font_size", 15)
-	_prompt_label.add_theme_color_override("font_color", Color(0.92, 0.96, 0.98))
-	_prompt_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.92))
-	_prompt_label.add_theme_constant_override("outline_size", 3)
-	cl.add_child(_prompt_label)
+	hud = GameHUD.new()
+	add_child(hud)
+	hud.set_minimal_mode(true)
+	hud.show_toast("GET OUT", 3.5)
+	hud.resume_requested.connect(_toggle_pause)
+	hud.restart_night_requested.connect(func():
+		get_tree().paused = false
+		GameState.clear_dream_snapshot()
+		AudioManager.stop_ambience()
+		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	hud.return_menu_requested.connect(func():
+		get_tree().paused = false
+		GameState.clear_dream_snapshot()
+		AudioManager.stop_ambience()
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	)
 
-	player.interaction_changed.connect(func(txt: String): _prompt_label.text = txt)
+	player.interaction_changed.connect(func(txt: String): hud.set_prompt(txt))
 	player.interacted_target.connect(func(target: Node, hb: BoxItem):
 		if target is Interactable:
 			(target as Interactable).trigger(hb)
 	)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause") and not _closing and not is_paused:
+		_toggle_pause()
+		get_viewport().set_input_as_handled()
+
+
+func _toggle_pause() -> void:
+	is_paused = not is_paused
+	get_tree().paused = is_paused
+	hud.set_paused(is_paused)
+	if is_paused:
+		player.release_mouse()
+	else:
+		player.capture_mouse()
 
 
 func _exit_school() -> void:
@@ -457,9 +468,10 @@ func _exit_school() -> void:
 
 
 func _process(delta: float) -> void:
-	if _closing:
+	if _closing or is_paused:
 		return
 	var prox := jeremy.tick_jeremy(delta, player.global_position)
+	hud.set_danger_level(prox)
 	player.add_shake(prox * 0.015)
 
 	# Drive real expanding footstep ripples on the water shader!
@@ -488,9 +500,10 @@ func _on_caught_in_school() -> void:
 	_closing = true
 	player.controls_locked = true
 	player.release_mouse()
+	player.add_shake(0.22)
 	AudioManager.stop_ambience()
-	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
+	hud.trigger_death_glitch("DROWNED", 1.25)
 	GameState.unlock_achievement("no_stamina")
 	GameState.record_shift_failure("DROWNED", "The water didn't stop rising.")
-	await get_tree().create_timer(0.75).timeout
+	await get_tree().create_timer(1.28).timeout
 	get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")

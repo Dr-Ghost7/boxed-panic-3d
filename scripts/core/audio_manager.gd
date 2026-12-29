@@ -16,6 +16,8 @@ var _amb_req_id: int = 0
 
 const MENU_MUSIC := "res://assets/audio/BoxedPanic Mainmenu.mp3"
 const INGAME_MUSIC := "res://assets/audio/Ingame.mp3"
+const BLACKOUT_MUSIC := "res://assets/audio/blackout_beepbox.mp3"
+const BACKROOMS_CHASE_MUSIC := "res://assets/audio/backrooms_beepbox.mp3"
 const ACCEPT_SFX := "res://assets/audio/Accept.mp3"
 const REJECT_SFX := "res://assets/audio/Reject.mp3"
 const CHUTE_LURKER_SFX := "res://assets/audio/ChutekLurker.mp3"
@@ -68,6 +70,10 @@ func play_music(path: String, volume_db: float = -4.0) -> void:
 	var stream := load_sound(path)
 	if not stream:
 		return
+	if stream is AudioStreamWAV:
+		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		(stream as AudioStreamWAV).loop_begin = 0
+		(stream as AudioStreamWAV).loop_end = int((stream as AudioStreamWAV).get_length() * (stream as AudioStreamWAV).mix_rate)
 	_current_music_path = path
 	_music_player.stream = stream
 	_music_player.volume_db = final_db
@@ -98,6 +104,10 @@ func play_music_buffered(path: String, volume_db: float = -4.0, delay_sec: float
 	var stream := load_sound(path)
 	if not stream:
 		return
+	if stream is AudioStreamWAV:
+		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		(stream as AudioStreamWAV).loop_begin = 0
+		(stream as AudioStreamWAV).loop_end = int((stream as AudioStreamWAV).get_length() * (stream as AudioStreamWAV).mix_rate)
 	_current_music_path = path
 	_music_player.stream = stream
 	var target_db := _target_music_db()

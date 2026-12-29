@@ -58,7 +58,8 @@ func _ready() -> void:
 		body.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
 	vb.add_child(body)
 
-	if not GameState.last_shift_won:
+	var is_mode_run := (GameState.game_mode == "relax" or GameState.game_mode == "rush")
+	if not GameState.last_shift_won and not is_mode_run:
 		var err_tag := Label.new()
 		err_tag.text = "Shift reset to 22:00."
 		err_tag.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
@@ -73,27 +74,37 @@ func _ready() -> void:
 
 	if GameState.last_shift_won and not GameState.last_shift_summary.is_empty():
 		var s := GameState.last_shift_summary
-		var stats_box := PanelContainer.new()
-		var ssb := UIStyle.panel_style(0.75, 10, 0.12)
-		ssb.bg_color = Color(0.08, 0.084, 0.092, 0.90)
-		stats_box.add_theme_stylebox_override("panel", ssb)
-		vb.add_child(stats_box)
-
+		vb.add_child(UIStyle.hairline_divider(0.18))
+		var pairs: Array = []
+		if GameState.game_mode == "relax":
+			pairs = [
+				["SORTED", "%d" % int(s.get("sorted", 0))],
+				["BEST", "%d" % int(s.get("best_sorted", 0))],
+			]
+		elif GameState.game_mode == "rush":
+			var ts := float(s.get("time_sec", 0.0))
+			var bt := float(s.get("best_time", 0.0))
+			pairs = [
+				["TIME", "%d:%02d" % [int(ts) / 60, int(ts) % 60]],
+				["BEST TIME", "%d:%02d" % [int(bt) / 60, int(bt) % 60]],
+			]
+		else:
+			pairs = [
+				["SORTED", "%d / %d" % [int(s.get("sorted", 0)), int(s.get("quota", 0))]],
+				["GROSS PAY", "$%d" % int(s.get("gross_pay", 0))],
+				["PENALTIES", "-$%d" % int(s.get("penalties", 0))],
+				["NET PAY", "$%d" % int(s.get("net_pay", 0))],
+			]
 		var sg := GridContainer.new()
-		sg.columns = 4
+		sg.columns = pairs.size()
+		sg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sg.add_theme_constant_override("h_separation", 24)
-		sg.add_theme_constant_override("v_separation", 6)
-		stats_box.add_child(sg)
-
-		var pairs := [
-			["SORTED", "%d / %d" % [int(s.get("sorted", 0)), int(s.get("quota", 0))]],
-			["GROSS PAY", "$%d" % int(s.get("gross_pay", 0))],
-			["PENALTIES", "-$%d" % int(s.get("penalties", 0))],
-			["NET PAY", "$%d" % int(s.get("net_pay", 0))],
-		]
+		sg.add_theme_constant_override("v_separation", 2)
+		vb.add_child(sg)
 		for p in pairs:
 			var k := Label.new()
 			k.text = p[0]
+			k.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			k.add_theme_font_override("font", UIStyle.slim_font())
 			k.add_theme_font_size_override("font_size", 12)
 			k.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
@@ -102,20 +113,23 @@ func _ready() -> void:
 		for p in pairs:
 			var v := Label.new()
 			v.text = p[1]
-			v.add_theme_font_override("font", UIStyle.slim_font())
-			v.add_theme_font_size_override("font_size", 19)
-			v.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER if p[0] == "NET PAY" else UIStyle.TEXT_PRIMARY)
+			v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			v.add_theme_font_override("font", UIStyle.mono_font())
+			v.add_theme_font_size_override("font_size", 28)
+			v.add_theme_color_override("font_color", UIStyle.ACCENT_BONE if (p[0] == "NET PAY" or p[0] == "BEST" or p[0] == "BEST TIME") else UIStyle.TEXT_PRIMARY)
 			v.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 			sg.add_child(v)
+		vb.add_child(UIStyle.hairline_divider(0.18))
 
 	_cash_label = Label.new()
 	_cash_label.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_cash_label.add_theme_font_override("font", UIStyle.slim_font())
 	_cash_label.add_theme_font_size_override("font_size", 19)
-	_cash_label.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+	_cash_label.add_theme_color_override("font_color", UIStyle.ACCENT_BONE)
+	_cash_label.visible = not is_mode_run
 	vb.add_child(_cash_label)
 
-	if GameState.last_shift_won and not GameState.campaign_completed:
+	if GameState.last_shift_won and not GameState.campaign_completed and not is_mode_run:
 		var shop_hdr := Label.new()
 		shop_hdr.text = "SHOP"
 		shop_hdr.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
@@ -143,7 +157,16 @@ func _ready() -> void:
 	row.add_theme_constant_override("separation", 14)
 	vb.add_child(row)
 
-	if GameState.campaign_completed and GameState.last_shift_won:
+	if is_mode_run:
+		var btn_again := Button.new()
+		btn_again.text = "PLAY AGAIN" if GameState.last_shift_won else "RETRY"
+		UIStyle.style_button(btn_again, false, 15, Vector2(190, 42))
+		btn_again.pressed.connect(func():
+			GameState.clear_dream_snapshot()
+			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+		)
+		row.add_child(btn_again)
+	elif GameState.campaign_completed and GameState.last_shift_won:
 		var btn_replay := Button.new()
 		btn_replay.text = "NEW SHIFT"
 		UIStyle.style_button(btn_replay, false, 15, Vector2(190, 42))

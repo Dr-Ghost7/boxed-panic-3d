@@ -17,7 +17,8 @@ const BORDER_HAIRLINE := Color(0.90, 0.88, 0.83, 0.18)
 const BORDER_PANEL := Color(0.90, 0.88, 0.83, 0.24)
 const BORDER_HOVER := Color(0.92, 0.91, 0.87, 0.92)
 
-const ACCENT_AMBER := Color(0.84, 0.67, 0.30)
+const ACCENT_SORT := Color(0.78, 0.22, 0.20)   # S.O.R.T. logo oxblood crimson (#c73833)
+const ACCENT_BONE := Color(0.812, 0.773, 0.678) # S.O.R.T. logo parchment bone (#cfc5ad)
 
 static var _cached_slim: Font
 static var _cached_body: Font
@@ -67,13 +68,16 @@ static func hand_font() -> Font:
 	return _cached_hand
 
 
-static func panel_style(alpha: float = 0.93, pad: int = 24, border_alpha: float = 0.24) -> StyleBoxFlat:
+static func panel_style(alpha: float = 0.94, pad: int = 24, border_alpha: float = 0.24) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(BG_PANEL.r, BG_PANEL.g, BG_PANEL.b, alpha)
-	sb.border_color = Color(0.90, 0.88, 0.83, border_alpha)
-	sb.set_border_width_all(1)
+	sb.bg_color = Color(0.056, 0.054, 0.050, alpha)
+	sb.border_color = Color(0.86, 0.82, 0.74, border_alpha)
+	sb.border_width_top = 2
+	sb.border_width_left = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
 	sb.set_content_margin_all(pad)
-	sb.set_corner_radius_all(2)
+	sb.set_corner_radius_all(0)
 	return sb
 
 
@@ -92,14 +96,17 @@ static func style_button(b: Button, left_align: bool = false, font_size: int = 1
 	b.add_theme_color_override("font_disabled_color", TEXT_MUTED)
 
 	var norm := StyleBoxFlat.new()
-	norm.bg_color = BG_BTN
-	norm.border_color = BORDER_HAIRLINE
-	norm.set_border_width_all(1)
+	norm.bg_color = Color(0.095, 0.093, 0.086, 0.94)
+	norm.border_color = Color(0.86, 0.82, 0.74, 0.20)
+	norm.border_width_left = 2
+	norm.border_width_top = 0
+	norm.border_width_right = 0
+	norm.border_width_bottom = 1
 	norm.content_margin_left = 18 if left_align else 14
 	norm.content_margin_right = 14
 	norm.content_margin_top = 8
 	norm.content_margin_bottom = 8
-	norm.set_corner_radius_all(2)
+	norm.set_corner_radius_all(0)
 	b.add_theme_stylebox_override("normal", norm)
 
 	var hov := norm.duplicate() as StyleBoxFlat
@@ -137,7 +144,7 @@ static func style_slider(sl: HSlider) -> void:
 	sl.add_theme_stylebox_override("grabber_area", fill)
 
 	var fill_h := fill.duplicate() as StyleBoxFlat
-	fill_h.bg_color = ACCENT_AMBER
+	fill_h.bg_color = ACCENT_SORT
 	sl.add_theme_stylebox_override("grabber_area_highlight", fill_h)
 
 
@@ -152,27 +159,35 @@ static func hairline_divider(alpha: float = 0.14) -> ColorRect:
 static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", 4)
 	for pair in [["utility", "UTILITY"], ["decor", "DECOR"]]:
 		var key: String = pair[0]
 		var label_txt: String = pair[1]
 		var is_active := (key == active_tab)
 		var b := Button.new()
 		b.text = label_txt
-		style_button(b, false, 14, Vector2(150, 34))
+		style_button(b, false, 15, Vector2(160, 34))
 		if is_active:
 			var act := StyleBoxFlat.new()
-			act.bg_color = BG_BTN_HOVER
-			act.border_color = BORDER_HOVER
-			act.set_border_width_all(1)
-			act.content_margin_left = 14
-			act.content_margin_right = 14
-			act.content_margin_top = 6
-			act.content_margin_bottom = 6
-			act.set_corner_radius_all(2)
+			act.bg_color = Color(0.88, 0.84, 0.76, 0.96)
+			act.border_width_bottom = 2
+			act.border_color = ACCENT_SORT
+			act.content_margin_left = 14; act.content_margin_right = 14
+			act.content_margin_top = 6; act.content_margin_bottom = 6
+			act.set_corner_radius_all(0)
 			b.add_theme_stylebox_override("normal", act)
 			b.add_theme_color_override("font_color", TEXT_DARK)
 			b.add_theme_color_override("font_focus_color", TEXT_DARK)
+		else:
+			var inact := StyleBoxFlat.new()
+			inact.bg_color = Color(0.08, 0.078, 0.074, 0.0)
+			inact.border_width_bottom = 1
+			inact.border_color = Color(0.86, 0.82, 0.74, 0.16)
+			inact.content_margin_left = 14; inact.content_margin_right = 14
+			inact.content_margin_top = 6; inact.content_margin_bottom = 6
+			inact.set_corner_radius_all(0)
+			b.add_theme_stylebox_override("normal", inact)
+			b.add_theme_color_override("font_color", TEXT_MUTED)
 		var k_copy := key
 		b.pressed.connect(func():
 			if on_select.is_valid():
@@ -184,50 +199,44 @@ static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxCont
 
 static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int, can_afford: bool, on_buy: Callable, extra_action_text: String = "", on_extra: Callable = Callable()) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(236, 114)
+	pc.custom_minimum_size = Vector2(236, 110)
 	var is_owned := (cost < 0)
+	# Sharp industrial requisition slab: zero rounded corners, left status stripe only (no nested 4-sided boxes!)
 	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.068, 0.071, 0.078, 0.94) if is_owned else Color(0.088, 0.092, 0.100, 0.96)
-	psb.border_color = Color(0.90, 0.88, 0.83, 0.08 if is_owned else (0.28 if can_afford else 0.13))
-	psb.set_border_width_all(1)
-	psb.set_content_margin_all(11)
-	psb.set_corner_radius_all(2)
+	psb.bg_color = Color(0.070, 0.068, 0.064, 0.90) if is_owned else Color(0.098, 0.095, 0.088, 0.96)
+	psb.border_width_left = 3
+	psb.border_width_top = 0
+	psb.border_width_right = 0
+	psb.border_width_bottom = 1
+	psb.border_color = Color(0.32, 0.31, 0.28, 0.55) if is_owned else (ACCENT_SORT if can_afford else Color(0.45, 0.43, 0.38, 0.35))
+	psb.set_content_margin_all(12)
+	psb.set_corner_radius_all(0)
 	pc.add_theme_stylebox_override("panel", psb)
 
 	var ivb := VBoxContainer.new()
-	ivb.add_theme_constant_override("separation", 6)
+	ivb.add_theme_constant_override("separation", 5)
 	pc.add_child(ivb)
 
-	# Header: Item title (left) + minimal square level pips (right)
+	# Header: Item title (left) + raw monospace level mark [1/2] (right)
 	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 8)
+	hdr.add_theme_constant_override("separation", 6)
 	ivb.add_child(hdr)
 
 	var nm := Label.new()
-	nm.text = str(item["name"])
+	nm.text = str(item["name"]).to_upper()
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.add_theme_font_override("font", slim_font())
-	nm.add_theme_font_size_override("font_size", 15)
+	nm.add_theme_font_size_override("font_size", 16)
 	nm.add_theme_color_override("font_color", TEXT_MUTED if is_owned else TEXT_PRIMARY)
 	hdr.add_child(nm)
 
-	var pips := HBoxContainer.new()
-	pips.add_theme_constant_override("separation", 4)
-	pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hdr.add_child(pips)
-	for i in range(max_lvl):
-		var pip := Panel.new()
-		pip.custom_minimum_size = Vector2(7, 7)
-		var pip_sb := StyleBoxFlat.new()
-		if i < lvl:
-			pip_sb.bg_color = Color(ACCENT_AMBER.r, ACCENT_AMBER.g, ACCENT_AMBER.b, 0.85 if not is_owned else 0.45)
-			pip_sb.border_width_left = 0; pip_sb.border_width_right = 0; pip_sb.border_width_top = 0; pip_sb.border_width_bottom = 0
-		else:
-			pip_sb.bg_color = Color(0, 0, 0, 0)
-			pip_sb.border_color = Color(0.90, 0.88, 0.83, 0.28)
-			pip_sb.set_border_width_all(1)
-		pip.add_theme_stylebox_override("panel", pip_sb)
-		pips.add_child(pip)
+	if max_lvl > 1:
+		var lv := Label.new()
+		lv.text = "[%d/%d]" % [lvl, max_lvl]
+		lv.add_theme_font_override("font", mono_font())
+		lv.add_theme_font_size_override("font_size", 18)
+		lv.add_theme_color_override("font_color", ACCENT_BONE if lvl > 0 else TEXT_MUTED)
+		hdr.add_child(lv)
 
 	# Short description
 	var ds := Label.new()
@@ -236,34 +245,32 @@ static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int,
 	ds.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	ds.add_theme_font_override("font", body_font())
 	ds.add_theme_font_size_override("font_size", 12)
-	ds.add_theme_color_override("font_color", Color(0.46, 0.46, 0.44) if is_owned else TEXT_MUTED)
+	ds.add_theme_color_override("font_color", Color(0.45, 0.44, 0.40) if is_owned else Color(0.66, 0.64, 0.59))
 	ivb.add_child(ds)
-
-	# Subtle hairline rule above action button
-	ivb.add_child(hairline_divider(0.08 if is_owned else 0.14))
 
 	if is_owned:
 		if extra_action_text != "" and on_extra.is_valid():
 			var ebtn := Button.new()
 			ebtn.text = extra_action_text
-			style_button(ebtn, false, 13, Vector2(0, 32))
+			style_button(ebtn, false, 13, Vector2(0, 30))
 			ebtn.pressed.connect(on_extra)
 			ivb.add_child(ebtn)
 		else:
 			var owned_lbl := Label.new()
-			owned_lbl.text = "OWNED"
-			owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-			owned_lbl.custom_minimum_size = Vector2(0, 32)
+			owned_lbl.text = "— ACQUIRED —"
+			owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+			owned_lbl.custom_minimum_size = Vector2(0, 28)
 			owned_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
-			owned_lbl.add_theme_font_override("font", slim_font())
-			owned_lbl.add_theme_font_size_override("font_size", 13)
-			owned_lbl.add_theme_color_override("font_color", Color(0.44, 0.44, 0.42))
+			owned_lbl.add_theme_font_override("font", mono_font())
+			owned_lbl.add_theme_font_size_override("font_size", 19)
+			owned_lbl.add_theme_color_override("font_color", Color(0.46, 0.44, 0.40))
 			ivb.add_child(owned_lbl)
 	else:
 		var btn := Button.new()
-		btn.text = "$%d" % cost
+		btn.text = "BUY   $%d" % cost
 		btn.disabled = not can_afford
-		style_button(btn, false, 14, Vector2(0, 32))
+		style_button(btn, false, 16, Vector2(0, 30))
+		btn.add_theme_font_override("font", mono_font())
 		if on_buy.is_valid():
 			btn.pressed.connect(on_buy)
 		ivb.add_child(btn)
@@ -350,7 +357,7 @@ static func open_plushie_name_modal(parent: Node, on_done: Callable = Callable()
 
 
 class TrophyIcon extends Control:
-	var icon_color: Color = Color(0.84, 0.67, 0.30)
+	var icon_color: Color = Color(0.78, 0.22, 0.20)
 
 	func _draw() -> void:
 		var w := size.x
@@ -376,13 +383,75 @@ class TrophyIcon extends Control:
 		draw_rect(Rect2(w * 0.28, h * 0.76, w * 0.44, h * 0.12), c)
 
 
-static func create_trophy_icon(sz: float, col: Color = ACCENT_AMBER) -> Control:
+static func create_trophy_icon(sz: float, col: Color = ACCENT_SORT) -> Control:
 	var t := TrophyIcon.new()
 	t.custom_minimum_size = Vector2(sz, sz)
 	t.size = Vector2(sz, sz)
 	t.icon_color = col
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
+
+
+class GearIcon extends Control:
+	var gear_kind: String = "gloves"
+	var tier_label: String = ""
+	var icon_color: Color = Color(0.88, 0.85, 0.78, 0.90)
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		var c := icon_color
+		match gear_kind:
+			"gloves":
+				# Minimal gauntlet/mitten silhouette
+				draw_rect(Rect2(w*0.28, h*0.42, w*0.44, h*0.42), c, false, 2.0)
+				draw_line(Vector2(w*0.30, h*0.42), Vector2(w*0.30, h*0.20), c, 2.0)
+				draw_line(Vector2(w*0.43, h*0.42), Vector2(w*0.43, h*0.16), c, 2.0)
+				draw_line(Vector2(w*0.56, h*0.42), Vector2(w*0.56, h*0.18), c, 2.0)
+				draw_line(Vector2(w*0.69, h*0.42), Vector2(w*0.69, h*0.24), c, 2.0)
+				draw_line(Vector2(w*0.28, h*0.62), Vector2(w*0.16, h*0.48), c, 2.2)
+			"straps":
+				# Shoulder-harness X straps icon
+				draw_line(Vector2(w*0.20, h*0.16), Vector2(w*0.80, h*0.84), c, 2.6)
+				draw_line(Vector2(w*0.80, h*0.16), Vector2(w*0.20, h*0.84), c, 2.6)
+				draw_rect(Rect2(w*0.38, h*0.38, w*0.24, h*0.24), c, false, 2.0)
+			"light":
+				# Flashlight + beam cone icon
+				draw_rect(Rect2(w*0.14, h*0.38, w*0.34, h*0.24), c, false, 2.0)
+				draw_line(Vector2(w*0.48, h*0.36), Vector2(w*0.86, h*0.20), c, 1.8)
+				draw_line(Vector2(w*0.48, h*0.64), Vector2(w*0.86, h*0.80), c, 1.8)
+				draw_line(Vector2(w*0.56, h*0.50), Vector2(w*0.84, h*0.50), c, 1.5)
+			"wrench":
+				# Wrench shaft + angled head
+				draw_line(Vector2(w*0.22, h*0.78), Vector2(w*0.64, h*0.36), c, 3.0)
+				draw_arc(Vector2(w*0.70, h*0.30), w*0.16, 0.35, 5.2, 12, c, 2.2)
+			"boots":
+				# Heavy boot silhouette
+				var pts := PackedVector2Array([
+					Vector2(w*0.26, h*0.20),
+					Vector2(w*0.52, h*0.20),
+					Vector2(w*0.52, h*0.58),
+					Vector2(w*0.82, h*0.64),
+					Vector2(w*0.82, h*0.80),
+					Vector2(w*0.24, h*0.80),
+					Vector2(w*0.26, h*0.20),
+				])
+				draw_polyline(pts, c, 2.2)
+			"screwdriver":
+				# Diagonal Phillips screwdriver silhouette
+				draw_line(Vector2(w*0.18, h*0.82), Vector2(w*0.46, h*0.54), c, 5.0)
+				draw_line(Vector2(w*0.46, h*0.54), Vector2(w*0.82, h*0.18), c, 2.0)
+				draw_line(Vector2(w*0.76, h*0.16), Vector2(w*0.84, h*0.24), c, 2.0)
+
+
+static func create_gear_icon(kind: String, sz: float, col: Color) -> Control:
+	var g := GearIcon.new()
+	g.gear_kind = kind
+	g.custom_minimum_size = Vector2(sz, sz)
+	g.size = Vector2(sz, sz)
+	g.icon_color = col
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return g
 
 
 static func open_achievements_modal(parent: Node) -> void:
@@ -417,7 +486,7 @@ static func open_achievements_modal(parent: Node) -> void:
 	hdr_row.add_theme_constant_override("separation", 12)
 	hdr_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_child(hdr_row)
-	hdr_row.add_child(create_trophy_icon(24.0, ACCENT_AMBER))
+	hdr_row.add_child(create_trophy_icon(24.0, ACCENT_SORT))
 
 	var title := Label.new()
 	title.text = "ACHIEVEMENTS"
@@ -433,7 +502,7 @@ static func open_achievements_modal(parent: Node) -> void:
 	count_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	count_lbl.add_theme_font_override("font", slim_font())
 	count_lbl.add_theme_font_size_override("font_size", 14)
-	count_lbl.add_theme_color_override("font_color", ACCENT_AMBER)
+	count_lbl.add_theme_color_override("font_color", ACCENT_BONE)
 	vb.add_child(count_lbl)
 
 	# Steam-style progress bar
@@ -442,7 +511,7 @@ static func open_achievements_modal(parent: Node) -> void:
 	bar_bg.color = Color(0.16, 0.17, 0.19)
 	vb.add_child(bar_bg)
 	var bar_fill := ColorRect.new()
-	bar_fill.color = ACCENT_AMBER
+	bar_fill.color = ACCENT_SORT
 	bar_fill.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	bar_fill.anchor_right = float(unlocked_n) / maxf(1.0, float(total_n))
 	bar_bg.add_child(bar_fill)
@@ -479,7 +548,7 @@ static func open_achievements_modal(parent: Node) -> void:
 		var row_pc := PanelContainer.new()
 		var rsb := StyleBoxFlat.new()
 		rsb.bg_color = Color(0.095, 0.098, 0.106, 0.96) if unlocked else Color(0.062, 0.064, 0.070, 0.88)
-		rsb.border_color = Color(ACCENT_AMBER.r, ACCENT_AMBER.g, ACCENT_AMBER.b, 0.45) if unlocked else Color(0.90, 0.88, 0.83, 0.10)
+		rsb.border_color = Color(ACCENT_SORT.r, ACCENT_SORT.g, ACCENT_SORT.b, 0.55) if unlocked else Color(0.90, 0.88, 0.83, 0.10)
 		rsb.set_border_width_all(1)
 		rsb.content_margin_left = 14
 		rsb.content_margin_right = 14
@@ -497,7 +566,7 @@ static func open_achievements_modal(parent: Node) -> void:
 		badge.custom_minimum_size = Vector2(40, 40)
 		var bsb := StyleBoxFlat.new()
 		bsb.bg_color = Color(0.16, 0.13, 0.07, 0.95) if unlocked else Color(0.08, 0.085, 0.092, 0.95)
-		bsb.border_color = ACCENT_AMBER if unlocked else Color(0.30, 0.30, 0.32, 0.55)
+		bsb.border_color = ACCENT_SORT if unlocked else Color(0.30, 0.30, 0.32, 0.55)
 		bsb.set_border_width_all(1)
 		bsb.set_corner_radius_all(2)
 		badge.add_theme_stylebox_override("panel", bsb)
@@ -505,7 +574,7 @@ static func open_achievements_modal(parent: Node) -> void:
 
 		var bcenter := CenterContainer.new()
 		badge.add_child(bcenter)
-		bcenter.add_child(create_trophy_icon(22.0, ACCENT_AMBER if unlocked else Color(0.34, 0.34, 0.36)))
+		bcenter.add_child(create_trophy_icon(22.0, ACCENT_SORT if unlocked else Color(0.34, 0.34, 0.36)))
 
 		var tvb := VBoxContainer.new()
 		tvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -533,7 +602,7 @@ static func open_achievements_modal(parent: Node) -> void:
 		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		st.add_theme_font_override("font", slim_font())
 		st.add_theme_font_size_override("font_size", 12)
-		st.add_theme_color_override("font_color", ACCENT_AMBER if unlocked else Color(0.36, 0.36, 0.36))
+		st.add_theme_color_override("font_color", ACCENT_BONE if unlocked else Color(0.36, 0.36, 0.36))
 		rhb.add_child(st)
 
 	var close_btn := Button.new()

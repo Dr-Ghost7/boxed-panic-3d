@@ -148,9 +148,11 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		rmat.metallic = 0.35
 		_box_mesh.material_override = rmat
 
-		# Soft 3D positional lo-fi AM-radio Für Elise Easter egg (stops automatically when burned!)
-		var radio_stream := AudioManager.load_sound("res://assets/sfx/radio_fur_elise.wav")
+		# Soft 3D positional lo-fi BeepBox radio jam (stops automatically when burned!)
+		var radio_stream := AudioManager.load_sound("res://assets/audio/radio_vibe.mp3")
 		if radio_stream:
+			if radio_stream is AudioStreamMP3:
+				(radio_stream as AudioStreamMP3).loop = true
 			var rp := AudioStreamPlayer3D.new()
 			rp.stream = radio_stream
 			rp.volume_db = -8.5
@@ -172,19 +174,19 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		if ResourceLoader.exists("res://assets/textures/metal012_normal.png"):
 			foil_mat.normal_enabled = true
 			foil_mat.normal_texture = load("res://assets/textures/metal012_normal.png")
-			foil_mat.normal_scale = 1.65
+			foil_mat.normal_scale = 0.95
 		foil_mat.uv1_triplanar = true
 		foil_mat.uv1_scale = Vector3(2.4, 2.4, 2.4)
-		# Crisp silver foil response reflecting the Hub's UPDATE_ONCE ReflectionProbe!
-		foil_mat.metallic = 0.72
+		# Crisp gleaming silver foil response using static foil_env.png panorama (crash-safe!)
+		foil_mat.metallic = 0.88
 		foil_mat.metallic_specular = 1.0
-		foil_mat.roughness = 0.16
+		foil_mat.roughness = 0.11
 		foil_mat.clearcoat_enabled = true
-		foil_mat.clearcoat = 0.85
-		foil_mat.clearcoat_roughness = 0.12
+		foil_mat.clearcoat = 1.0
+		foil_mat.clearcoat_roughness = 0.06
 		foil_mat.rim_enabled = true
-		foil_mat.rim = 0.45
-		foil_mat.rim_tint = 0.10
+		foil_mat.rim = 0.55
+		foil_mat.rim_tint = 0.08
 
 		var b_root := Node3D.new()
 		b_root.position = Vector3(0.0, 0.18, 0.0)
@@ -283,7 +285,7 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		# smooth untextured frosting/icing bands on top!
 		_box_mesh.mesh = null
 		var flavor_palettes := [
-			[Color(0.95, 0.86, 0.68), Color(0.86, 0.56, 0.64), Color(0.54, 0.72, 0.88)],  # Strawberry Cream (vanilla sponge + pink icing)
+			[Color(0.99, 0.87, 0.89), Color(0.90, 0.56, 0.66), Color(0.54, 0.72, 0.88)],  # Strawberry Cream (soft pastel pink sponge + berry icing)
 			[Color(0.32, 0.19, 0.12), Color(0.22, 0.12, 0.08), Color(0.92, 0.76, 0.30)],  # Chocolate Fudge
 			[Color(0.58, 0.76, 0.56), Color(0.92, 0.90, 0.84), Color(0.88, 0.46, 0.52)],  # Mint Matcha
 			[Color(0.56, 0.16, 0.18), Color(0.92, 0.88, 0.82), Color(0.92, 0.76, 0.34)],  # Red Velvet
@@ -293,10 +295,19 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		plate_mat.albedo_color = Color(0.88, 0.86, 0.82)
 		plate_mat.roughness = 0.65
 
-		# Textured spongy cake body ONLY (grayscale Sponge001 tinted cleanly by flavor!)
+		# Textured spongy cake body ONLY (keep Strawberry extra soft & fluffy, Matcha/others crisp!)
 		var sponge_mat := StandardMaterial3D.new()
 		sponge_mat.albedo_color = pal[0]
-		if ResourceLoader.exists("res://assets/textures/sponge001_color.png"):
+		if cake_flavor == 0:
+			if ResourceLoader.exists("res://assets/textures/sponge001_color.png"):
+				sponge_mat.albedo_texture = load("res://assets/textures/sponge001_color.png")
+			if ResourceLoader.exists("res://assets/textures/sponge001_normal.png"):
+				sponge_mat.normal_enabled = true
+				sponge_mat.normal_texture = load("res://assets/textures/sponge001_normal.png")
+				sponge_mat.normal_scale = 0.20
+			sponge_mat.roughness = 0.80
+			sponge_mat.uv1_scale = Vector3(2.2, 1.4, 2.2)
+		elif ResourceLoader.exists("res://assets/textures/sponge001_color.png"):
 			sponge_mat.albedo_texture = load("res://assets/textures/sponge001_color.png")
 			if ResourceLoader.exists("res://assets/textures/sponge001_normal.png"):
 				sponge_mat.normal_enabled = true

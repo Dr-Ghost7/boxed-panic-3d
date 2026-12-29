@@ -21,13 +21,13 @@ var _confirm_backdrop: ColorRect
 var _confirm_panel: PanelContainer
 var _settings: SettingsPanel
 
-const ACCENT := UIStyle.ACCENT_AMBER
+const ACCENT := UIStyle.ACCENT_BONE
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music_buffered(AudioManager.MENU_MUSIC, 2.0, 0.5, 0.85)
+	AudioManager.play_music_buffered(AudioManager.MENU_MUSIC, 2.0, 0.1, 0.25)
 
 	_build_3d_backdrop()
 	_build_ui()
@@ -224,7 +224,7 @@ func _build_ui() -> void:
 	chb.add_theme_constant_override("separation", 8)
 	chb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cup_btn.add_child(chb)
-	var cup_icon := UIStyle.create_trophy_icon(18.0, UIStyle.ACCENT_AMBER)
+	var cup_icon := UIStyle.create_trophy_icon(18.0, UIStyle.ACCENT_SORT)
 	chb.add_child(cup_icon)
 	var cup_lbl := Label.new()
 	cup_lbl.text = "%d / %d" % [GameState.get_unlocked_achievement_count(), GameState.ACHIEVEMENTS.size()]
@@ -240,7 +240,7 @@ func _build_ui() -> void:
 	)
 	cup_btn.mouse_exited.connect(func():
 		cup_lbl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
-		(cup_icon as UIStyle.TrophyIcon).icon_color = UIStyle.ACCENT_AMBER
+		(cup_icon as UIStyle.TrophyIcon).icon_color = UIStyle.ACCENT_SORT
 		cup_icon.queue_redraw()
 	)
 	cup_btn.pressed.connect(func():
@@ -253,8 +253,8 @@ func _build_ui() -> void:
 	left.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	left.offset_left = 76
 	left.offset_right = 386
-	left.offset_top = -175
-	left.offset_bottom = 205
+	left.offset_top = -198
+	left.offset_bottom = 228
 	left.add_theme_constant_override("separation", 10)
 	add_child(left)
 
@@ -282,6 +282,7 @@ func _build_ui() -> void:
 	if GameState.has_save:
 		var btn_cont := _make_styled_button("CONTINUE NIGHT %d" % GameState.current_night)
 		btn_cont.pressed.connect(func():
+			GameState.game_mode = "story"
 			GameState.clear_dream_snapshot()
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 		)
@@ -289,6 +290,7 @@ func _build_ui() -> void:
 
 	var btn_new := _make_styled_button("NEW SHIFT")
 	btn_new.pressed.connect(func():
+		GameState.game_mode = "story"
 		if GameState.has_save:
 			_confirm_backdrop.visible = true
 			_confirm_panel.visible = true
@@ -297,6 +299,38 @@ func _build_ui() -> void:
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
 	)
 	left.add_child(btn_new)
+
+	# Unlockable alternate modes (unlocked permanently once you beat Story Mode!)
+	var modes_row := HBoxContainer.new()
+	modes_row.add_theme_constant_override("separation", 8)
+	left.add_child(modes_row)
+
+	var unlocked := GameState.modes_unlocked
+	var btn_relax := Button.new()
+	btn_relax.text = "RELAX" if unlocked else "RELAX [LOCKED]"
+	btn_relax.disabled = not unlocked
+	btn_relax.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_relax.tooltip_text = "No monsters, no clock. Events & box hazards stay active." if unlocked else "Clear Story Mode to unlock Relax Mode."
+	UIStyle.style_button(btn_relax, false, 13, Vector2(0, 34))
+	btn_relax.pressed.connect(func():
+		GameState.game_mode = "relax"
+		GameState.clear_dream_snapshot()
+		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	modes_row.add_child(btn_relax)
+
+	var btn_rush := Button.new()
+	btn_rush.text = "RUSH" if unlocked else "RUSH [LOCKED]"
+	btn_rush.disabled = not unlocked
+	btn_rush.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_rush.tooltip_text = "20 boxes in 3:30. Zero mistakes allowed." if unlocked else "Clear Story Mode to unlock Rush Mode."
+	UIStyle.style_button(btn_rush, false, 13, Vector2(0, 34))
+	btn_rush.pressed.connect(func():
+		GameState.game_mode = "rush"
+		GameState.clear_dream_snapshot()
+		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	modes_row.add_child(btn_rush)
 
 	var btn_shop := _make_styled_button("SHOP")
 	btn_shop.pressed.connect(func():

@@ -584,22 +584,14 @@ func _process(delta: float) -> void:
 		else:
 			var sy := 1.0
 			var tag_sway := 0.0
-			if _t >= 8.55 and _t < 9.85:
-				var p1 := (_t - 8.55) / 1.30
-				sy = 1.0 - 0.24 * sin(p1 * PI)
-				tag_sway = 0.24 * sin(p1 * PI)
-				if p1 > 0.22 and not _squeeze1_played:
+			# Keep Ending 2 eerie & restrained — just one subtle settle, no extra squeaks!
+			if _t >= 9.60 and _t < 11.10:
+				var p1 := (_t - 9.60) / 1.50
+				sy = 1.0 - 0.10 * sin(p1 * PI)
+				tag_sway = 0.08 * sin(p1 * PI)
+				if p1 > 0.30 and not _squeeze1_played:
 					_squeeze1_played = true
-					AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -0.5, 0.86)
-					_trigger_glitch(0.55, false)
-			elif _t >= 10.30 and _t < 11.75:
-				var p2 := (_t - 10.30) / 1.45
-				sy = 1.0 - 0.30 * sin(p2 * PI)
-				tag_sway = 0.32 * sin(p2 * PI)
-				if p2 > 0.20 and not _squeeze2_played:
-					_squeeze2_played = true
-					AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", 1.0, 0.58)
-					_trigger_glitch(0.88, true, 0.64, -14.0)
+					_trigger_glitch(0.45, false)
 			_apply_bunny_squash(sy)
 			if _tag_pivot != null:
 				_tag_pivot.rotation.z = tag_sway
@@ -645,7 +637,7 @@ func _process(delta: float) -> void:
 			else:
 				GameState.unlock_achievement("good_ending")
 				_title_lbl.text = "CONTRACT ENDED"
-				_sub_lbl.text = "Ending 2 of 2  —  You never bought the plushie. ANM-04 stayed in its crate... until now."
+				_sub_lbl.text = "Ending 2 of 2  —  You left the anomaly sealed. All that was inside the ANM-04 box was a plushie."
 			_btn_row.visible = true
 		if _done_ui:
 			_title_lbl.modulate.a = minf(1.0, _title_lbl.modulate.a + delta * 1.3)

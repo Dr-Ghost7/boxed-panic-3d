@@ -53,6 +53,7 @@ var _note_edit: TextEdit
 var _note_count_lbl: Label
 var _note_active: bool = false
 var _toast_timer: float = 0.0
+var _shift_card: PanelContainer
 var _gear_strip: VBoxContainer
 var _static_timer: float = 0.0
 var _flash_alpha: float = 0.0
@@ -65,7 +66,14 @@ func _ready() -> void:
 	_dialogue_font = UIStyle.body_font()
 
 	_rad_overlay = _make_overlay(Color(0.88, 0.78, 0.12, 0.0))
-	_danger_overlay = _make_overlay(Color(0.75, 0.06, 0.08, 0.0))
+	_danger_overlay = _make_overlay(Color(1.0, 1.0, 1.0, 1.0))
+	if ResourceLoader.exists("res://assets/shaders/proximity_noise.gdshader"):
+		var nmat := ShaderMaterial.new()
+		nmat.shader = load("res://assets/shaders/proximity_noise.gdshader")
+		nmat.set_shader_parameter("intensity", 0.0)
+		_danger_overlay.material = nmat
+	else:
+		_danger_overlay.color = Color(0.75, 0.75, 0.75, 0.0)
 	_static_overlay = _make_overlay(Color(0.95, 0.95, 0.98, 0.0))
 
 	# Minimal crosshair dot
@@ -109,24 +117,24 @@ func _ready() -> void:
 	add_child(_repair_bar_bg)
 
 	_repair_bar_fill = ColorRect.new()
-	_repair_bar_fill.color = Color(0.96, 0.72, 0.22)
+	_repair_bar_fill.color = UIStyle.ACCENT_SORT
 	_repair_bar_fill.size = Vector2(0, 8)
 	_repair_bar_fill.position = Vector2(1, 1)
 	_repair_bar_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_repair_bar_bg.add_child(_repair_bar_fill)
 
 	# Minimal top-left shift card
-	var card := PanelContainer.new()
-	card.position = Vector2(22, 20)
-	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shift_card = PanelContainer.new()
+	_shift_card.position = Vector2(22, 20)
+	_shift_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var csb := UIStyle.panel_style(0.58, 12, 0.14)
-	card.add_theme_stylebox_override("panel", csb)
-	add_child(card)
+	_shift_card.add_theme_stylebox_override("panel", csb)
+	add_child(_shift_card)
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card.add_child(vb)
+	_shift_card.add_child(vb)
 
 	var top_row := HBoxContainer.new()
 	top_row.add_theme_constant_override("separation", 14)
@@ -148,18 +156,18 @@ func _ready() -> void:
 
 	_quota_label = _make_hud_label("0 / 11", 15, UIStyle.TEXT_PRIMARY)
 	_quota_label.add_theme_font_override("font", _slim_font)
-	_cash_label = _make_hud_label("$0", 15, UIStyle.ACCENT_AMBER)
+	_cash_label = _make_hud_label("$0", 15, UIStyle.ACCENT_BONE)
 	_cash_label.add_theme_font_override("font", _slim_font)
 	bot_row.add_child(_quota_label)
 	bot_row.add_child(_cash_label)
 
-	# Sleek right-side equipped gear strip (only shows gear/tools you actually own!)
+	# Sleek right-side equipped gear strip (icon + readable uppercase label!)
 	_gear_strip = VBoxContainer.new()
 	_gear_strip.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-	_gear_strip.offset_left = -126
+	_gear_strip.offset_left = -168
 	_gear_strip.offset_right = -18
-	_gear_strip.offset_top = -120
-	_gear_strip.offset_bottom = 120
+	_gear_strip.offset_top = -150
+	_gear_strip.offset_bottom = 150
 	_gear_strip.alignment = BoxContainer.ALIGNMENT_CENTER
 	_gear_strip.add_theme_constant_override("separation", 6)
 	_gear_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -201,45 +209,71 @@ func _ready() -> void:
 	_build_glitch_overlay()
 
 
-func refresh_gear_hud() -> void:
+func set_minimal_mode(enabled: bool) -> void:
+	# Hide factory shift card & gear strip for Backrooms / Poolrooms while keeping
+	# the Pause Menu, Settings, Crosshair, Prompt, and Glitchy Death Overlay!
+	if is_instance_valid(_shift_card):
+		_shift_card.visible = not enabled
+	if is_instance_valid(_gear_strip):
+		_gear_strip.visible = not enabled
+	if is_instance_valid(_briefing_panel) and enabled:
+		_briefing_panel.visible = false
+
+
+func refresh_gear_hud(shift_screwdriver: bool = false) -> void:
 	if not is_instance_valid(_gear_strip):
 		return
 	for c in _gear_strip.get_children():
 		c.queue_free()
-	var entries: Array[String] = []
+	var items: Array = []
 	if int(GameState.upgrades.get("lead_gloves", 0)) > 0:
-		entries.append("THICK GLOVES")
+		items.append(["gloves", UIStyle.TEXT_PRIMARY, "GLOVES"])
 	if int(GameState.upgrades.get("heavy_straps", 0)) > 0:
-		entries.append("STRAPS")
+		items.append(["straps", UIStyle.TEXT_PRIMARY, "STRAPS"])
 	if int(GameState.upgrades.get("wide_beam", 0)) > 0:
-		entries.append("HALOGEN")
+		items.append(["light", UIStyle.TEXT_PRIMARY, "LIGHT"])
 	var wl := int(GameState.upgrades.get("fast_wrench", 0))
 	if wl > 0:
-		entries.append("WRENCH  %s" % ("II" if wl >= 2 else "I"))
+		items.append(["wrench", UIStyle.TEXT_PRIMARY, "WRENCH II" if wl >= 2 else "WRENCH I"])
 	if int(GameState.upgrades.get("heavy_boots", 0)) > 0:
-		entries.append("BOOTS")
-	if GameState.has_screwdriver:
-		entries.append("SCREWDRIVER")
+		items.append(["boots", UIStyle.TEXT_PRIMARY, "BOOTS"])
+	if GameState.has_screwdriver or shift_screwdriver:
+		items.append(["screwdriver", UIStyle.ACCENT_SORT, "DRIVER"])
 
-	for label_txt in entries:
-		var pc := PanelContainer.new()
-		pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pc.size_flags_horizontal = Control.SIZE_SHRINK_END
-		var sb := UIStyle.panel_style(0.56, 4, 0.16)
-		sb.content_margin_left = 10
+	for it in items:
+		var slot := PanelContainer.new()
+		slot.size_flags_horizontal = Control.SIZE_SHRINK_END
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.04, 0.042, 0.044, 0.58)
+		sb.border_width_left = 2
+		sb.border_color = it[1]
+		sb.content_margin_left = 8
 		sb.content_margin_right = 10
-		if label_txt == "SCREWDRIVER":
-			sb.border_color = Color(UIStyle.ACCENT_AMBER.r, UIStyle.ACCENT_AMBER.g, UIStyle.ACCENT_AMBER.b, 0.55)
-		pc.add_theme_stylebox_override("panel", sb)
-		var l := Label.new()
-		l.text = label_txt
-		l.add_theme_font_override("font", _slim_font)
-		l.add_theme_font_size_override("font_size", 11)
-		l.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER if label_txt == "SCREWDRIVER" else UIStyle.TEXT_PRIMARY)
-		l.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
-		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		pc.add_child(l)
-		_gear_strip.add_child(pc)
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		slot.add_theme_stylebox_override("panel", sb)
+
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot.add_child(row)
+
+		var ic := UIStyle.create_gear_icon(str(it[0]), 22.0, it[1])
+		ic.custom_minimum_size = Vector2(22, 22)
+		row.add_child(ic)
+
+		var tl := Label.new()
+		tl.text = str(it[2])
+		tl.add_theme_font_override("font", _slim_font)
+		tl.add_theme_font_size_override("font_size", 12)
+		tl.add_theme_color_override("font_color", it[1])
+		tl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+		tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(tl)
+
+		_gear_strip.add_child(slot)
 
 
 func _build_note_editor() -> void:
@@ -381,7 +415,7 @@ func _build_briefing_panel() -> void:
 	_briefing_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_briefing_panel.offset_left = 180
 	_briefing_panel.offset_right = -180
-	_briefing_panel.offset_top = -175
+	_briefing_panel.offset_top = -188
 	_briefing_panel.offset_bottom = -42
 	_briefing_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.90, 22, 0.24))
 	_briefing_panel.visible = false
@@ -394,8 +428,8 @@ func _build_briefing_panel() -> void:
 	_briefing_speaker.text = "MANAGER"
 	_briefing_speaker.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	_briefing_speaker.add_theme_font_override("font", _slim_font)
-	_briefing_speaker.add_theme_font_size_override("font_size", 13)
-	_briefing_speaker.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+	_briefing_speaker.add_theme_font_size_override("font_size", 22)
+	_briefing_speaker.add_theme_color_override("font_color", UIStyle.ACCENT_SORT)
 	vb.add_child(_briefing_speaker)
 
 	_briefing_text = Label.new()
@@ -603,6 +637,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				emit_signal("briefing_finished")
 			else:
 				_begin_typewriter(str(_briefing_lines[_briefing_idx]))
+		return
+	if _pause_panel.visible and event.is_action_pressed("pause") and not (_settings_panel and _settings_panel.visible):
+		emit_signal("resume_requested")
+		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
@@ -732,10 +770,10 @@ func update_stats(night_title: String, clock_str: String, sorted: int, quota: in
 	_clock_label.text = clock_str
 	if exit_open:
 		_quota_label.text = "EXIT OPEN"
-		_quota_label.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+		_quota_label.add_theme_color_override("font_color", UIStyle.ACCENT_SORT)
 	elif quota_met:
 		_quota_label.text = "DONE"
-		_quota_label.add_theme_color_override("font_color", UIStyle.ACCENT_AMBER)
+		_quota_label.add_theme_color_override("font_color", UIStyle.ACCENT_SORT)
 	else:
 		_quota_label.text = "%d / %d" % [sorted, quota]
 		_quota_label.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
@@ -761,7 +799,11 @@ func set_radiation_level(ratio: float) -> void:
 
 
 func set_danger_level(ratio: float) -> void:
-	_danger_overlay.color.a = clampf(ratio * 0.45, 0.0, 0.5)
+	var r := clampf(ratio, 0.0, 1.0)
+	if _danger_overlay.material is ShaderMaterial:
+		(_danger_overlay.material as ShaderMaterial).set_shader_parameter("intensity", r)
+	else:
+		_danger_overlay.color.a = r * 0.35
 
 
 func trigger_static(duration: float = 0.55) -> void:

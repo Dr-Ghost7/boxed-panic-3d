@@ -122,10 +122,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			capture_mouse()
 			return
-		_try_interact()
+		_try_interact(event is InputEventMouseButton)
 
 	if event.is_action_pressed("drop"):
 		if held_box != null:
+			# Block dropping directly onto a conveyor belt so boxes never get stuck inside belt colliders!
+			if _current_target is Interactable and (_current_target as Interactable).kind == "belt":
+				AudioManager.play_sfx(AudioManager.REJECT_SFX, -12.0)
+				return
 			drop_held_box_to_floor()
 
 
@@ -150,7 +154,7 @@ func _physics_process(delta: float) -> void:
 	var has_boots := GameState.has_heavy_boots()
 	var is_sprinting := (not is_crouching) and Input.is_action_pressed("sprint") and dir.length() > 0.1 and _stamina > 0.08
 	var cur_sprint := sprint_speed + (0.28 if has_boots else 0.0)
-	var speed := (1.92 if inside_vent else 2.10) if is_crouching else (cur_sprint if is_sprinting else walk_speed)
+	var speed := (2.05 if inside_vent else 2.10) if is_crouching else (cur_sprint if is_sprinting else walk_speed)
 	if is_sprinting:
 		_stamina = maxf(0.0, _stamina - delta * (0.20 if has_boots else 0.30))
 	else:
@@ -254,11 +258,16 @@ func _update_interaction_ray() -> void:
 	emit_signal("interaction_changed", prompt)
 
 
-func _try_interact() -> void:
+func _try_interact(is_mouse_click: bool = false) -> void:
 	if is_instance_valid(_current_target):
 		if _current_target is BoxItem and held_box == null:
 			emit_signal("interacted_target", _current_target, null)
 			return
+		# Only keyboard [E] can place on a belt or store in a rack — LMB stays for pick ups & other interactions!
+		if is_mouse_click and held_box != null and _current_target is Interactable:
+			var k: String = (_current_target as Interactable).kind
+			if k == "belt" or k == "rack_slot":
+				return
 		emit_signal("interacted_target", _current_target, held_box)
 
 
