@@ -174,18 +174,18 @@ func setup(type: String, pre_damaged: bool = false, forced_trash_variant: int = 
 		if ResourceLoader.exists("res://assets/textures/metal012_normal.png"):
 			foil_mat.normal_enabled = true
 			foil_mat.normal_texture = load("res://assets/textures/metal012_normal.png")
-			foil_mat.normal_scale = 0.95
+		# Soft natural satin-metallic silver foil (smooth reflections, no blocky patches!)
+		foil_mat.normal_scale = 0.70
 		foil_mat.uv1_triplanar = true
 		foil_mat.uv1_scale = Vector3(2.4, 2.4, 2.4)
-		# Crisp gleaming silver foil response using static foil_env.png panorama (crash-safe!)
-		foil_mat.metallic = 0.88
-		foil_mat.metallic_specular = 1.0
-		foil_mat.roughness = 0.11
+		foil_mat.metallic = 0.82
+		foil_mat.metallic_specular = 0.90
+		foil_mat.roughness = 0.22
 		foil_mat.clearcoat_enabled = true
-		foil_mat.clearcoat = 1.0
-		foil_mat.clearcoat_roughness = 0.06
+		foil_mat.clearcoat = 0.45
+		foil_mat.clearcoat_roughness = 0.22
 		foil_mat.rim_enabled = true
-		foil_mat.rim = 0.55
+		foil_mat.rim = 0.40
 		foil_mat.rim_tint = 0.08
 
 		var b_root := Node3D.new()

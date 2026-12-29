@@ -321,7 +321,7 @@ func _setup_environment() -> void:
 		var sky := Sky.new()
 		var pmat := PanoramaSkyMaterial.new()
 		pmat.panorama = load("res://assets/textures/foil_env.png")
-		pmat.energy_multiplier = 2.40
+		pmat.energy_multiplier = 1.35
 		sky.sky_material = pmat
 		env.sky = sky
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
@@ -710,7 +710,10 @@ func _build_wing_doors_and_decon() -> void:
 			if float(doors[w_copy]["decon_timer"]) > 0.0:
 				return "Purging Wing %s... (%.1fs)" % [w_copy, float(doors[w_copy]["decon_timer"])]
 			if float(doors[w_copy].get("lockdown_timer", 0.0)) > 0.0:
-				return "Door Sealed (%.0fs)" % ceilf(float(doors[w_copy]["lockdown_timer"]))
+				var lt_left := ceilf(float(doors[w_copy]["lockdown_timer"]))
+				if bool(doors[w_copy].get("lockdown_gap", false)):
+					return "Door Jammed — Crouch (%.0fs)" % lt_left
+				return "Door Sealed (%.0fs)" % lt_left
 			return "[E] Pull Decontamination Lever (Wing %s)" % w_copy
 		d_inter.used.connect(func(_i, _h): _trigger_decontamination(w_copy))
 		add_child(d_inter)
@@ -745,6 +748,7 @@ func _build_wing_doors_and_decon() -> void:
 			"sealed": not wing_open,
 			"decon_timer": 0.0,
 			"lockdown_timer": 0.0,
+			"lockdown_gap": false,
 			"decon_lamp": lparts["lamp"],
 			"decon_pivot": lparts["pivot"],
 			"decon_light": decon_light,
@@ -1361,32 +1365,13 @@ func _build_crawl_vent_grate(wing: String, base_pos: Vector3, is_west: bool) -> 
 		m.mesh = bm; m.position = bar[0]; m.material_override = frame_mat
 		add_child(m)
 
-	# Subtle angled top sheet-metal hood lip + stenciled DUCT plate
+	# Subtle angled top sheet-metal hood lip (no glowing DUCT label — let players spot them naturally!)
 	var hood := MeshInstance3D.new()
 	var hdm := BoxMesh.new(); hdm.size = Vector3(0.14, 0.03, 1.62)
 	hood.mesh = hdm
 	hood.position = Vector3(base_pos.x + dir_x * 0.085, 1.385, base_pos.z)
 	hood.material_override = door_mat
 	add_child(hood)
-
-	var dplate := MeshInstance3D.new()
-	var dpm := BoxMesh.new(); dpm.size = Vector3(0.03, 0.16, 0.56)
-	dplate.mesh = dpm
-	dplate.position = Vector3(base_pos.x + dir_x * 0.02, 1.51, base_pos.z)
-	dplate.material_override = frame_mat
-	add_child(dplate)
-
-	var dlbl := Label3D.new()
-	dlbl.text = "DUCT %s" % wing
-	dlbl.position = Vector3(base_pos.x + dir_x * 0.042, 1.51, base_pos.z)
-	dlbl.rotation.y = PI * 0.5 if is_west else -PI * 0.5
-	dlbl.font = UIStyle.slim_font()
-	dlbl.font_size = 46
-	dlbl.pixel_size = 0.0022
-	dlbl.modulate = Color(0.86, 0.80, 0.66)
-	dlbl.outline_size = 4
-	dlbl.outline_modulate = Color(0.04, 0.04, 0.04, 0.85)
-	add_child(dlbl)
 
 	# 8 small flange rivets anchored cleanly on the outer steel collar
 	for rp in [
@@ -3369,16 +3354,18 @@ func _update_doors_and_decon(delta: float) -> void:
 		elif lock_t > 0.0:
 			if is_blackout:
 				d["lockdown_timer"] = 0.0
+				d["lockdown_gap"] = false
 				d["sealed"] = false if (wing == "A" or bool(cfg.get("wing_b_open", true))) else true
 			else:
 				lock_t = maxf(0.0, lock_t - delta)
 				d["lockdown_timer"] = lock_t
 				var lp := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.010)
-				_set_lamp_color(d["decon_lamp"], Color(0.95, 0.16, 0.14).lerp(Color(0.32, 0.04, 0.04), lp))
+				_set_lamp_color(d["decon_lamp"], Color(1.0, 0.0, 0.0).lerp(Color(0.32, 0.0, 0.0), lp))
 				if lock_t <= 0.0:
+					d["lockdown_gap"] = false
 					d["sealed"] = false if (wing == "A" or bool(cfg.get("wing_b_open", true))) else true
-					_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3))
-					hud.show_status_banner("Wing %s Door Online" % wing, 2.2, UIStyle.ACCENT_BONE)
+					_set_lamp_color(d["decon_lamp"], Color(0.0, 1.0, 0.0))
+					hud.show_status_banner("Wing %s Door Online" % wing, 2.2, Color(0.0, 1.0, 0.0))
 		else:
 			_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3) if not d["sealed"] else Color(0.95, 0.22, 0.18))
 
@@ -3389,6 +3376,10 @@ func _update_doors_and_decon(delta: float) -> void:
 			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", door_pos, self, -8.0, 18.0, 1.0 if should_open else 0.92)
 
 		var target_pos: Vector3 = d["open_pos"] if d["is_open"] else d["closed_pos"]
+		# Randomized half-jammed crouch gap (bottom sits at y=1.10m so crouching at 0.88m clears cleanly!)
+		if (not d["is_open"]) and float(d.get("lockdown_timer", 0.0)) > 0.0 and bool(d.get("lockdown_gap", false)):
+			var cp: Vector3 = d["closed_pos"]
+			target_pos = Vector3(cp.x, 2.64, cp.z)
 		panel.position = panel.position.lerp(target_pos, delta * 6.0)
 
 
@@ -3852,8 +3843,13 @@ func _fire_event(ev_type: String) -> void:
 				var lpick: String = lcands[randi() % lcands.size()]
 				doors[lpick]["sealed"] = true
 				doors[lpick]["lockdown_timer"] = 18.0
+				var half_jam := randf() < 0.5
+				doors[lpick]["lockdown_gap"] = half_jam
 				AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -2.5, 0.72)
-				hud.show_status_banner("Wing %s Door Sealed — 18s" % lpick, 3.0, UIStyle.ACCENT_SORT)
+				if half_jam:
+					hud.show_status_banner("Wing %s Door Jammed — 18s" % lpick, 3.0, Color(1.0, 0.0, 0.0))
+				else:
+					hud.show_status_banner("Wing %s Door Sealed — 18s" % lpick, 3.0, Color(1.0, 0.0, 0.0))
 
 
 func _flip_breaker(wing: String) -> void:

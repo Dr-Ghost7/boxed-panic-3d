@@ -21,7 +21,6 @@ var _vent_speed: float = 1.78
 var _base_speed: float = 2.40
 var _blink_cooldown: float = 5.0
 var _eye_mat: StandardMaterial3D
-var _face_glow: OmniLight3D
 var _aura_mesh: MeshInstance3D
 var _visual: Node3D
 var _torso_pivot: Node3D
@@ -222,11 +221,11 @@ func _build_visuals() -> void:
 	band.material_override = band_mat
 	hat_root.add_child(band)
 
+	# Crisp unshaded pure white eyes — always visible in pitch blackness with ZERO light spill on his face or walls!
 	var eye_glint_mat := StandardMaterial3D.new()
-	eye_glint_mat.albedo_color = Color(1.0, 1.0, 1.0)
-	eye_glint_mat.emission_enabled = true
-	eye_glint_mat.emission = Color(0.95, 0.98, 1.0)
-	eye_glint_mat.emission_energy_multiplier = 7.5
+	eye_glint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	eye_glint_mat.disable_receive_shadows = true
+	eye_glint_mat.albedo_color = Color(0.98, 0.99, 1.0)
 	_eye_mat = eye_glint_mat
 	for ex in [-0.066, 0.066]:
 		var eye := MeshInstance3D.new()
@@ -235,16 +234,9 @@ func _build_visuals() -> void:
 		eye.mesh = em
 		eye.position = Vector3(ex, 0.35, 0.148)
 		eye.rotation.z = 0.08 if ex < 0 else -0.08
+		eye.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eye.material_override = eye_glint_mat
 		_head_pivot.add_child(eye)
-
-	var face_glow := OmniLight3D.new()
-	face_glow.position = Vector3(0, 0.35, 0.24)
-	face_glow.light_color = Color(0.85, 0.92, 1.0)
-	face_glow.light_energy = 0.42
-	face_glow.omni_range = 2.6
-	_face_glow = face_glow
-	_head_pivot.add_child(face_glow)
 
 	_drone_player = AudioStreamPlayer3D.new()
 	_drone_player.max_distance = 26.0
@@ -323,10 +315,7 @@ func summon(spawn_pos: Vector3, speed: float = 2.40, initial_grace: float = 0.0)
 	grace_pause = initial_grace
 	_blink_cooldown = 4.5
 	if _eye_mat:
-		_eye_mat.emission_energy_multiplier = 7.5
-		_eye_mat.emission = Color(0.95, 0.98, 1.0)
-	if _face_glow:
-		_face_glow.light_energy = 0.42
+		_eye_mat.albedo_color = Color(0.98, 0.99, 1.0)
 	global_position = spawn_pos
 	visible = true
 	if _drone_player and _drone_player.stream and not _drone_player.playing:
@@ -340,10 +329,7 @@ func set_enraged(enraged: bool) -> void:
 	is_enraged = enraged
 	move_speed = _base_speed + (0.52 if enraged else 0.0)
 	if _eye_mat:
-		_eye_mat.emission_energy_multiplier = 13.0 if enraged else 7.5
-		_eye_mat.emission = Color(1.0, 0.92, 0.90) if enraged else Color(0.95, 0.98, 1.0)
-	if _face_glow:
-		_face_glow.light_energy = 0.72 if enraged else 0.42
+		_eye_mat.albedo_color = Color(1.0, 0.88, 0.86) if enraged else Color(0.98, 0.99, 1.0)
 	if _drone_player:
 		_drone_player.pitch_scale = 1.18 if enraged else 1.0
 	if enraged:

@@ -72,6 +72,7 @@ func _ready() -> void:
 	interact_ray.collision_mask = 1 | 2 | 8  # World, Boxes, Interactables
 	interact_ray.collide_with_areas = true
 	interact_ray.collide_with_bodies = true
+	interact_ray.hit_from_inside = true
 	camera.add_child(interact_ray)
 
 	carry_anchor = Node3D.new()
@@ -242,16 +243,41 @@ func _physics_process(delta: float) -> void:
 func _update_interaction_ray() -> void:
 	_current_target = null
 	var prompt := ""
+	var col: Object = null
 	if interact_ray.is_colliding():
-		var col := interact_ray.get_collider()
-		if col is BoxItem and held_box == null:
+		col = interact_ray.get_collider()
+
+	# Close-range fallback for panicked players pressed flush against exits, doors, or vents!
+	# Checks layer 8 (Interactables) directly when the main ray misses or hits a wall first.
+	var valid_hit := (col is BoxItem and held_box == null) or (col != null and col.has_method("get_interact_prompt"))
+	if not valid_hit:
+		var space := get_world_3d().direct_space_state
+		if space:
+			var cam_pos := camera.global_position
+			var fwd := -camera.global_transform.basis.z
+			var q := PhysicsPointQueryParameters3D.new()
+			q.position = cam_pos + fwd * 0.25
+			q.collision_mask = 8
+			q.collide_with_bodies = true
+			q.collide_with_areas = true
+			var pts := space.intersect_point(q, 4)
+			if pts.is_empty():
+				q.position = cam_pos
+				pts = space.intersect_point(q, 4)
+			for hit in pts:
+				var c = hit.get("collider", null)
+				if c != null and c.has_method("get_interact_prompt"):
+					col = c
+					break
+
+	if col is BoxItem and held_box == null:
+		_current_target = col
+		prompt = col.get_prompt_label()
+	elif col != null and col.has_method("get_interact_prompt"):
+		var p: String = col.get_interact_prompt(held_box)
+		if p != "":
 			_current_target = col
-			prompt = col.get_prompt_label()
-		elif col and col.has_method("get_interact_prompt"):
-			var p: String = col.get_interact_prompt(held_box)
-			if p != "":
-				_current_target = col
-				prompt = p
+			prompt = p
 	elif held_box != null:
 		prompt = "[G / RMB] Drop"
 
