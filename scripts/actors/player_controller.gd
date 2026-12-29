@@ -68,9 +68,9 @@ func _ready() -> void:
 	flashlight.position = Vector3(0.18, -0.1, -0.05)
 	var has_wide := int(GameState.upgrades.get("wide_beam", 0)) > 0
 	flashlight.light_color = Color(1.0, 0.96, 0.86)
-	flashlight.light_energy = 3.2 if has_wide else 2.2
-	flashlight.spot_range = 20.0 if has_wide else 14.0
-	flashlight.spot_angle = 44.0 if has_wide else 32.0
+	flashlight.light_energy = 3.4 if has_wide else 1.65
+	flashlight.spot_range = 22.0 if has_wide else 10.5
+	flashlight.spot_angle = 46.0 if has_wide else 28.0
 	flashlight.shadow_enabled = true
 	flashlight.visible = flashlight_on
 	camera.add_child(flashlight)
@@ -123,12 +123,14 @@ func _physics_process(delta: float) -> void:
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (transform.basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
 
+	var has_boots := GameState.has_heavy_boots()
 	var is_sprinting := Input.is_action_pressed("sprint") and dir.length() > 0.1 and _stamina > 0.08
-	var speed := sprint_speed if is_sprinting else walk_speed
+	var cur_sprint := sprint_speed + (0.28 if has_boots else 0.0)
+	var speed := cur_sprint if is_sprinting else walk_speed
 	if is_sprinting:
-		_stamina = maxf(0.0, _stamina - delta * 0.28)
+		_stamina = maxf(0.0, _stamina - delta * (0.20 if has_boots else 0.30))
 	else:
-		_stamina = minf(1.0, _stamina + delta * 0.22)
+		_stamina = minf(1.0, _stamina + delta * (0.42 if has_boots else 0.20))
 
 	var heavy := held_box != null and held_box.box_type == "red"
 	if heavy:
@@ -160,7 +162,8 @@ func _physics_process(delta: float) -> void:
 		if _step_timer <= 0.0:
 			_step_timer = (0.72 if heavy else 0.58) * (0.78 if is_sprinting else 1.0)
 			var step_sfx := "res://assets/sfx/footstep_heavy.wav" if heavy else "res://assets/sfx/footstep_concrete.wav"
-			AudioManager.play_sfx(step_sfx, -21.0 if not heavy else -16.5, randf_range(0.88, 1.04))
+			var step_db := (-21.0 if not heavy else -16.5) - (3.0 if has_boots else 0.0)
+			AudioManager.play_sfx(step_sfx, step_db, randf_range(0.88, 1.04))
 	else:
 		head.position.y = lerpf(head.position.y, 1.56, delta * 10.0)
 
@@ -194,7 +197,7 @@ func _physics_process(delta: float) -> void:
 	# Flashlight flicker during blackout or near monsters
 	if flashlight_on:
 		var has_wide := int(GameState.upgrades.get("wide_beam", 0)) > 0
-		var base_energy := 3.2 if has_wide else 2.2
+		var base_energy := 3.4 if has_wide else 1.65
 		var flicker_chance := 0.015 if blackout_active else 0.0
 		flicker_chance += monster_proximity * 0.12
 		if randf() < flicker_chance:

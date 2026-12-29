@@ -22,6 +22,8 @@ var world_env: WorldEnvironment
 var hub_lights: Array[OmniLight3D] = []
 var _hub_chute_spot: SpotLight3D
 var _hub_rules_wash: OmniLight3D
+var _hub_rack_light: OmniLight3D
+var _hub_rack_bulb_mat: StandardMaterial3D
 var wing_a_lights: Array[OmniLight3D] = []
 var wing_b_lights: Array[OmniLight3D] = []
 var hub_fixtures: Array[StandardMaterial3D] = []
@@ -36,6 +38,8 @@ var _vending_tint_timer: float = 0.0
 var _candy_root: Node3D
 var _plushie_root: Node3D
 var _plush_squish_t: float = 0.0
+var _string_light_omni: OmniLight3D
+var _string_bulb_mats: Array[StandardMaterial3D] = []
 var _vending_snack_meshes: Array[MeshInstance3D] = []
 var _vending_light: OmniLight3D
 # Shift-local transient vending purchases (ONLY committed on Exit Door victory!)
@@ -788,54 +792,123 @@ func _build_chute_and_rack() -> void:
 	for i in range(total_rack):
 		rack_slots[i] = null
 
-	# Open-frame industrial steel pallet Buffer Rack (recognizably a real rack!)
+	# Open-frame industrial steel pallet Buffer Rack (waist/chest eye-level!)
 	# Sealed back steel panel flush to North wall so zero boxes can ever fall behind.
 	var mat_rack_orange := StandardMaterial3D.new()
-	mat_rack_orange.albedo_color = Color(0.76, 0.34, 0.12)
-	mat_rack_orange.roughness = 0.58
-	mat_rack_orange.metallic = 0.30
+	mat_rack_orange.albedo_color = Color(0.84, 0.38, 0.12)
+	mat_rack_orange.roughness = 0.50
+	mat_rack_orange.metallic = 0.28
 
-	# Back wall seal sheet (thin panel flush at z = -5.92) + top canopy cap
-	_make_box_solid(Vector3(4.15, 1.25, -5.92), Vector3(2.08, 2.5, 0.14), _mat_chute_steel, "walls")
-	_make_box_solid(Vector3(4.15, 2.48, -5.38), Vector3(2.08, 0.08, 1.12), _mat_dark_metal, "walls")
+	# Back wall seal sheet (thin panel flush at z = -5.92) + lower eye-level canopy cap
+	_make_box_solid(Vector3(4.15, 1.07, -5.92), Vector3(2.08, 2.14, 0.14), _mat_chute_steel, "walls")
+	_make_box_solid(Vector3(4.15, 2.12, -5.36), Vector3(2.12, 0.08, 1.14), _mat_dark_metal, "walls")
+
+	# Clean industrial stenciled plate on the front canopy edge (eye-level sightline)
+	var rack_plate := MeshInstance3D.new()
+	var rpm := BoxMesh.new()
+	rpm.size = Vector3(0.72, 0.20, 0.04)
+	rack_plate.mesh = rpm
+	rack_plate.position = Vector3(4.15, 2.12, -4.77)
+	rack_plate.material_override = _mat_dark_metal
+	add_child(rack_plate)
+
+	var rack_lbl := Label3D.new()
+	rack_lbl.text = "RACK"
+	rack_lbl.position = Vector3(4.15, 2.12, -4.74)
+	rack_lbl.font = UIStyle.slim_font()
+	rack_lbl.font_size = 56
+	rack_lbl.pixel_size = 0.0024
+	rack_lbl.modulate = Color(0.95, 0.72, 0.32)
+	rack_lbl.outline_size = 4
+	rack_lbl.outline_modulate = Color(0.05, 0.05, 0.05, 0.85)
+	add_child(rack_lbl)
+
+	# Dedicated warm hooded work-lamp illuminating the empty bays (turns OFF during blackout!)
+	var lamp_shade := MeshInstance3D.new()
+	var lsm := CylinderMesh.new()
+	lsm.top_radius = 0.07
+	lsm.bottom_radius = 0.20
+	lsm.height = 0.12
+	lamp_shade.mesh = lsm
+	lamp_shade.position = Vector3(4.15, 2.04, -5.06)
+	lamp_shade.material_override = _mat_dark_metal
+	add_child(lamp_shade)
+
+	var lamp_bulb := MeshInstance3D.new()
+	var lbm := SphereMesh.new()
+	lbm.radius = 0.055
+	lbm.height = 0.11
+	lamp_bulb.mesh = lbm
+	lamp_bulb.position = Vector3(4.15, 1.98, -5.06)
+	_hub_rack_bulb_mat = StandardMaterial3D.new()
+	_hub_rack_bulb_mat.albedo_color = Color(1.0, 0.88, 0.62)
+	_hub_rack_bulb_mat.emission_enabled = true
+	_hub_rack_bulb_mat.emission = Color(1.0, 0.78, 0.42)
+	_hub_rack_bulb_mat.emission_energy_multiplier = 2.6
+	lamp_bulb.material_override = _hub_rack_bulb_mat
+	add_child(lamp_bulb)
+
+	_hub_rack_light = OmniLight3D.new()
+	_hub_rack_light.position = Vector3(4.15, 1.92, -4.72)
+	_hub_rack_light.light_color = Color(1.0, 0.84, 0.56)
+	_hub_rack_light.light_energy = 1.65
+	_hub_rack_light.omni_range = 4.6
+	_hub_rack_light.shadow_enabled = false
+	add_child(_hub_rack_light)
 
 	# 4 corner upright angle-iron posts + side crossbars
 	for px in [3.16, 5.14]:
-		_make_box_solid(Vector3(px, 1.24, -4.86), Vector3(0.09, 2.48, 0.09), _mat_dark_metal, "walls")
-		_make_box_solid(Vector3(px, 1.24, -5.84), Vector3(0.09, 2.48, 0.09), _mat_dark_metal, "walls")
+		_make_box_solid(Vector3(px, 1.06, -4.86), Vector3(0.09, 2.12, 0.09), mat_rack_orange, "walls")
+		_make_box_solid(Vector3(px, 1.06, -5.84), Vector3(0.09, 2.12, 0.09), _mat_dark_metal, "walls")
 		# Side horizontal rail braces keeping boxes inside
-		for by in [0.42, 0.92, 1.38, 1.80, 2.22]:
+		for by in [0.34, 0.82, 1.24, 1.62, 1.94]:
 			_make_box_solid(Vector3(px, by, -5.35), Vector3(0.06, 0.06, 0.96), _mat_metal, "walls")
 
-	# Two open shelf decks with painted safety-orange front crossbeams
-	for sy in [0.78, 1.66]:
+	# Two open shelf decks lowered to waist/chest height with painted safety-orange front crossbeams
+	for sy in [0.66, 1.36]:
 		_make_box_solid(Vector3(4.15, sy, -5.35), Vector3(1.94, 0.06, 0.92), _mat_chute_steel, "floor")
-		_make_box_solid(Vector3(4.15, sy, -4.87), Vector3(1.98, 0.10, 0.08), mat_rack_orange, "walls")
+		_make_box_solid(Vector3(4.15, sy, -4.87), Vector3(1.98, 0.11, 0.08), mat_rack_orange, "walls")
 	# Center upright divider bar between left/right slots
-	_make_box_solid(Vector3(4.15, 1.24, -5.35), Vector3(0.06, 2.48, 0.92), _mat_dark_metal, "walls")
+	_make_box_solid(Vector3(4.15, 1.06, -5.35), Vector3(0.06, 2.12, 0.92), _mat_dark_metal, "walls")
+
+	# Painted floor zone + connecting guide line leading right from the chute apron to the rack!
+	_add_floor_lane(Vector3(4.15, 0.012, -4.52), Vector3(2.22, 0.01, 0.16), Color(0.86, 0.44, 0.14))
+	_add_floor_lane(Vector3(2.44, 0.012, -4.52), Vector3(1.38, 0.01, 0.12), Color(0.86, 0.44, 0.14))
 
 	for i in range(4):
 		var col_idx := i % 2
 		var row_idx := i / 2
 		var rx := 3.68 + float(col_idx) * 0.94
-		var ry := 0.82 + float(row_idx) * 0.88
+		var ry := 0.70 + float(row_idx) * 0.70
 
 		if i < total_rack:
 			var rpos := Vector3(rx, ry + 0.28, -5.26)
 			rack_slot_positions.append(rpos)
-			# Subtle rubber mat pad marking each active storage bay
+			# Lighter bay mat pad + subtle orange edge marker so open slots read clearly
 			var pad := MeshInstance3D.new()
 			var pm := BoxMesh.new()
-			pm.size = Vector3(0.70, 0.015, 0.64)
+			pm.size = Vector3(0.72, 0.016, 0.66)
 			pad.mesh = pm
 			pad.position = Vector3(rx, ry + 0.005, -5.26)
 			var pmat := StandardMaterial3D.new()
-			pmat.albedo_color = Color(0.24, 0.28, 0.30)
+			pmat.albedo_color = Color(0.32, 0.36, 0.38)
+			pmat.roughness = 0.78
 			pad.material_override = pmat
 			add_child(pad)
 
+			var edge := MeshInstance3D.new()
+			var em := BoxMesh.new()
+			em.size = Vector3(0.68, 0.02, 0.05)
+			edge.mesh = em
+			edge.position = Vector3(rx, ry + 0.01, -4.92)
+			var emat := StandardMaterial3D.new()
+			emat.albedo_color = Color(0.92, 0.62, 0.18)
+			emat.roughness = 0.55
+			edge.material_override = emat
+			add_child(edge)
+
 			var r_inter := Interactable.new()
-			r_inter.setup("rack_slot", Vector3(0.76, 0.72, 0.76), str(i))
+			r_inter.setup("rack_slot", Vector3(0.80, 0.66, 0.78), str(i))
 			r_inter.position = rpos
 			var slot_idx := i
 			r_inter.custom_prompt_fn = func(hb: BoxItem):
@@ -1352,20 +1425,184 @@ func _build_break_shelf() -> void:
 		_plushie_root.rotation.y = PI  # Faces toward Hub!
 		add_child(_plushie_root)
 
+		var pname := GameState.get_plushie_display_name()
+		if pname != "":
+			# Minecraft-style floating nametag above the plushie
+			var tag_lbl := Label3D.new()
+			tag_lbl.text = pname
+			tag_lbl.position = Vector3(0.0, 0.50, 0.0)
+			tag_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			tag_lbl.no_depth_test = false
+			tag_lbl.font = UIStyle.body_font()
+			tag_lbl.font_size = 44
+			tag_lbl.pixel_size = 0.0022
+			tag_lbl.modulate = Color(0.96, 0.96, 0.96, 0.94)
+			tag_lbl.outline_size = 12
+			tag_lbl.outline_modulate = Color(0.06, 0.06, 0.07, 0.78)
+			_plushie_root.add_child(tag_lbl)
+
 		var p_inter := Interactable.new()
 		p_inter.setup("plushie", Vector3(0.32, 0.44, 0.30))
 		p_inter.position = Vector3(-3.84, 1.10, 5.46)
-		p_inter.prompt_empty = "[E] Hug Plushie"
+		p_inter.prompt_empty = ("[E] Hug %s" % pname) if pname != "" else "[E] Hug Plushie"
 		p_inter.used.connect(func(_i, _h):
 			_plush_squish_t = 0.28
 			AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -4.0, randf_range(0.92, 1.10))
 		)
 		add_child(p_inter)
 
+	# Shelf Plant (Lv1: dusty tin-can succulent; Lv2: fuller fern + mini sprout pot!)
+	var plant_lvl: int = int(GameState.upgrades.get("desk_plant", 0))
+	if plant_lvl > 0:
+		_build_shelf_plant(Vector3(-4.72, 0.90, 5.50), plant_lvl >= 2)
+		if plant_lvl >= 2:
+			_build_shelf_sprout(Vector3(-3.56, 0.90, 5.52))
+
+	# Warm amber String Lights draped along the South-West wall above the break shelf
+	if int(GameState.upgrades.get("string_lights", 0)) > 0:
+		_build_shelf_string_lights()
+
 	# Persistent wrapped candy pile (inside mug, overflowing onto shelf and floor!)
 	_candy_root = Node3D.new()
 	add_child(_candy_root)
 	_rebuild_candy_pile()
+
+
+func _build_shelf_plant(pos: Vector3, is_full_fern: bool) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+
+	var can_mat := StandardMaterial3D.new()
+	can_mat.albedo_color = Color(0.42, 0.34, 0.28)
+	can_mat.metallic = 0.45
+	can_mat.roughness = 0.72
+
+	var pot := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.078
+	pm.bottom_radius = 0.068
+	pm.height = 0.14
+	pot.mesh = pm
+	pot.position = Vector3(0, 0.07, 0)
+	pot.material_override = can_mat
+	root.add_child(pot)
+
+	var soil := MeshInstance3D.new()
+	var sm := CylinderMesh.new()
+	sm.top_radius = 0.072
+	sm.bottom_radius = 0.072
+	sm.height = 0.02
+	soil.mesh = sm
+	soil.position = Vector3(0, 0.135, 0)
+	var soil_mat := StandardMaterial3D.new()
+	soil_mat.albedo_color = Color(0.14, 0.11, 0.09)
+	soil_mat.roughness = 0.96
+	soil.material_override = soil_mat
+	root.add_child(soil)
+
+	var leaf_mat := StandardMaterial3D.new()
+	leaf_mat.albedo_color = Color(0.24, 0.38, 0.22)
+	leaf_mat.roughness = 0.86
+
+	var count := 9 if is_full_fern else 5
+	for i in range(count):
+		var ang := float(i) * (TAU / float(count))
+		var leaf := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		var h := (0.20 + float(i % 2) * 0.06) if is_full_fern else (0.11 + float(i % 2) * 0.03)
+		lm.size = Vector3(0.032, h, 0.012)
+		leaf.mesh = lm
+		leaf.position = Vector3(cos(ang) * 0.028, 0.135 + h * 0.38, sin(ang) * 0.028)
+		leaf.rotation = Vector3(sin(ang) * 0.58, -ang, -cos(ang) * 0.58)
+		leaf.material_override = leaf_mat
+		root.add_child(leaf)
+
+
+func _build_shelf_sprout(pos: Vector3) -> void:
+	var root := Node3D.new()
+	root.position = pos
+	add_child(root)
+
+	var pot := MeshInstance3D.new()
+	var pm := CylinderMesh.new()
+	pm.top_radius = 0.052
+	pm.bottom_radius = 0.044
+	pm.height = 0.09
+	pot.mesh = pm
+	pot.position = Vector3(0, 0.045, 0)
+	var pmat := StandardMaterial3D.new()
+	pmat.albedo_color = Color(0.54, 0.38, 0.30)
+	pmat.roughness = 0.84
+	pot.material_override = pmat
+	root.add_child(pot)
+
+	var lmat := StandardMaterial3D.new()
+	lmat.albedo_color = Color(0.30, 0.46, 0.26)
+	lmat.roughness = 0.82
+	for sx in [-1.0, 1.0]:
+		var leaf := MeshInstance3D.new()
+		var lm := BoxMesh.new()
+		lm.size = Vector3(0.026, 0.075, 0.010)
+		leaf.mesh = lm
+		leaf.position = Vector3(sx * 0.016, 0.115, 0.0)
+		leaf.rotation.z = -sx * 0.48
+		leaf.material_override = lmat
+		root.add_child(leaf)
+
+
+func _build_shelf_string_lights() -> void:
+	_string_bulb_mats.clear()
+	var wire_mat := StandardMaterial3D.new()
+	wire_mat.albedo_color = Color(0.10, 0.10, 0.11)
+	wire_mat.roughness = 0.90
+
+	var pts: Array[Vector3] = []
+	var count := 9
+	for i in range(count):
+		var t := float(i) / float(count - 1)
+		var x := lerpf(-5.12, -3.12, t)
+		var sag := sin(t * PI) * 0.30
+		pts.append(Vector3(x, 2.34 - sag, 5.88))
+
+	for i in range(count):
+		var p := pts[i]
+		var bulb := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.028
+		sm.height = 0.056
+		sm.radial_segments = 10
+		bulb.mesh = sm
+		bulb.position = p + Vector3(0, -0.032, -0.01)
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color(1.0, 0.82, 0.48)
+		bmat.emission_enabled = true
+		bmat.emission = Color(1.0, 0.72, 0.34)
+		bmat.emission_energy_multiplier = 2.8
+		bulb.material_override = bmat
+		add_child(bulb)
+		_string_bulb_mats.append(bmat)
+
+		if i < count - 1:
+			var p2 := pts[i + 1]
+			var seg := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			var d := p.distance_to(p2)
+			bm.size = Vector3(d, 0.010, 0.010)
+			seg.mesh = bm
+			seg.position = (p + p2) * 0.5
+			seg.look_at_from_position(seg.position, p2, Vector3.UP)
+			seg.rotate_object_local(Vector3.UP, PI * 0.5)
+			seg.material_override = wire_mat
+			add_child(seg)
+
+	_string_light_omni = OmniLight3D.new()
+	_string_light_omni.position = Vector3(-4.12, 1.98, 5.45)
+	_string_light_omni.light_color = Color(1.0, 0.78, 0.46)
+	_string_light_omni.light_energy = 0.72
+	_string_light_omni.omni_range = 3.8
+	_string_light_omni.shadow_enabled = false
+	add_child(_string_light_omni)
 
 
 func _rebuild_candy_pile() -> void:
@@ -1818,7 +2055,9 @@ func _setup_events() -> void:
 
 	var jam_count: int = int(cfg.get("jam_count", 0))
 	for i in range(jam_count):
-		_scheduled_events.append({"id": "jam_%d" % i, "type": "jam", "at": dur * (0.44 + float(i) * 0.28)})
+		var frac := (float(i) + 1.0) / (float(jam_count) + 1.0)
+		var at_t := dur * lerpf(0.16, 0.84, frac) + randf_range(-5.0, 5.0)
+		_scheduled_events.append({"id": "jam_%d" % i, "type": "jam", "at": clampf(at_t, 18.0, dur - 24.0)})
 
 	_belt_monster_timer = float(cfg.get("belt_monster_interval", 50.0)) * randf_range(0.55, 0.85)
 
@@ -2047,7 +2286,8 @@ func _process(delta: float) -> void:
 			belt_monster.tick_monster(delta, player.global_position, false)
 
 	# Jeremy
-	var jeremy_prox := jeremy.tick_jeremy(delta, player.global_position)
+	var pfwd := -player.global_transform.basis.z
+	var jeremy_prox := jeremy.tick_jeremy(delta, player.global_position, pfwd)
 	player.monster_proximity = maxf(jeremy_prox, 0.45 if belt_monster.is_present else 0.0)
 	hud.set_danger_level(jeremy_prox)
 
@@ -2345,6 +2585,22 @@ func _update_lights(delta: float) -> void:
 		_hub_chute_spot.light_energy = lerpf(_hub_chute_spot.light_energy, st, delta * 12.0)
 	if is_instance_valid(_hub_rules_wash):
 		_hub_rules_wash.light_energy = lerpf(_hub_rules_wash.light_energy, 0.85 if hub_on else 0.0, delta * 12.0)
+	if is_instance_valid(_hub_rack_light):
+		var rt := 1.65 if hub_on else 0.0
+		if hub_on and randf() < 0.005:
+			rt *= 0.72
+		_hub_rack_light.light_energy = lerpf(_hub_rack_light.light_energy, rt, delta * 12.0)
+	if _hub_rack_bulb_mat != null:
+		_hub_rack_bulb_mat.emission_energy_multiplier = 2.6 if hub_on else 0.0
+		_hub_rack_bulb_mat.albedo_color = Color(1.0, 0.88, 0.62) if hub_on else Color(0.16, 0.15, 0.14)
+	if is_instance_valid(_string_light_omni):
+		var slt := 0.72 if hub_on else 0.0
+		if hub_on and randf() < 0.01:
+			slt *= 0.82
+		_string_light_omni.light_energy = lerpf(_string_light_omni.light_energy, slt, delta * 10.0)
+	for smat in _string_bulb_mats:
+		smat.emission_energy_multiplier = 2.8 if hub_on else 0.0
+		smat.albedo_color = Color(1.0, 0.82, 0.48) if hub_on else Color(0.18, 0.16, 0.14)
 	for fm in hub_fixtures:
 		fm.emission_energy_multiplier = 2.15 if hub_on else 0.0
 		fm.albedo_color = Color(0.92, 0.94, 0.88) if hub_on else Color(0.12, 0.12, 0.13)
@@ -2445,8 +2701,8 @@ func _fire_event(ev_type: String) -> void:
 			AudioManager.play_sfx("res://assets/sfx/power_down.wav", -1.0)
 			player.add_shake(0.08)
 			if bool(cfg.get("jeremy_enabled", false)):
-				var sx := 14.0 if player.global_position.x < 0 else -14.0
-				jeremy.summon(Vector3(sx, 0.0, randf_range(-1.5, 3.5)), 1.48 + float(int(cfg["night"])) * 0.07)
+				var sx := 10.5 if player.global_position.x < 0 else -10.5
+				jeremy.summon(Vector3(sx, 0.0, randf_range(-1.8, 3.0)), 1.98 + float(int(cfg["night"])) * 0.14)
 		"rush":
 			if sorted_count < int(cfg.get("quota", 11)):
 				rush_queue = 3
@@ -2479,6 +2735,10 @@ func _flip_breaker(wing: String) -> void:
 		jeremy.dismiss()
 		_belt_monster_timer = maxf(_belt_monster_timer, 14.0)  # Grace buffer before hound can spawn
 		hud.trigger_flash(0.45)
+	elif is_blackout and (breaker_a_flipped or breaker_b_flipped) and jeremy.is_active:
+		# Flipping the first breaker agitates Jeremy for the sprint to the second!
+		jeremy.set_enraged(true)
+		player.add_shake(0.06)
 
 
 func _is_chute_full() -> bool:
@@ -2656,8 +2916,9 @@ func _update_belt_repair(delta: float) -> void:
 	if _repair_tick_timer <= 0.0:
 		_repair_tick_timer = 0.42
 		AudioManager.play_sfx_3d("res://assets/sfx/chute_clunk.wav", bdata["center"], self, -10.0, 14.0, randf_range(1.25, 1.55))
-	hud.set_repair_progress(_repair_progress / REPAIR_DURATION)
-	if _repair_progress >= REPAIR_DURATION:
+	var req_dur := GameState.get_repair_duration()
+	hud.set_repair_progress(_repair_progress / req_dur)
+	if _repair_progress >= req_dur:
 		bdata["jammed"] = false
 		_repairing_belt_id = ""
 		_repair_progress = 0.0

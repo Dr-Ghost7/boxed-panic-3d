@@ -8,9 +8,14 @@ class_name JeremyMonster
 signal touched_player()
 
 var is_active: bool = false
-var move_speed: float = 1.62
+var move_speed: float = 2.40
 var grace_pause: float = 0.0
+var is_enraged: bool = false
 
+var _base_speed: float = 2.40
+var _blink_cooldown: float = 5.0
+var _eye_mat: StandardMaterial3D
+var _face_glow: OmniLight3D
 var _visual: Node3D
 var _torso_pivot: Node3D
 var _head_pivot: Node3D
@@ -214,6 +219,7 @@ func _build_visuals() -> void:
 	eye_glint_mat.emission_enabled = true
 	eye_glint_mat.emission = Color(0.95, 0.98, 1.0)
 	eye_glint_mat.emission_energy_multiplier = 7.5
+	_eye_mat = eye_glint_mat
 	for ex in [-0.066, 0.066]:
 		var eye := MeshInstance3D.new()
 		var em := BoxMesh.new()
@@ -229,6 +235,7 @@ func _build_visuals() -> void:
 	face_glow.light_color = Color(0.85, 0.92, 1.0)
 	face_glow.light_energy = 0.42
 	face_glow.omni_range = 2.6
+	_face_glow = face_glow
 	_head_pivot.add_child(face_glow)
 
 	_drone_player = AudioStreamPlayer3D.new()
@@ -300,40 +307,68 @@ func _build_arm(x_off: float, coat_mat: Material, skin_mat: Material) -> Node3D:
 	return piv
 
 
-func summon(spawn_pos: Vector3, speed: float = 1.62, initial_grace: float = 0.0) -> void:
+func summon(spawn_pos: Vector3, speed: float = 2.40, initial_grace: float = 0.0) -> void:
 	is_active = true
+	is_enraged = false
+	_base_speed = speed
 	move_speed = speed
 	grace_pause = initial_grace
+	_blink_cooldown = 4.5
+	if _eye_mat:
+		_eye_mat.emission_energy_multiplier = 7.5
+		_eye_mat.emission = Color(0.95, 0.98, 1.0)
+	if _face_glow:
+		_face_glow.light_energy = 0.42
 	global_position = spawn_pos
 	visible = true
 	if _drone_player and _drone_player.stream and not _drone_player.playing:
+		_drone_player.pitch_scale = 1.0
 		_drone_player.play()
+
+
+func set_enraged(enraged: bool) -> void:
+	if is_enraged == enraged:
+		return
+	is_enraged = enraged
+	move_speed = _base_speed + (0.52 if enraged else 0.0)
+	if _eye_mat:
+		_eye_mat.emission_energy_multiplier = 13.0 if enraged else 7.5
+		_eye_mat.emission = Color(1.0, 0.92, 0.90) if enraged else Color(0.95, 0.98, 1.0)
+	if _face_glow:
+		_face_glow.light_energy = 0.72 if enraged else 0.42
+	if _drone_player:
+		_drone_player.pitch_scale = 1.18 if enraged else 1.0
+	if enraged:
+		_blink_cooldown = minf(_blink_cooldown, 1.5)
+		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -3.5, 28.0, 0.68)
 
 
 func dismiss() -> void:
 	is_active = false
+	is_enraged = false
 	visible = false
 	if _drone_player:
 		_drone_player.stop()
 
 
-func tick_jeremy(delta: float, player_pos: Vector3) -> float:
+func tick_jeremy(delta: float, player_pos: Vector3, player_forward: Vector3 = Vector3.FORWARD) -> float:
 	if not is_active:
 		return 0.0
 
-	_stride_t += delta * (4.4 if grace_pause <= 0.0 else 1.2)
+	var stride_rate := (5.8 if is_enraged else 4.9) if grace_pause <= 0.0 else 1.2
+	_stride_t += delta * stride_rate
 
-	# Sharp unsettling full-body monster twitches!
+	# Sharp unsettling full-body monster twitches (faster when enraged!)
 	_twitch_timer -= delta
 	if _twitch_timer <= 0.0:
-		_twitch_timer = randf_range(0.35, 1.35)
-		_twitch_burst = randf_range(0.08, 0.20)
-		_head_pivot.rotation.z = randf_range(-0.55, 0.55)
-		_head_pivot.rotation.y = randf_range(-0.35, 0.35)
-		_torso_pivot.rotation.z = randf_range(-0.18, 0.18)
+		_twitch_timer = randf_range(0.18, 0.72) if is_enraged else randf_range(0.32, 1.20)
+		_twitch_burst = randf_range(0.08, 0.22)
+		_head_pivot.rotation.z = randf_range(-0.62, 0.62)
+		_head_pivot.rotation.y = randf_range(-0.42, 0.42)
+		_torso_pivot.rotation.z = randf_range(-0.22, 0.22)
 	elif _twitch_burst > 0.0:
 		_twitch_burst -= delta
-		_head_pivot.position.x = randf_range(-0.045, 0.045)
+		_head_pivot.position.x = randf_range(-0.055, 0.055)
 	else:
 		_head_pivot.position.x = lerpf(_head_pivot.position.x, 0.0, delta * 14.0)
 		_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.18, delta * 3.5)
@@ -342,17 +377,17 @@ func tick_jeremy(delta: float, player_pos: Vector3) -> float:
 
 	# Creepy asymmetric monster stride & reaching arms!
 	var moving := grace_pause <= 0.0
-	var amp := 0.52 if moving else 0.04
+	var amp := (0.64 if is_enraged else 0.55) if moving else 0.04
 	_left_leg.rotation.x = sin(_stride_t) * amp
 	_right_leg.rotation.x = -sin(_stride_t) * amp
-	_torso_pivot.position.y = 1.38 + abs(sin(_stride_t)) * (0.09 if moving else 0.02)
+	_torso_pivot.position.y = 1.38 + abs(sin(_stride_t)) * (0.11 if moving else 0.02)
 
 	# Long clawed arms swing forward & jerk slightly while chasing
-	var arm_reach := -0.45 if moving else -0.05
-	_left_arm.rotation.x = arm_reach + sin(_stride_t + 0.4) * (0.48 if moving else 0.08)
-	_right_arm.rotation.x = arm_reach - sin(_stride_t + 0.9) * (0.52 if moving else 0.08)
-	_left_arm.rotation.z = 0.08 + sin(_stride_t * 1.4) * 0.12
-	_right_arm.rotation.z = -0.08 - sin(_stride_t * 1.3) * 0.12
+	var arm_reach := (-0.65 if is_enraged else -0.48) if moving else -0.05
+	_left_arm.rotation.x = arm_reach + sin(_stride_t + 0.4) * (0.56 if moving else 0.08)
+	_right_arm.rotation.x = arm_reach - sin(_stride_t + 0.9) * (0.60 if moving else 0.08)
+	_left_arm.rotation.z = 0.08 + sin(_stride_t * 1.4) * 0.14
+	_right_arm.rotation.z = -0.08 - sin(_stride_t * 1.3) * 0.14
 
 	var target := Vector3(player_pos.x, global_position.y, player_pos.z)
 	var diff := target - global_position
@@ -364,18 +399,46 @@ func tick_jeremy(delta: float, player_pos: Vector3) -> float:
 		grace_pause -= delta
 		return clampf(1.0 - (dist / 16.0), 0.0, 0.6)
 
+	# Fair off-screen shadow blink: if the player sprints far ahead across the factory
+	# and isn't looking at Jeremy, he re-manifests closer behind/flanking them!
+	_blink_cooldown -= delta
+	var max_leash := 11.5 if is_enraged else 14.5
+	if _blink_cooldown <= 0.0 and dist > max_leash:
+		var flat_fwd := Vector3(player_forward.x, 0.0, player_forward.z)
+		if flat_fwd.length() > 0.01:
+			flat_fwd = flat_fwd.normalized()
+		else:
+			flat_fwd = Vector3.FORWARD
+		var to_jeremy := (global_position - player_pos)
+		to_jeremy.y = 0.0
+		var dot_view := flat_fwd.dot(to_jeremy.normalized()) if to_jeremy.length() > 0.01 else -1.0
+		if dot_view < 0.35:
+			var side := flat_fwd.cross(Vector3.UP).normalized() * (1.0 if randf() < 0.5 else -1.0)
+			var dest := player_pos - flat_fwd * randf_range(7.2, 9.2) + side * randf_range(1.2, 2.8)
+			dest.x = clampf(dest.x, -18.2, 18.2)
+			dest.z = clampf(dest.z, -4.4, 4.4)
+			dest.y = 0.0
+			global_position = dest
+			_blink_cooldown = 4.2 if is_enraged else 6.2
+			AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -5.0, 26.0, 0.62)
+			diff = target - global_position
+			dist = diff.length()
+			if dist > 0.05:
+				look_at(target, Vector3.UP)
+
 	if dist > 0.05:
-		var stutter := 1.0 + (0.42 if sin(_stride_t * 2.1) > 0.82 else -0.10)
+		var lunge_boost := 0.62 if is_enraged else 0.50
+		var stutter := 1.0 + (lunge_boost if sin(_stride_t * 2.15) > 0.78 else -0.08)
 		global_position += diff.normalized() * move_speed * stutter * delta
 
 	_step_timer -= delta
 	if _step_timer <= 0.0 and dist > 1.2:
-		_step_timer = 0.72
-		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -7.0, 20.0)
+		_step_timer = 0.54 if is_enraged else 0.66
+		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -6.0 if is_enraged else -7.0, 22.0, 1.06 if is_enraged else 1.0)
 
-	if dist < 1.22:
+	if dist < 1.38:
 		dismiss()
 		emit_signal("touched_player")
 		return 1.0
 
-	return clampf(1.0 - (dist / 14.0), 0.0, 1.0)
+	return clampf(1.0 - (dist / 15.0), 0.0, 1.0)

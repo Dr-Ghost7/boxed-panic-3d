@@ -288,6 +288,20 @@ func _build_locker_reveal_stage() -> void:
 	bunny.scale = Vector3.ONE * 1.88
 	_locker_scene.add_child(bunny)
 
+	var pname := GameState.get_plushie_display_name()
+	if pname != "":
+		var name_lbl := Label3D.new()
+		name_lbl.text = pname
+		name_lbl.position = Vector3(0.0, 0.48, 0.0)
+		name_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		name_lbl.font = UIStyle.body_font()
+		name_lbl.font_size = 44
+		name_lbl.pixel_size = 0.0014
+		name_lbl.modulate = Color(0.96, 0.96, 0.96, 0.94)
+		name_lbl.outline_size = 12
+		name_lbl.outline_modulate = Color(0.05, 0.05, 0.06, 0.82)
+		bunny.add_child(name_lbl)
+
 	var lspot := SpotLight3D.new()
 	lspot.position = Vector3(0.15, 2.95, 1.55)
 	lspot.look_at_from_position(lspot.position, Vector3(0.0, 1.00, 0.04), Vector3.UP)
@@ -621,11 +635,15 @@ func _process(delta: float) -> void:
 		if _t > phase2_end + 0.9 and not _done_ui:
 			_done_ui = true
 			if _bought_bunny:
-				_title_lbl.text = "BROUGHT HOME"
-				_sub_lbl.text = "Ending 1 of 2  —  Check your shelf."
+				var pname := GameState.get_plushie_display_name()
+				_title_lbl.text = "IT WASN'T A PLUSHIE"
+				if pname != "":
+					_sub_lbl.text = "Ending 1 of 2  —  You kept \"%s\" on your shelf. The ANM-04 crate was already empty." % pname
+				else:
+					_sub_lbl.text = "Ending 1 of 2  —  You bought the plushie. The ANM-04 crate was already empty."
 			else:
-				_title_lbl.text = "LEFT BEHIND"
-				_sub_lbl.text = "Ending 2 of 2  —  Seven nights survived."
+				_title_lbl.text = "CONTRACT ENDED"
+				_sub_lbl.text = "Ending 2 of 2  —  You never bought the plushie. ANM-04 stayed in its crate... until now."
 			_btn_row.visible = true
 		if _done_ui:
 			_title_lbl.modulate.a = minf(1.0, _title_lbl.modulate.a + delta * 1.3)

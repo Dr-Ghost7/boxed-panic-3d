@@ -149,7 +149,40 @@ static func hairline_divider(alpha: float = 0.14) -> ColorRect:
 	return line
 
 
-static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int, can_afford: bool, on_buy: Callable) -> PanelContainer:
+static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	for pair in [["utility", "UTILITY"], ["decor", "DECOR"]]:
+		var key: String = pair[0]
+		var label_txt: String = pair[1]
+		var is_active := (key == active_tab)
+		var b := Button.new()
+		b.text = label_txt
+		style_button(b, false, 14, Vector2(150, 34))
+		if is_active:
+			var act := StyleBoxFlat.new()
+			act.bg_color = BG_BTN_HOVER
+			act.border_color = BORDER_HOVER
+			act.set_border_width_all(1)
+			act.content_margin_left = 14
+			act.content_margin_right = 14
+			act.content_margin_top = 6
+			act.content_margin_bottom = 6
+			act.set_corner_radius_all(2)
+			b.add_theme_stylebox_override("normal", act)
+			b.add_theme_color_override("font_color", TEXT_DARK)
+			b.add_theme_color_override("font_focus_color", TEXT_DARK)
+		var k_copy := key
+		b.pressed.connect(func():
+			if on_select.is_valid():
+				on_select.call(k_copy)
+		)
+		row.add_child(b)
+	return row
+
+
+static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int, can_afford: bool, on_buy: Callable, extra_action_text: String = "", on_extra: Callable = Callable()) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.custom_minimum_size = Vector2(236, 138)
 	var is_owned := (cost < 0)
@@ -210,15 +243,22 @@ static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int,
 	ivb.add_child(hairline_divider(0.08 if is_owned else 0.14))
 
 	if is_owned:
-		var owned_lbl := Label.new()
-		owned_lbl.text = "OWNED"
-		owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-		owned_lbl.custom_minimum_size = Vector2(0, 32)
-		owned_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
-		owned_lbl.add_theme_font_override("font", slim_font())
-		owned_lbl.add_theme_font_size_override("font_size", 13)
-		owned_lbl.add_theme_color_override("font_color", Color(0.44, 0.44, 0.42))
-		ivb.add_child(owned_lbl)
+		if extra_action_text != "" and on_extra.is_valid():
+			var ebtn := Button.new()
+			ebtn.text = extra_action_text
+			style_button(ebtn, false, 13, Vector2(0, 32))
+			ebtn.pressed.connect(on_extra)
+			ivb.add_child(ebtn)
+		else:
+			var owned_lbl := Label.new()
+			owned_lbl.text = "OWNED"
+			owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+			owned_lbl.custom_minimum_size = Vector2(0, 32)
+			owned_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+			owned_lbl.add_theme_font_override("font", slim_font())
+			owned_lbl.add_theme_font_size_override("font_size", 13)
+			owned_lbl.add_theme_color_override("font_color", Color(0.44, 0.44, 0.42))
+			ivb.add_child(owned_lbl)
 	else:
 		var btn := Button.new()
 		btn.text = "$%d" % cost
@@ -229,6 +269,84 @@ static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int,
 		ivb.add_child(btn)
 
 	return pc
+
+
+static func open_plushie_name_modal(parent: Node, on_done: Callable = Callable()) -> void:
+	var backdrop := ColorRect.new()
+	backdrop.color = Color(0.01, 0.01, 0.014, 0.80)
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	parent.add_child(backdrop)
+
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.offset_left = -210
+	panel.offset_right = 210
+	panel.offset_top = -108
+	panel.offset_bottom = 108
+	panel.add_theme_stylebox_override("panel", panel_style(0.98, 24, 0.28))
+	parent.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	var title := Label.new()
+	title.text = "NAME YOUR PLUSHIE"
+	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", slim_font())
+	title.add_theme_font_size_override("font_size", 21)
+	title.add_theme_color_override("font_color", TEXT_PRIMARY)
+	vb.add_child(title)
+
+	var inp := LineEdit.new()
+	inp.placeholder_text = "e.g. Biscuit"
+	inp.max_length = 16
+	inp.text = GameState.plushie_name
+	inp.alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	inp.add_theme_font_override("font", body_font())
+	inp.add_theme_font_size_override("font_size", 16)
+	inp.custom_minimum_size = Vector2(0, 38)
+	var isb := StyleBoxFlat.new()
+	isb.bg_color = Color(0.09, 0.094, 0.104, 0.98)
+	isb.border_color = BORDER_PANEL
+	isb.set_border_width_all(1)
+	isb.content_margin_left = 12
+	isb.content_margin_right = 12
+	isb.set_corner_radius_all(2)
+	inp.add_theme_stylebox_override("normal", isb)
+	inp.add_theme_stylebox_override("focus", isb)
+	vb.add_child(inp)
+
+	var close_fn := func():
+		panel.queue_free()
+		backdrop.queue_free()
+		if on_done.is_valid():
+			on_done.call()
+
+	var save_fn := func():
+		GameState.set_plushie_name(inp.text)
+		close_fn.call()
+
+	inp.text_submitted.connect(func(_t): save_fn.call())
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	vb.add_child(row)
+
+	var btn_skip := Button.new()
+	btn_skip.text = "CANCEL"
+	style_button(btn_skip, false, 14, Vector2(140, 36))
+	btn_skip.pressed.connect(close_fn)
+	row.add_child(btn_skip)
+
+	var btn_save := Button.new()
+	btn_save.text = "SAVE"
+	style_button(btn_save, false, 14, Vector2(140, 36))
+	btn_save.pressed.connect(save_fn)
+	row.add_child(btn_save)
+
+	inp.grab_focus()
 
 
 static func build_sticky_pad_bar(lvl: int, cost: int, can_afford: bool, on_buy: Callable) -> PanelContainer:

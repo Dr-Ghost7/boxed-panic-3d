@@ -30,16 +30,22 @@ const CANDY_FLAVORS: Array[Dictionary] = [
 	{"name": "Licorice Tar", "col": Color(0.24, 0.22, 0.26)},
 ]
 
-## Simple, flat upgrades — no complicated trees.
+## Flat upgrades split into Utility (survival gear) and Decor (break shelf).
 var upgrades: Dictionary = {
 	"extra_rack": 0,      # 0..2 extra buffer rack slots (base 2 -> 3 -> 4)
-	"lead_gloves": 0,     # 0..2 extra radiation hold time (+4s per level)
-	"heavy_straps": 0,    # 0..2 faster walk speed with heavy red boxes
-	"wide_beam": 0,       # 0..1 brighter/wider flashlight beam
-	"desk_mug": 0,        # 0..1 cosmetic coffee mug on break shelf
-	"desk_bobble": 0,     # 0..1 cosmetic plushie on break shelf
+	"lead_gloves": 0,     # 0..1 Thick Gloves (Yellow hold 5.0s -> 8.5s)
+	"heavy_straps": 0,    # 0..1 Support Straps (faster carry with Red boxes)
+	"wide_beam": 0,       # 0..1 Brighter Flashlight (wider/stronger beam)
+	"fast_wrench": 0,     # 0..2 Faster Wrench (belt jam repair speed)
+	"heavy_boots": 0,     # 0..1 Heavy Boots (faster sprint recovery & steadier stride)
+	"desk_mug": 0,        # 0..1 Old Coffee Mug on break shelf
+	"desk_bobble": 0,     # 0..1 Stitched Plushie on break shelf (nameable!)
+	"string_lights": 0,   # 0..1 String Lights above break shelf
+	"desk_plant": 0,      # 0..2 Plant on break shelf
 	"sticky_pad": 0,      # 0..1 buyable yellow sticky note pad (press N on walls)
 }
+
+var plushie_name: String = ""
 
 const STICKY_PAD_ITEM: Dictionary = {
 	"id": "sticky_pad",
@@ -52,7 +58,7 @@ const STICKY_PAD_ITEM: Dictionary = {
 const MAX_PLAYER_NOTES := 24
 var player_notes: Array = []  # Array of {pos:[x,y,z], normal:[x,y,z], rot_z:float, text:String}
 
-const SHOP_ITEMS: Array[Dictionary] = [
+const UTILITY_ITEMS: Array[Dictionary] = [
 	{
 		"id": "extra_rack",
 		"name": "Extra Rack Slot",
@@ -62,25 +68,42 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	},
 	{
 		"id": "lead_gloves",
-		"name": "Lead-Lined Gloves",
-		"desc": "Hold Yellow boxes +4s longer.",
-		"costs": [95, 185],
-		"max_level": 2,
+		"name": "Thick Gloves",
+		"desc": "Hold Yellow boxes 8.5s instead of 5s.",
+		"costs": [95],
+		"max_level": 1,
 	},
 	{
 		"id": "heavy_straps",
-		"name": "Lift Straps",
+		"name": "Support Straps",
 		"desc": "Move faster carrying Red boxes.",
-		"costs": [90, 170],
-		"max_level": 2,
+		"costs": [90],
+		"max_level": 1,
 	},
 	{
 		"id": "wide_beam",
-		"name": "Halogen Headlamp",
-		"desc": "Stronger beam in the dark.",
+		"name": "Brighter Flashlight",
+		"desc": "Stronger, wider beam in blackouts.",
 		"costs": [85],
 		"max_level": 1,
 	},
+	{
+		"id": "fast_wrench",
+		"name": "Faster Wrench",
+		"desc": "Fix jammed belts much quicker.",
+		"costs": [80, 155],
+		"max_level": 2,
+	},
+	{
+		"id": "heavy_boots",
+		"name": "Heavy Boots",
+		"desc": "Faster sprint recovery & steadier stride.",
+		"costs": [105],
+		"max_level": 1,
+	},
+]
+
+const DECOR_ITEMS: Array[Dictionary] = [
 	{
 		"id": "desk_mug",
 		"name": "Old Coffee Mug",
@@ -91,11 +114,28 @@ const SHOP_ITEMS: Array[Dictionary] = [
 	{
 		"id": "desk_bobble",
 		"name": "Stitched Plushie",
-		"desc": "Sits on your locker shelf. Squeaks.",
+		"desc": "Sits on your shelf. Give it a name.",
 		"costs": [65],
 		"max_level": 1,
 	},
+	{
+		"id": "string_lights",
+		"name": "String Lights",
+		"desc": "Warm amber bulbs above your shelf.",
+		"costs": [55],
+		"max_level": 1,
+	},
+	{
+		"id": "desk_plant",
+		"name": "Plant",
+		"desc": "A dusty shelf plant. Lv2 adds a fern.",
+		"costs": [40, 75],
+		"max_level": 2,
+	},
 ]
+
+# Legacy combined list helper
+const SHOP_ITEMS: Array[Dictionary] = UTILITY_ITEMS
 
 ## Last completed shift summary (shown on the between-shift screen).
 var last_shift_summary: Dictionary = {}
@@ -185,6 +225,7 @@ func reset_new_run() -> void:
 	vending_stock = MAX_VENDING_STOCK
 	candies_bought.clear()
 	player_notes.clear()
+	plushie_name = ""
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	clear_dream_snapshot()
@@ -240,24 +281,45 @@ func get_rack_slot_count() -> int:
 
 
 func get_radiation_hold_limit() -> float:
-	return 10.0 + float(upgrades.get("lead_gloves", 0)) * 4.0
+	return 8.5 if int(upgrades.get("lead_gloves", 0)) > 0 else 5.0
 
 
 func get_heavy_speed_multiplier() -> float:
-	var lvl: int = int(upgrades.get("heavy_straps", 0))
-	return 0.56 + float(lvl) * 0.13
+	return 0.78 if int(upgrades.get("heavy_straps", 0)) > 0 else 0.48
+
+
+func get_repair_duration() -> float:
+	match int(upgrades.get("fast_wrench", 0)):
+		1: return 1.85
+		2: return 1.05
+		_: return 3.05
+
+
+func has_heavy_boots() -> bool:
+	return int(upgrades.get("heavy_boots", 0)) > 0
+
+
+func set_plushie_name(raw_name: String) -> void:
+	plushie_name = raw_name.strip_edges().left(16)
+	save_game()
+
+
+func get_plushie_display_name() -> String:
+	var n := plushie_name.strip_edges()
+	return n if n != "" else ""
 
 
 func get_upgrade_cost(item_id: String) -> int:
 	if item_id == "sticky_pad":
 		var slvl: int = int(upgrades.get("sticky_pad", 0))
 		return -1 if slvl >= 1 else int(STICKY_PAD_ITEM["costs"][0])
-	for item in SHOP_ITEMS:
-		if item["id"] == item_id:
-			var lvl: int = int(upgrades.get(item_id, 0))
-			if lvl >= int(item["max_level"]):
-				return -1
-			return int(item["costs"][lvl])
+	for list_arr in [UTILITY_ITEMS, DECOR_ITEMS]:
+		for item in list_arr:
+			if item["id"] == item_id:
+				var lvl: int = int(upgrades.get(item_id, 0))
+				if lvl >= int(item["max_level"]):
+					return -1
+				return int(item["costs"][lvl])
 	return -1
 
 
@@ -385,6 +447,7 @@ func save_game() -> void:
 		"total_earned": total_earned,
 		"campaign_completed": campaign_completed,
 		"upgrades": upgrades,
+		"plushie_name": plushie_name,
 		"vending_stock": vending_stock,
 		"candies_bought": candies_bought,
 		"player_notes": player_notes,
@@ -439,4 +502,7 @@ func load_game() -> void:
 		for k in upgrades.keys():
 			if saved_upgrades.has(k):
 				upgrades[k] = int(saved_upgrades[k])
+				if k == "lead_gloves" or k == "heavy_straps":
+					upgrades[k] = clampi(int(upgrades[k]), 0, 1)
+	plushie_name = str(parsed.get("plushie_name", "")).strip_edges().left(16)
 	has_save = true

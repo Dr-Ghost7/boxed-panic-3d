@@ -13,7 +13,9 @@ var _level_lbl: Label
 var _shop_backdrop: ColorRect
 var _shop_panel: PanelContainer
 var _shop_grid: GridContainer
+var _shop_tabs_slot: HBoxContainer
 var _shop_pad_slot: VBoxContainer
+var _shop_tab: String = "utility"
 var _shop_cash_lbl: Label
 var _confirm_backdrop: ColorRect
 var _confirm_panel: PanelContainer
@@ -412,6 +414,10 @@ func _build_shop_panel() -> void:
 
 	vb.add_child(UIStyle.hairline_divider(0.14))
 
+	_shop_tabs_slot = HBoxContainer.new()
+	_shop_tabs_slot.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(_shop_tabs_slot)
+
 	_shop_grid = GridContainer.new()
 	_shop_grid.columns = 3
 	_shop_grid.add_theme_constant_override("h_separation", 14)
@@ -434,34 +440,54 @@ func _build_shop_panel() -> void:
 
 func _rebuild_shop() -> void:
 	_shop_cash_lbl.text = "$%d" % GameState.money
+	for c in _shop_tabs_slot.get_children():
+		c.queue_free()
+	var tabs := UIStyle.build_shop_tabs(_shop_tab, func(sel: String):
+		_shop_tab = sel
+		_rebuild_shop()
+	)
+	_shop_tabs_slot.add_child(tabs)
+
 	for c in _shop_grid.get_children():
 		c.queue_free()
 
-	for item in GameState.SHOP_ITEMS:
+	var items: Array[Dictionary] = GameState.UTILITY_ITEMS if _shop_tab == "utility" else GameState.DECOR_ITEMS
+	_shop_grid.columns = 3 if _shop_tab == "utility" else 2
+	for item in items:
 		var id: String = item["id"]
 		var lvl: int = int(GameState.upgrades.get(id, 0))
 		var max_lvl: int = int(item["max_level"])
 		var cost: int = GameState.get_upgrade_cost(id)
 		var id_copy: String = id
+		var extra_txt := ""
+		var extra_cb := Callable()
+		if id == "desk_bobble" and cost < 0:
+			var pname := GameState.get_plushie_display_name()
+			extra_txt = ("RENAME (%s)" % pname) if pname != "" else "NAME PLUSHIE"
+			extra_cb = func():
+				UIStyle.open_plushie_name_modal(self, func(): _rebuild_shop())
 		var card := UIStyle.build_shop_card(item, lvl, max_lvl, cost, GameState.money >= cost, func():
 			if GameState.try_buy_upgrade(id_copy):
 				AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
 				_refresh_corners()
 				_rebuild_shop()
-		)
+				if id_copy == "desk_bobble":
+					UIStyle.open_plushie_name_modal(self, func(): _rebuild_shop())
+		, extra_txt, extra_cb)
 		_shop_grid.add_child(card)
 
 	for c in _shop_pad_slot.get_children():
 		c.queue_free()
-	var pad_lvl: int = int(GameState.upgrades.get("sticky_pad", 0))
-	var pad_cost: int = GameState.get_upgrade_cost("sticky_pad")
-	var pad_bar := UIStyle.build_sticky_pad_bar(pad_lvl, pad_cost, GameState.money >= pad_cost, func():
-		if GameState.try_buy_upgrade("sticky_pad"):
-			AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
-			_refresh_corners()
-			_rebuild_shop()
-	)
-	_shop_pad_slot.add_child(pad_bar)
+	if _shop_tab == "decor":
+		var pad_lvl: int = int(GameState.upgrades.get("sticky_pad", 0))
+		var pad_cost: int = GameState.get_upgrade_cost("sticky_pad")
+		var pad_bar := UIStyle.build_sticky_pad_bar(pad_lvl, pad_cost, GameState.money >= pad_cost, func():
+			if GameState.try_buy_upgrade("sticky_pad"):
+				AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
+				_refresh_corners()
+				_rebuild_shop()
+		)
+		_shop_pad_slot.add_child(pad_bar)
 
 
 func _build_confirm_reset_panel() -> void:
