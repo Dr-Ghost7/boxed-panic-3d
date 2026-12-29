@@ -514,6 +514,20 @@ func put_on_belt(belt: Node3D) -> void:
 	_col_shape.set_deferred("disabled", true)
 
 
+func eject_safely_from_belt(launch_vel: Vector3) -> void:
+	# Belt reverse spit-back: NEVER counts as a drop or damages/breaks (even Pink!)
+	on_belt = null
+	is_held = false
+	_just_dropped_safe = true
+	_pending_drop_check = false
+	_has_settled_once = true
+	_fall_grace_timer = 1.2
+	freeze = false
+	_col_shape.set_deferred("disabled", false)
+	linear_velocity = launch_vel
+	angular_velocity = Vector3(randf_range(-0.4, 0.4), randf_range(-0.3, 0.3), randf_range(-0.4, 0.4))
+
+
 func get_prompt_label() -> String:
 	if box_type == "trash":
 		match trash_variant:

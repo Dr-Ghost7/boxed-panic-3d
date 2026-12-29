@@ -46,6 +46,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": false,
 				"rush_count": 1,
 				"jam_count": 0,
+				"reverse_count": 0,
 				"phantom_enabled": false,
 				"weights": {
 					"green": 42,
@@ -86,6 +87,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": false,
 				"rush_count": 1,
 				"jam_count": 1,
+				"reverse_count": 0,
 				"phantom_enabled": false,
 				"weights": {
 					"green": 30,
@@ -124,6 +126,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": true,
 				"rush_count": 1,
 				"jam_count": 2,
+				"reverse_count": 1,
 				"phantom_enabled": false,
 				"weights": {
 					"green": 25,
@@ -163,6 +166,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": true,
 				"rush_count": 1,
 				"jam_count": 2,
+				"reverse_count": 1,
 				"phantom_enabled": true,
 				"weights": {
 					"green": 22,
@@ -201,6 +205,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": true,
 				"rush_count": 2,
 				"jam_count": 3,
+				"reverse_count": 1,
 				"phantom_enabled": true,
 				"weights": {
 					"green": 18,
@@ -239,6 +244,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": true,
 				"rush_count": 2,
 				"jam_count": 4,
+				"reverse_count": 2,
 				"phantom_enabled": true,
 				"weights": {
 					"green": 15,
@@ -277,6 +283,7 @@ func get_night(night_num: int) -> Dictionary:
 				"jeremy_enabled": true,
 				"rush_count": 3,
 				"jam_count": 4,
+				"reverse_count": 2,
 				"phantom_enabled": true,
 				"weights": {
 					"green": 13,

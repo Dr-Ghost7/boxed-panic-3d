@@ -9,6 +9,7 @@ signal killed_player()
 signal retreated()
 
 var is_present: bool = false
+var is_lunging: bool = false
 var target_belt_id: String = ""
 var target_wing: String = ""
 
@@ -19,6 +20,9 @@ var _tail_pivot: Node3D
 var _legs: Array[Node3D] = []
 var _snarl_timer: float = 1.5
 var _life_timer: float = 0.0
+var _lunge_t: float = 0.0
+var _lunge_start: Vector3 = Vector3.ZERO
+var _lunge_end: Vector3 = Vector3.ZERO
 var _eye_light: OmniLight3D
 
 
@@ -373,20 +377,36 @@ func _build_visuals() -> void:
 
 func spawn_on_belt(belt_id: String, wing: String, world_pos: Vector3, face_dir: Vector3) -> void:
 	is_present = true
+	is_lunging = false
 	target_belt_id = belt_id
 	target_wing = wing
 	global_position = world_pos
 	look_at(world_pos + face_dir, Vector3.UP)
+	_body_root.rotation = Vector3(0.0, PI, 0.0)
+	_body_root.position = Vector3.ZERO
 	visible = true
 	_life_timer = 0.0
+	_lunge_t = 0.0
 	_snarl_timer = 0.6
 	AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -3.0, 22.0)
+
+
+func trigger_lunge_kill(target_world_pos: Vector3) -> void:
+	if not is_present or is_lunging:
+		return
+	is_lunging = true
+	_lunge_t = 0.0
+	_lunge_start = global_position
+	_lunge_end = target_world_pos + Vector3(0, 0.86, 0)
+	AudioManager.play_sfx("res://assets/sfx/belt_monster_snarl.wav", 3.0, 1.18)
+	AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 2.0, 1.25)
 
 
 func banish() -> void:
 	if not is_present:
 		return
 	is_present = false
+	is_lunging = false
 	target_belt_id = ""
 	target_wing = ""
 	visible = false
@@ -398,10 +418,33 @@ func tick_monster(delta: float, player_pos: Vector3, _player_in_wing: bool) -> v
 		return
 
 	_life_timer += delta
-	_body_root.position.y = sin(_life_timer * 5.0) * 0.028
-	_jaw.rotation.x = 0.24 + absf(sin(_life_timer * 3.8)) * 0.20
+
+	# Violent leaping maul straight from the tunnel onto the player!
+	if is_lunging:
+		_lunge_t += delta / 0.34
+		var t := clampf(_lunge_t, 0.0, 1.0)
+		var arc_y := sin(t * PI) * 0.95
+		global_position = _lunge_start.lerp(_lunge_end, t * t) + Vector3(0, arc_y, 0)
+		look_at(_lunge_end, Vector3.UP)
+		_jaw.rotation.x = 0.78 + sin(_life_timer * 48.0) * 0.16
+		_body_root.rotation.z = sin(_life_timer * 42.0) * 0.22
+		for li in range(_legs.size()):
+			_legs[li].rotation.x = sin(_life_timer * 38.0 + float(li) * 1.6) * 0.72
+		if t >= 1.0:
+			is_lunging = false
+			emit_signal("killed_player")
+		return
+
+	# Emerging from dark intake tunnel: heavy breathing, jittery front claws, neck craned out!
+	_body_root.position.y = sin(_life_timer * 5.2) * 0.032
+	_body_root.position.z = sin(_life_timer * 2.2) * 0.045
+	_jaw.rotation.x = 0.26 + absf(sin(_life_timer * 4.2)) * 0.24
 	if _tail_pivot != null:
 		_tail_pivot.rotation.y = sin(_life_timer * 2.8) * 0.24
+	# Subtle tense claw-scraping shift on front legs
+	for li in range(mini(2, _legs.size())):
+		_legs[li].rotation.x = sin(_life_timer * 3.4 + float(li) * PI) * 0.14
+
 	var to_player := player_pos - global_position
 	to_player.y = 0
 	var dist := to_player.length()
@@ -412,16 +455,16 @@ func tick_monster(delta: float, player_pos: Vector3, _player_in_wing: bool) -> v
 		var local_dir := (_body_root.global_transform.basis.inverse() * world_dir)
 		var target_yaw := atan2(local_dir.x, local_dir.z)
 		target_yaw = clampf(target_yaw, -PI * 0.5, PI * 0.5)
-		_head.rotation.y = lerpf(_head.rotation.y, target_yaw, delta * 5.0)
+		_head.rotation.y = lerpf(_head.rotation.y, target_yaw, delta * 6.0)
 	else:
 		_head.rotation.y = lerpf(_head.rotation.y, 0.0, delta * 4.0)
 
 	_snarl_timer -= delta
 	if _snarl_timer <= 0.0:
-		_snarl_timer = randf_range(2.0, 3.3)
+		_snarl_timer = randf_range(1.8, 3.0)
 		AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -1.0, 26.0, randf_range(0.80, 1.12))
 
-	if dist < 2.25:
-		AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 2.0, 1.25)
-		emit_signal("killed_player")
+	# If player steps down the belt lane close to the tunnel mouth, lunge violently!
+	if dist < 4.25:
+		trigger_lunge_kill(player_pos)
 		return

@@ -1328,19 +1328,40 @@ func _build_belt(belt_id: String, wing: String, center_pos: Vector3, col: Color,
 	b_inter.used.connect(func(_i, hb): _interact_belt(belt_id, hb))
 	add_child(b_inter)
 
+	var belt_audio := AudioStreamPlayer3D.new()
+	var belt_stream := AudioManager.load_sound("res://assets/sfx/belt_run.wav")
+	if belt_stream:
+		belt_audio.stream = belt_stream
+	belt_audio.position = center_pos + Vector3(0, 0.5, 0)
+	belt_audio.volume_db = -13.5
+	belt_audio.max_distance = 13.0
+	belt_audio.unit_size = 2.6
+	belt_audio.finished.connect(func():
+		if is_instance_valid(belt_audio) and belt_audio.stream and not belt_audio.stream_paused:
+			belt_audio.play()
+	)
+	add_child(belt_audio)
+	if is_active and belt_stream:
+		belt_audio.play()
+
 	belts[belt_id] = {
 		"id": belt_id,
 		"wing": wing,
 		"center": center_pos,
 		"drop_pos": drop_pos,
 		"end_z": end_z,
+		"front_z": center_pos.z + length * 0.5 - 0.12,
 		"dir": Vector3(0, 0, -1),
 		"active": is_active,
 		"jammed": false,
 		"jam_lamp": jam_lamp,
 		"belt_mat": bmat,
+		"belt_audio": belt_audio,
 		"base_color": col,
 		"moving_boxes": [],
+		"reverse_armed": false,
+		"reverse_state": "none",
+		"reverse_pause": 0.0,
 	}
 
 
@@ -2408,6 +2429,12 @@ func _setup_events() -> void:
 		var at_t := dur * lerpf(0.16, 0.84, frac) + randf_range(-5.0, 5.0)
 		_scheduled_events.append({"id": "jam_%d" % i, "type": "jam", "at": clampf(at_t, 18.0, dur - 24.0)})
 
+	var rev_count: int = int(cfg.get("reverse_count", 0))
+	for i in range(rev_count):
+		var frac := (float(i) + 1.0) / (float(rev_count) + 1.0)
+		var at_t := dur * lerpf(0.22, 0.78, frac) + randf_range(-6.0, 6.0)
+		_scheduled_events.append({"id": "reverse_%d" % i, "type": "reverse", "at": clampf(at_t, 24.0, dur - 35.0)})
+
 	_belt_monster_timer = float(cfg.get("belt_monster_interval", 50.0)) * randf_range(0.55, 0.85)
 
 
@@ -2632,6 +2659,9 @@ func _process(delta: float) -> void:
 					_try_spawn_belt_monster()
 		else:
 			belt_monster.tick_monster(delta, player.global_position, false)
+			if belt_monster.is_lunging:
+				player.controls_locked = true
+				player.add_shake(0.24)
 
 	# Jeremy
 	var pfwd := -player.global_transform.basis.z
@@ -2720,10 +2750,41 @@ func _trigger_decontamination(wing: String) -> void:
 func _update_belts(delta: float) -> void:
 	for belt_id in belts.keys():
 		var b: Dictionary = belts[belt_id]
-		var running: bool = b["active"] and not b["jammed"] and ((b["wing"] == "A" and wing_a_power) or (b["wing"] == "B" and wing_b_power))
+		var power_ok: bool = b["active"] and not b["jammed"] and ((b["wing"] == "A" and wing_a_power) or (b["wing"] == "B" and wing_b_power))
+		var rev_state: String = str(b.get("reverse_state", "none"))
 		var bmat: StandardMaterial3D = b["belt_mat"]
-		if running:
-			bmat.uv1_offset.y -= delta * 0.78
+		var baudio: AudioStreamPlayer3D = b.get("belt_audio", null)
+
+		# Stall pause right before reversing!
+		if power_ok and rev_state == "stall":
+			b["reverse_pause"] = float(b["reverse_pause"]) - delta
+			if is_instance_valid(baudio):
+				baudio.stream_paused = true
+			if float(b["reverse_pause"]) <= 0.0:
+				b["reverse_state"] = "reversing"
+				rev_state = "reversing"
+				if is_instance_valid(baudio):
+					baudio.pitch_scale = 0.84
+					baudio.stream_paused = false
+					if not baudio.playing and baudio.stream:
+						baudio.play()
+		elif power_ok:
+			if is_instance_valid(baudio):
+				baudio.stream_paused = false
+				if not baudio.playing and baudio.stream:
+					baudio.play()
+				baudio.pitch_scale = 0.84 if rev_state == "reversing" else 1.0
+		else:
+			if is_instance_valid(baudio):
+				baudio.stream_paused = true
+
+		# Scroll rubber belt texture forward OR backward!
+		if power_ok:
+			if rev_state == "reversing":
+				bmat.uv1_offset.y += delta * 0.78
+			elif rev_state == "none":
+				bmat.uv1_offset.y -= delta * 0.78
+
 		var jl: MeshInstance3D = b["jam_lamp"]
 		var jmat := jl.material_override as StandardMaterial3D
 		if jmat and b["jammed"]:
@@ -2732,20 +2793,42 @@ func _update_belts(delta: float) -> void:
 			jmat.emission_energy_multiplier = lerpf(0.2, 3.6, p)
 		elif jmat and b["active"]:
 			jmat.emission = b["base_color"]
-			jmat.emission_energy_multiplier = 0.9 if running else 0.1
+			jmat.emission_energy_multiplier = 0.9 if (power_ok and rev_state != "stall") else 0.1
 
 		var moving: Array = b["moving_boxes"]
+		var mid_trigger_z: float = (b["center"] as Vector3).z - 0.95
+		var front_z: float = float(b["front_z"])
 		for i in range(moving.size() - 1, -1, -1):
 			var box: BoxItem = moving[i]
 			if not is_instance_valid(box):
 				moving.remove_at(i)
 				continue
-			if running:
-				var dir: Vector3 = b["dir"]
+			if not power_ok or rev_state == "stall":
+				continue
+			var dir: Vector3 = b["dir"]
+			if rev_state == "reversing":
+				box.global_position -= dir * 2.35 * delta
+				if box.global_position.z >= front_z - 0.12:
+					moving.remove_at(i)
+					box.global_position = Vector3((b["center"] as Vector3).x, 0.72, front_z + 0.42)
+					box.eject_safely_from_belt(Vector3(randf_range(-0.25, 0.25), -0.35, 0.95))
+					AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", box.global_position, self, -10.0, 14.0, 0.92)
+					if moving.is_empty():
+						b["reverse_state"] = "none"
+			else:
 				box.global_position += dir * 2.15 * delta
-				if box.global_position.z <= float(b["end_z"]) + 0.28:
+				if bool(b.get("reverse_armed", false)) and box.global_position.z <= mid_trigger_z:
+					b["reverse_armed"] = false
+					b["reverse_state"] = "stall"
+					b["reverse_pause"] = 0.62
+					if is_instance_valid(baudio):
+						baudio.stream_paused = true
+					AudioManager.play_sfx_3d("res://assets/sfx/belt_stuck.wav", b["center"], self, -2.5, 22.0, 0.92)
+				elif box.global_position.z <= float(b["end_z"]) + 0.28:
 					moving.remove_at(i)
 					_score_belt_delivery(belt_id, box)
+		if rev_state == "reversing" and moving.is_empty():
+			b["reverse_state"] = "none"
 
 
 func _build_vending_machine(pos: Vector3, rot_y: float) -> void:
@@ -3063,7 +3146,16 @@ func _fire_event(ev_type: String) -> void:
 			if not cands.is_empty():
 				var pick: String = cands[randi() % cands.size()]
 				belts[pick]["jammed"] = true
-				AudioManager.play_sfx("res://assets/sfx/chute_clunk.wav", -1.0, 0.72)
+				AudioManager.play_sfx_3d("res://assets/sfx/belt_stuck.wav", belts[pick]["center"], self, -1.5, 24.0, randf_range(0.92, 1.06))
+		"reverse":
+			var rcands: Array = []
+			for bid in belts.keys():
+				var bd: Dictionary = belts[bid]
+				if bd["active"] and not bd["jammed"] and not bool(bd.get("reverse_armed", false)) and str(bd.get("reverse_state", "none")) == "none":
+					rcands.append(bid)
+			if not rcands.is_empty():
+				var rpick: String = rcands[randi() % rcands.size()]
+				belts[rpick]["reverse_armed"] = true
 
 
 func _flip_breaker(wing: String) -> void:
@@ -3280,7 +3372,9 @@ func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
 	if not bdata["active"]:
 		return
 	if belt_monster.is_present and belt_monster.target_belt_id == belt_id:
-		belt_monster.emit_signal("killed_player")
+		player.controls_locked = true
+		player.add_shake(0.22)
+		belt_monster.trigger_lunge_kill(player.global_position)
 		return
 	if bdata["jammed"]:
 		if held_box != null:
@@ -3292,6 +3386,8 @@ func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
 		_repair_tick_timer = 0.05
 		return
 	if held_box == null:
+		return
+	if str(bdata.get("reverse_state", "none")) != "none":
 		return
 	var box := player.release_box_silently()
 	box.put_on_belt(self)
@@ -3362,7 +3458,8 @@ func _try_spawn_belt_monster() -> void:
 	if cands.is_empty():
 		return
 	var pick: Dictionary = cands[randi() % cands.size()]
-	var pos: Vector3 = pick["center"] + Vector3(0, 0.36, 1.8)
+	# Emerges halfway out of the dark intake tunnel at the far end of the belt!
+	var pos: Vector3 = pick["center"] + Vector3(0, 0.36, -3.72)
 	var face: Vector3 = Vector3(0, 0, 1)  # Faces South toward the doorway!
 	belt_monster.spawn_on_belt(pick["id"], pick["wing"], pos, face)
 
