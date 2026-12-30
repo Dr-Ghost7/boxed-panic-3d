@@ -17,6 +17,8 @@ var _shop_tabs_slot: HBoxContainer
 var _shop_pad_slot: VBoxContainer
 var _shop_tab: String = "utility"
 var _shop_cash_lbl: Label
+var _modes_backdrop: ColorRect
+var _modes_panel: PanelContainer
 var _confirm_backdrop: ColorRect
 var _confirm_panel: PanelContainer
 var _settings: SettingsPanel
@@ -253,8 +255,8 @@ func _build_ui() -> void:
 	left.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	left.offset_left = 76
 	left.offset_right = 386
-	left.offset_top = -198
-	left.offset_bottom = 228
+	left.offset_top = -152
+	left.offset_bottom = 190
 	left.add_theme_constant_override("separation", 10)
 	add_child(left)
 
@@ -279,58 +281,12 @@ func _build_ui() -> void:
 	sp.custom_minimum_size = Vector2(0, 18)
 	left.add_child(sp)
 
-	if GameState.has_save:
-		var btn_cont := _make_styled_button("CONTINUE NIGHT %d" % GameState.current_night)
-		btn_cont.pressed.connect(func():
-			GameState.game_mode = "story"
-			GameState.clear_dream_snapshot()
-			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
-		)
-		left.add_child(btn_cont)
-
-	var btn_new := _make_styled_button("NEW SHIFT")
-	btn_new.pressed.connect(func():
-		GameState.game_mode = "story"
-		if GameState.has_save:
-			_confirm_backdrop.visible = true
-			_confirm_panel.visible = true
-		else:
-			GameState.reset_new_run()
-			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	var btn_play := _make_styled_button("PLAY")
+	btn_play.pressed.connect(func():
+		_modes_backdrop.visible = true
+		_modes_panel.visible = true
 	)
-	left.add_child(btn_new)
-
-	# Unlockable alternate modes (unlocked permanently once you beat Story Mode!)
-	var modes_row := HBoxContainer.new()
-	modes_row.add_theme_constant_override("separation", 8)
-	left.add_child(modes_row)
-
-	var unlocked := GameState.modes_unlocked
-	var btn_relax := Button.new()
-	btn_relax.text = "RELAX" if unlocked else "RELAX [LOCKED]"
-	btn_relax.disabled = not unlocked
-	btn_relax.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_relax.tooltip_text = "No monsters, no clock. Events & box hazards stay active." if unlocked else "Clear Story Mode to unlock Relax Mode."
-	UIStyle.style_button(btn_relax, false, 13, Vector2(0, 34))
-	btn_relax.pressed.connect(func():
-		GameState.game_mode = "relax"
-		GameState.clear_dream_snapshot()
-		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
-	)
-	modes_row.add_child(btn_relax)
-
-	var btn_rush := Button.new()
-	btn_rush.text = "RUSH" if unlocked else "RUSH [LOCKED]"
-	btn_rush.disabled = not unlocked
-	btn_rush.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	btn_rush.tooltip_text = "20 boxes in 3:30. Zero mistakes allowed." if unlocked else "Clear Story Mode to unlock Rush Mode."
-	UIStyle.style_button(btn_rush, false, 13, Vector2(0, 34))
-	btn_rush.pressed.connect(func():
-		GameState.game_mode = "rush"
-		GameState.clear_dream_snapshot()
-		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
-	)
-	modes_row.add_child(btn_rush)
+	left.add_child(btn_play)
 
 	var btn_shop := _make_styled_button("SHOP")
 	btn_shop.pressed.connect(func():
@@ -351,6 +307,7 @@ func _build_ui() -> void:
 	left.add_child(btn_quit)
 
 	_build_creator_badge()
+	_build_modes_panel()
 	_build_shop_panel()
 	_build_confirm_reset_panel()
 
@@ -359,6 +316,202 @@ func _build_ui() -> void:
 	add_child(_settings)
 
 	_refresh_corners()
+
+
+func _build_modes_panel() -> void:
+	_modes_backdrop = ColorRect.new()
+	_modes_backdrop.color = Color(0.01, 0.01, 0.014, 0.78)
+	_modes_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_modes_backdrop.visible = false
+	_modes_backdrop.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed:
+			_modes_backdrop.visible = false
+			_modes_panel.visible = false
+	)
+	add_child(_modes_backdrop)
+
+	_modes_panel = PanelContainer.new()
+	_modes_panel.set_anchors_preset(Control.PRESET_CENTER)
+	_modes_panel.offset_left = -456
+	_modes_panel.offset_right = 456
+	_modes_panel.offset_top = -224
+	_modes_panel.offset_bottom = 224
+	_modes_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.96, 22, 0.28))
+	_modes_panel.visible = false
+	add_child(_modes_panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	_modes_panel.add_child(vb)
+
+	var hdr := Label.new()
+	hdr.text = "SELECT MODE"
+	hdr.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	hdr.add_theme_font_override("font", UIStyle.slim_font())
+	hdr.add_theme_font_size_override("font_size", 28)
+	hdr.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
+	vb.add_child(hdr)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	vb.add_child(row)
+
+	var unlocked := GameState.modes_unlocked
+
+	# Card 1: STORY MODE (with Continue & New Shift directly underneath!)
+	var story_actions := VBoxContainer.new()
+	story_actions.add_theme_constant_override("separation", 6)
+	if GameState.has_save:
+		var btn_cont := Button.new()
+		btn_cont.text = "CONTINUE NIGHT %d" % GameState.current_night
+		UIStyle.style_button(btn_cont, false, 14, Vector2(0, 34))
+		btn_cont.pressed.connect(func():
+			GameState.game_mode = "story"
+			GameState.clear_dream_snapshot()
+			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+		)
+		story_actions.add_child(btn_cont)
+	var btn_new := Button.new()
+	btn_new.text = "NEW SHIFT"
+	UIStyle.style_button(btn_new, false, 14, Vector2(0, 34))
+	btn_new.pressed.connect(func():
+		GameState.game_mode = "story"
+		if GameState.has_save:
+			_modes_backdrop.visible = false
+			_modes_panel.visible = false
+			_confirm_backdrop.visible = true
+			_confirm_panel.visible = true
+		else:
+			GameState.reset_new_run()
+			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	story_actions.add_child(btn_new)
+	row.add_child(_make_mode_card(
+		"STORY MODE",
+		"7 nights · 22:00 – 06:00\nSort boxes and survive.",
+		"res://assets/textures/mode_story.jpg",
+		story_actions,
+		true
+	))
+
+	# Card 2: RELAX MODE
+	var relax_actions := VBoxContainer.new()
+	relax_actions.add_theme_constant_override("separation", 6)
+	var btn_relax := Button.new()
+	btn_relax.text = "PLAY RELAX" if unlocked else "LOCKED"
+	btn_relax.disabled = not unlocked
+	UIStyle.style_button(btn_relax, false, 14, Vector2(0, 34))
+	btn_relax.pressed.connect(func():
+		GameState.game_mode = "relax"
+		GameState.clear_dream_snapshot()
+		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	relax_actions.add_child(btn_relax)
+	var relax_note := Label.new()
+	relax_note.text = ("Best: %d sorted" % GameState.relax_best_sorted) if unlocked else "Clear Story Mode to unlock"
+	relax_note.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	relax_note.add_theme_font_override("font", UIStyle.body_font())
+	relax_note.add_theme_font_size_override("font_size", 11)
+	relax_note.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	relax_actions.add_child(relax_note)
+	row.add_child(_make_mode_card(
+		"RELAX MODE",
+		"No monsters. No clock.\nEvents & hazards stay on.",
+		"res://assets/textures/mode_relax.jpg",
+		relax_actions,
+		unlocked
+	))
+
+	# Card 3: RUSH MODE
+	var rush_actions := VBoxContainer.new()
+	rush_actions.add_theme_constant_override("separation", 6)
+	var btn_rush := Button.new()
+	btn_rush.text = "PLAY RUSH" if unlocked else "LOCKED"
+	btn_rush.disabled = not unlocked
+	UIStyle.style_button(btn_rush, false, 14, Vector2(0, 34))
+	btn_rush.pressed.connect(func():
+		GameState.game_mode = "rush"
+		GameState.clear_dream_snapshot()
+		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
+	)
+	rush_actions.add_child(btn_rush)
+	var bt_txt := "Clear Story Mode to unlock"
+	if unlocked:
+		bt_txt = ("Best: %d:%02d" % [int(GameState.rush_best_time) / 60, int(GameState.rush_best_time) % 60]) if GameState.rush_best_time > 0.0 else "No clear yet"
+	var rush_note := Label.new()
+	rush_note.text = bt_txt
+	rush_note.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	rush_note.add_theme_font_override("font", UIStyle.body_font())
+	rush_note.add_theme_font_size_override("font_size", 11)
+	rush_note.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
+	rush_actions.add_child(rush_note)
+	row.add_child(_make_mode_card(
+		"RUSH MODE",
+		"20 boxes in 3:30.\nZero mistakes allowed.",
+		"res://assets/textures/mode_rush.jpg",
+		rush_actions,
+		unlocked
+	))
+
+	var close_row := HBoxContainer.new()
+	close_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_child(close_row)
+	var btn_back := Button.new()
+	btn_back.text = "BACK"
+	UIStyle.style_button(btn_back, false, 14, Vector2(150, 36))
+	btn_back.pressed.connect(func():
+		_modes_backdrop.visible = false
+		_modes_panel.visible = false
+	)
+	close_row.add_child(btn_back)
+
+
+func _make_mode_card(title_txt: String, desc_txt: String, img_path: String, actions_box: Control, is_unlocked: bool) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(276, 316)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.082, 0.080, 0.076, 0.96)
+	sb.border_color = Color(0.86, 0.82, 0.74, 0.24 if is_unlocked else 0.12)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(10)
+	pc.add_theme_stylebox_override("panel", sb)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	pc.add_child(vb)
+
+	var img := TextureRect.new()
+	img.custom_minimum_size = Vector2(254, 143)
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	if ResourceLoader.exists(img_path):
+		img.texture = load(img_path)
+	if not is_unlocked:
+		img.modulate = Color(0.35, 0.35, 0.37, 0.85)
+	vb.add_child(img)
+
+	var tl := Label.new()
+	tl.text = title_txt
+	tl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	tl.add_theme_font_override("font", UIStyle.slim_font())
+	tl.add_theme_font_size_override("font_size", 20)
+	tl.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY if is_unlocked else UIStyle.TEXT_MUTED)
+	vb.add_child(tl)
+
+	var dl := Label.new()
+	dl.text = desc_txt
+	dl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	dl.add_theme_font_override("font", UIStyle.body_font())
+	dl.add_theme_font_size_override("font_size", 12)
+	dl.add_theme_color_override("font_color", Color(0.68, 0.66, 0.62) if is_unlocked else Color(0.42, 0.42, 0.40))
+	vb.add_child(dl)
+
+	vb.add_child(actions_box)
+	return pc
 
 
 func _build_creator_badge() -> void:

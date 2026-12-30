@@ -72,12 +72,9 @@ static func panel_style(alpha: float = 0.94, pad: int = 24, border_alpha: float 
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.056, 0.054, 0.050, alpha)
 	sb.border_color = Color(0.86, 0.82, 0.74, border_alpha)
-	sb.border_width_top = 2
-	sb.border_width_left = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
+	sb.set_border_width_all(1)
 	sb.set_content_margin_all(pad)
-	sb.set_corner_radius_all(0)
+	sb.set_corner_radius_all(4)
 	return sb
 
 
@@ -96,17 +93,14 @@ static func style_button(b: Button, left_align: bool = false, font_size: int = 1
 	b.add_theme_color_override("font_disabled_color", TEXT_MUTED)
 
 	var norm := StyleBoxFlat.new()
-	norm.bg_color = Color(0.095, 0.093, 0.086, 0.94)
-	norm.border_color = Color(0.86, 0.82, 0.74, 0.20)
-	norm.border_width_left = 2
-	norm.border_width_top = 0
-	norm.border_width_right = 0
-	norm.border_width_bottom = 1
+	norm.bg_color = Color(0.10, 0.10, 0.105, 0.94)
+	norm.border_color = Color(0.86, 0.82, 0.74, 0.28)
+	norm.set_border_width_all(1)
 	norm.content_margin_left = 18 if left_align else 14
 	norm.content_margin_right = 14
 	norm.content_margin_top = 8
 	norm.content_margin_bottom = 8
-	norm.set_corner_radius_all(0)
+	norm.set_corner_radius_all(4)
 	b.add_theme_stylebox_override("normal", norm)
 
 	var hov := norm.duplicate() as StyleBoxFlat
@@ -170,22 +164,22 @@ static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxCont
 		if is_active:
 			var act := StyleBoxFlat.new()
 			act.bg_color = Color(0.88, 0.84, 0.76, 0.96)
-			act.border_width_bottom = 2
+			act.set_border_width_all(1)
 			act.border_color = ACCENT_SORT
 			act.content_margin_left = 14; act.content_margin_right = 14
 			act.content_margin_top = 6; act.content_margin_bottom = 6
-			act.set_corner_radius_all(0)
+			act.set_corner_radius_all(4)
 			b.add_theme_stylebox_override("normal", act)
 			b.add_theme_color_override("font_color", TEXT_DARK)
 			b.add_theme_color_override("font_focus_color", TEXT_DARK)
 		else:
 			var inact := StyleBoxFlat.new()
-			inact.bg_color = Color(0.08, 0.078, 0.074, 0.0)
-			inact.border_width_bottom = 1
-			inact.border_color = Color(0.86, 0.82, 0.74, 0.16)
+			inact.bg_color = Color(0.08, 0.078, 0.074, 0.55)
+			inact.set_border_width_all(1)
+			inact.border_color = Color(0.86, 0.82, 0.74, 0.20)
 			inact.content_margin_left = 14; inact.content_margin_right = 14
 			inact.content_margin_top = 6; inact.content_margin_bottom = 6
-			inact.set_corner_radius_all(0)
+			inact.set_corner_radius_all(4)
 			b.add_theme_stylebox_override("normal", inact)
 			b.add_theme_color_override("font_color", TEXT_MUTED)
 		var k_copy := key
@@ -201,16 +195,13 @@ static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int,
 	var pc := PanelContainer.new()
 	pc.custom_minimum_size = Vector2(236, 110)
 	var is_owned := (cost < 0)
-	# Sharp industrial requisition slab: zero rounded corners, left status stripe only (no nested 4-sided boxes!)
+	# Clean uniform 4-sided shop card (matches normal button style)
 	var psb := StyleBoxFlat.new()
 	psb.bg_color = Color(0.070, 0.068, 0.064, 0.90) if is_owned else Color(0.098, 0.095, 0.088, 0.96)
-	psb.border_width_left = 3
-	psb.border_width_top = 0
-	psb.border_width_right = 0
-	psb.border_width_bottom = 1
-	psb.border_color = Color(0.32, 0.31, 0.28, 0.55) if is_owned else (ACCENT_SORT if can_afford else Color(0.45, 0.43, 0.38, 0.35))
+	psb.set_border_width_all(1)
+	psb.border_color = Color(0.32, 0.31, 0.28, 0.45) if is_owned else (ACCENT_SORT if can_afford else Color(0.55, 0.53, 0.48, 0.32))
 	psb.set_content_margin_all(12)
-	psb.set_corner_radius_all(0)
+	psb.set_corner_radius_all(4)
 	pc.add_theme_stylebox_override("panel", psb)
 
 	var ivb := VBoxContainer.new()

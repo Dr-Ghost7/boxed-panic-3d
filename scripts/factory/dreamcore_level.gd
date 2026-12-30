@@ -349,9 +349,17 @@ func _on_caught_in_dream() -> void:
 	if _closing:
 		return
 	_closing = true
-	player.controls_locked = true
-	player.release_mouse()
+	jeremy.visible = true
+	var pf := -player.transform.basis.z
+	pf.y = 0.0; pf = pf.normalized() if pf.length() > 0.01 else Vector3.FORWARD
+	jeremy.global_position = player.global_position + pf * 0.90
+	jeremy.global_position.y = 0.0
+	jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
+	player.start_death_cam(jeremy.global_position + Vector3(0.0, 1.92, 0.0), 34.0, Vector3.ZERO, false, 18.0)
 	player.add_shake(0.22)
+	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
+	await get_tree().create_timer(0.42).timeout
+	player.release_mouse()
 	AudioManager.stop_ambience()
 	hud.trigger_death_glitch("LOST", 1.25)
 	GameState.unlock_achievement("no_stamina")

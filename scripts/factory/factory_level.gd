@@ -16,7 +16,23 @@ var hud: GameHUD
 var chute_monster: ChuteMonster
 var belt_monster: BeltMonster
 var jeremy: JeremyMonster
+var pink_anomaly: PinkAnomaly
 var world_env: WorldEnvironment
+
+# Breach lockdown & auto-open Pink Box tracking (max 1 auto-open breach per shift!)
+var _auto_breach_used: bool = false
+var _armed_pink_box: BoxItem = null
+var _armed_pink_timer: float = 0.0
+var _armed_pink_rattle_cd: float = 0.0
+var _in_locker_id: String = ""
+var _locker_data: Dictionary = {}
+var _hub_base_cols: Array[Color] = []
+var _wing_a_base_cols: Array[Color] = []
+var _wing_b_base_cols: Array[Color] = []
+var _hub_fix_base_cols: Array[Color] = []
+var _wing_a_fix_base_cols: Array[Color] = []
+var _wing_b_fix_base_cols: Array[Color] = []
+var _spike_mesh: MeshInstance3D
 
 # Lighting groups & fixture meshes (so tubes visibly turn OFF during blackout!)
 var hub_lights: Array[OmniLight3D] = []
@@ -166,6 +182,14 @@ func _ready() -> void:
 	if not GameState.settings_changed.is_connected(_apply_colorblind_mode):
 		GameState.settings_changed.connect(_apply_colorblind_mode)
 	_apply_colorblind_mode()
+
+	# Snapshot original light colors so Containment Lockdown turns ALL ceiling lights stark RED and restores cleanly!
+	for l in hub_lights: _hub_base_cols.append(l.light_color)
+	for l in wing_a_lights: _wing_a_base_cols.append(l.light_color)
+	for l in wing_b_lights: _wing_b_base_cols.append(l.light_color)
+	for fm in hub_fixtures: _hub_fix_base_cols.append(fm.emission)
+	for fm in wing_a_fixtures: _wing_a_fix_base_cols.append(fm.emission)
+	for fm in wing_b_fixtures: _wing_b_fix_base_cols.append(fm.emission)
 
 	AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.50, 0.85)
 	AudioManager.play_ambience_buffered("res://assets/sfx/basement_ambience.wav", -13.0, 0.55, 1.0)
@@ -2871,23 +2895,9 @@ func _build_architectural_details() -> void:
 		_make_box_solid(Vector3(px, 2.3, 7.28), Vector3(0.48, 4.6, 0.42), _mat_concrete_trim, "walls")
 	for tx in [-9.5, -13.5, -17.5]:
 		_make_box_solid(Vector3(tx, 4.46, 0), Vector3(0.28, 0.34, 15.0), _mat_dark_metal, "walls")
-	# Double-door employee tool locker (replaces plain vending-like box!)
-	var locker_a := _make_box_solid(Vector3(-7.6, 0.98, 6.92), Vector3(1.48, 1.96, 0.56), _mat_chute_steel, "walls")
-	for lx in [-0.36, 0.36]:
-		var dline := MeshInstance3D.new()
-		var dlm := BoxMesh.new()
-		dlm.size = Vector3(0.64, 1.76, 0.03)
-		dline.mesh = dlm
-		dline.position = Vector3(lx, 0, -0.29)
-		dline.material_override = _mat_metal
-		locker_a.add_child(dline)
-		var lhandle := MeshInstance3D.new()
-		var lhm := BoxMesh.new()
-		lhm.size = Vector3(0.05, 0.22, 0.05)
-		lhandle.mesh = lhm
-		lhandle.position = Vector3(lx + (0.22 if lx < 0 else -0.22), 0.06, -0.32)
-		lhandle.material_override = _mat_dark_metal
-		locker_a.add_child(lhandle)
+	# Hideable double-door employee lockers in BOTH Wing A and Wing B!
+	_build_hideable_locker("A", Vector3(-7.6, 0.98, 6.92))
+	_build_hideable_locker("B", Vector3(7.6, 0.98, 6.92))
 	# Ribbed rusted steel drums clustered West of Green belt
 	_build_ribbed_drum(Vector3(-18.6, 0.0, 5.8))
 	_build_ribbed_drum(Vector3(-17.7, 0.0, 6.35))
@@ -2957,12 +2967,65 @@ func _build_architectural_details() -> void:
 	_rebuild_player_notes()
 
 
+func _build_hideable_locker(lid: String, pos: Vector3) -> void:
+	var locker := _make_box_solid(pos, Vector3(1.48, 1.96, 0.56), _mat_chute_steel, "walls")
+	for lx in [-0.36, 0.36]:
+		var dline := MeshInstance3D.new()
+		var dlm := BoxMesh.new()
+		dlm.size = Vector3(0.64, 1.76, 0.03)
+		dline.mesh = dlm
+		dline.position = Vector3(lx, 0, -0.29)
+		dline.material_override = _mat_metal
+		locker.add_child(dline)
+		var lhandle := MeshInstance3D.new()
+		var lhm := BoxMesh.new()
+		lhm.size = Vector3(0.05, 0.22, 0.05)
+		lhandle.mesh = lhm
+		lhandle.position = Vector3(lx + (0.22 if lx < 0 else -0.22), 0.06, -0.32)
+		lhandle.material_override = _mat_dark_metal
+		locker.add_child(lhandle)
+
+	var li := Interactable.new()
+	li.setup("locker", Vector3(1.52, 1.98, 0.90), lid)
+	li.position = Vector3(pos.x, pos.y, pos.z - 0.16)
+	var id_copy := lid
+	li.custom_prompt_fn = func(_hb: BoxItem):
+		if player.in_locker and _in_locker_id == id_copy:
+			return "[E] Exit Locker"
+		if player.in_locker:
+			return ""
+		return "[E] Hide"
+	li.used.connect(func(_i, _hb): _toggle_locker(id_copy))
+	add_child(li)
+	_locker_data[lid] = {
+		"inside": Vector3(pos.x, 0.05, pos.z - 0.30),
+		"outside": Vector3(pos.x, 0.05, pos.z - 0.98),
+	}
+
+
+func _toggle_locker(lid: String) -> void:
+	if not _locker_data.has(lid):
+		return
+	if player.in_locker and _in_locker_id == lid:
+		_in_locker_id = ""
+		player.exit_locker(_locker_data[lid]["outside"])
+		hud.set_locker_view(false)
+	elif not player.in_locker:
+		if player.held_box != null:
+			hud.show_toast("I need to drop the box.", 1.8)
+			AudioManager.play_sfx(AudioManager.REJECT_SFX, -10.0)
+			return
+		_in_locker_id = lid
+		player.enter_locker(_locker_data[lid]["inside"], 0.0)
+		hud.set_locker_view(true)
+
+
 func _build_monsters() -> void:
 	chute_monster = ChuteMonster.new()
 	chute_monster.position = Vector3(0, 0, -5.32)
 	chute_monster.grace_duration = float(cfg.get("chute_grace", 12.0))
 	chute_monster.active = bool(cfg.get("chute_enabled", true))
-	chute_monster.grabbed_player.connect(func(): _trigger_game_over("TAKEN", "The chute was full."))
+	chute_monster.grabbed_player.connect(_on_chute_grabbed_cinematic)
 	chute_monster.ate_box.connect(_on_chute_monster_ate_box)
 	add_child(chute_monster)
 
@@ -2973,6 +3036,23 @@ func _build_monsters() -> void:
 	jeremy = JeremyMonster.new()
 	jeremy.touched_player.connect(_on_jeremy_touched)
 	add_child(jeremy)
+
+	pink_anomaly = PinkAnomaly.new()
+	pink_anomaly.caught_player.connect(_on_anomaly_caught_cinematic)
+	pink_anomaly.escaped_to_chute.connect(_on_anomaly_escaped_to_chute)
+	pink_anomaly.killed_by_decon.connect(_on_anomaly_killed_by_decon)
+	add_child(pink_anomaly)
+
+	# Long obsidian tendril skewer mesh shown during the 22s impale death cam!
+	_spike_mesh = MeshInstance3D.new()
+	var spm := CylinderMesh.new()
+	spm.top_radius = 0.02; spm.bottom_radius = 0.22; spm.height = 14.0
+	_spike_mesh.mesh = spm
+	var spmat := StandardMaterial3D.new()
+	spmat.albedo_color = Color(0.015, 0.012, 0.018); spmat.roughness = 0.14; spmat.metallic = 0.35
+	_spike_mesh.material_override = spmat
+	_spike_mesh.visible = false
+	add_child(_spike_mesh)
 
 
 func _spawn_player_and_hud() -> void:
@@ -3190,6 +3270,53 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_N and briefing_done and not get_tree().paused:
 			_try_open_note_writer()
 			return
+		# Temporary testing hotkeys: [B] Balloon, [R] Old Radio, [P] Haunted Pink Box (auto-breach)
+		if briefing_done and not get_tree().paused:
+			if event.keycode == KEY_B:
+				_spawn_test_item(3, "Balloon")
+				return
+			if event.keycode == KEY_R:
+				_spawn_test_item(2, "Old Radio")
+				return
+			if event.keycode == KEY_P:
+				_spawn_test_pink_breach()
+				return
+
+
+func _spawn_test_pink_breach() -> void:
+	if pink_anomaly.is_active:
+		hud.show_toast("Anomaly already active.", 1.5)
+		return
+	if player.held_box != null:
+		hud.show_toast("Drop held box first, then press [P].", 1.8)
+		return
+	var box := BoxItem.new()
+	add_child(box)
+	box.setup("pink", false, -1, -1, 1)
+	box.anomaly_broken.connect(_on_pink_anomaly_broken)
+	box.box_damaged.connect(_on_box_damaged_by_player)
+	active_boxes.append(box)
+	player.grab_box(box)
+	_armed_pink_box = box
+	_armed_pink_timer = 2.4
+	_armed_pink_rattle_cd = 0.05
+	hud.show_toast("Haunted Pink Box in arms (test)", 1.8)
+
+
+func _spawn_test_item(trash_var: int, label_name: String) -> void:
+	var fwd := -player.transform.basis.z
+	fwd.y = 0.0
+	if fwd.length() < 0.01:
+		fwd = Vector3.FORWARD
+	fwd = fwd.normalized()
+	var box := BoxItem.new()
+	add_child(box)
+	box.setup("trash", false, trash_var)
+	box.global_position = player.global_position + fwd * 1.40 + Vector3(0.0, 1.05 if trash_var == 3 else 0.72, 0.0)
+	box.anomaly_broken.connect(_on_pink_anomaly_broken)
+	box.box_damaged.connect(_on_box_damaged_by_player)
+	active_boxes.append(box)
+	hud.show_toast("Spawned %s (test)" % label_name, 1.5)
 
 
 func _toggle_pause() -> void:
@@ -3265,14 +3392,17 @@ func _process(delta: float) -> void:
 		rad_ratio = maxf(player.held_box.get_radiation_ratio(), player.held_box.get_heat_ratio())
 	hud.set_radiation_level(rad_ratio)
 
-	# Events
+	# Events (no blackout or hound during Pink Anomaly containment lockdown!)
+	var lockdown_on := pink_anomaly.is_active
 	for ev in _scheduled_events:
 		if not events_done.has(ev["id"]) and elapsed_time >= float(ev["at"]):
+			if lockdown_on and str(ev["type"]) == "lights_out":
+				continue
 			events_done.append(ev["id"])
 			_fire_event(ev["type"])
 
-	# Chute spawning — STOP immediately once quota is met! (No bonus spam.)
-	if sorted_count >= quota:
+	# Chute spawning — STOP immediately once quota is met OR during Pink Anomaly lockdown!
+	if sorted_count >= quota or lockdown_on:
 		rush_queue = 0
 	elif rush_queue > 0:
 		rush_timer -= delta
@@ -3286,14 +3416,14 @@ func _process(delta: float) -> void:
 			chute_spawn_timer = randf_range(float(cfg.get("spawn_min", 8.5)), float(cfg.get("spawn_max", 13.0)))
 			_spawn_chute_box()
 
-	# Chute monster
-	chute_monster.paused_by_blackout = is_blackout
+	# Chute monster (paused during blackout & Pink Anomaly lockdown!)
+	chute_monster.paused_by_blackout = is_blackout or lockdown_on
 	chute_monster.tick_monster(delta, _is_chute_full(), _get_oldest_chute_slot(), player.global_position)
 
-	# Belt hound (never overlaps with Lights Out or an imminent blackout)
+	# Belt hound (never overlaps with Lights Out, imminent blackout, or Pink Anomaly!)
 	if bool(cfg.get("belt_monster_enabled", false)):
 		if not belt_monster.is_present:
-			if not is_blackout and not _is_blackout_imminent(18.0):
+			if not is_blackout and not lockdown_on and not _is_blackout_imminent(18.0):
 				_belt_monster_timer -= delta
 				if _belt_monster_timer <= 0.0:
 					_belt_monster_timer = float(cfg.get("belt_monster_interval", 48.0)) * randf_range(0.85, 1.2)
@@ -3301,14 +3431,35 @@ func _process(delta: float) -> void:
 		else:
 			belt_monster.tick_monster(delta, player.global_position, false)
 			if belt_monster.is_lunging:
-				player.controls_locked = true
+				# Cinematic hound kill camera tracks its jump & floor slam even if player wasn't looking!
+				player.start_death_cam(belt_monster.global_position + Vector3(0, 0.25, 0), 48.0, Vector3.ZERO, false, 16.0)
 				player.add_shake(0.24)
 
-	# Jeremy
-	var pfwd := -player.global_transform.basis.z
-	var jeremy_prox := jeremy.tick_jeremy(delta, player.global_position, pfwd)
-	player.monster_proximity = maxf(jeremy_prox, 0.45 if belt_monster.is_present else 0.0)
-	hud.set_danger_level(jeremy_prox)
+	# Auto-open Pink Box timer when holding the rare haunted box (starts Night 4+, max once per shift!)
+	if _armed_pink_box != null:
+		if not is_instance_valid(_armed_pink_box) or player.held_box != _armed_pink_box:
+			_armed_pink_box = null
+		else:
+			_armed_pink_timer -= delta
+			_armed_pink_rattle_cd -= delta
+			if _armed_pink_rattle_cd <= 0.0:
+				_armed_pink_rattle_cd = 0.65
+				AudioManager.play_sfx("res://assets/sfx/anomaly_rattle.wav", -3.0, randf_range(0.92, 1.15))
+				player.add_shake(0.06)
+			if _armed_pink_timer <= 0.0:
+				_trigger_auto_open_breach(_armed_pink_box)
+
+	# Pink Anomaly smart containment hunt tick
+	if pink_anomaly.is_active:
+		pink_anomaly.tick_anomaly(delta, player.global_position, player.in_locker, player.flashlight_on, player.inside_vent, doors)
+		hud.set_danger_level(clampf(1.0 - (pink_anomaly.global_position.distance_to(player.global_position) / 14.0), 0.2, 0.92))
+		player.monster_proximity = 0.85
+	else:
+		# Jeremy
+		var pfwd := -player.global_transform.basis.z
+		var jeremy_prox := jeremy.tick_jeremy(delta, player.global_position, pfwd)
+		player.monster_proximity = maxf(jeremy_prox, 0.45 if belt_monster.is_present else 0.0)
+		hud.set_danger_level(jeremy_prox)
 
 	# (Phantom chute beeps removed so every sound stays trustworthy and readable!)
 
@@ -3408,10 +3559,12 @@ func _trigger_decontamination(wing: String) -> void:
 	if float(d["decon_timer"]) > 0.0 or float(d.get("lockdown_timer", 0.0)) > 0.0:
 		return
 
-	# Pull lever to seal & purge the wing (and banish the Belt Hound!)
+	# Pull lever to seal & purge the wing (banishes Belt Hound or traps/kills Pink Anomaly!)
 	d["sealed"] = true
 	d["is_open"] = false
-	d["decon_timer"] = 6.5 if (belt_monster.is_present and belt_monster.target_wing == wing) else 3.5
+	d["decon_timer"] = 6.5 if ((belt_monster.is_present and belt_monster.target_wing == wing) or (pink_anomaly.is_active and pink_anomaly.get_current_wing() == wing)) else 3.5
+	if pink_anomaly.is_active:
+		pink_anomaly.notify_decon_started(wing)
 	AudioManager.play_sfx_3d("res://assets/sfx/decon_hiss.wav", Vector3(-8.0 if wing == "A" else 8.0, 2.0, 0), self, -3.0, 24.0)
 	player.add_shake(0.05)
 
@@ -3672,22 +3825,29 @@ func _use_vending_machine() -> void:
 
 
 func _update_lights(delta: float) -> void:
+	var lockdown := pink_anomaly.is_active
+	var red_col := Color(0.95, 0.08, 0.08)
 	var hub_on := wing_a_power and wing_b_power
-	var hub_target := 2.15 if hub_on else (0.10 if is_blackout else 0.78)
-	for l in hub_lights:
+	var hub_target := (1.85 if lockdown else 2.15) if hub_on else (0.10 if is_blackout else 0.78)
+	for i in range(hub_lights.size()):
+		var l := hub_lights[i]
 		var t := hub_target
 		if is_blackout and randf() < 0.015:
 			t = 0.36
+		elif lockdown and randf() < 0.03:
+			t *= 0.45
 		elif hub_on and randf() < 0.008:
-			t *= 0.72  # Rare aged basement ballast micro-flicker
+			t *= 0.72
 		l.light_energy = lerpf(l.light_energy, t, delta * 10.0)
+		if i < _hub_base_cols.size():
+			l.light_color = l.light_color.lerp(red_col if lockdown else _hub_base_cols[i], delta * 8.0)
 	if is_instance_valid(_hub_chute_spot):
-		var st := 3.2 if hub_on else 0.0
-		if hub_on and randf() < 0.006:
+		var st := 0.0 if lockdown else (3.2 if hub_on else 0.0)
+		if hub_on and not lockdown and randf() < 0.006:
 			st *= 0.65
 		_hub_chute_spot.light_energy = lerpf(_hub_chute_spot.light_energy, st, delta * 12.0)
 	if is_instance_valid(_hub_rules_wash):
-		_hub_rules_wash.light_energy = lerpf(_hub_rules_wash.light_energy, 0.85 if hub_on else 0.0, delta * 12.0)
+		_hub_rules_wash.light_energy = lerpf(_hub_rules_wash.light_energy, (0.35 if lockdown else 0.85) if hub_on else 0.0, delta * 12.0)
 	if is_instance_valid(_hub_rack_light):
 		var rt := 1.65 if hub_on else 0.0
 		if hub_on and randf() < 0.005:
@@ -3696,6 +3856,7 @@ func _update_lights(delta: float) -> void:
 	if _hub_rack_bulb_mat != null:
 		_hub_rack_bulb_mat.emission_energy_multiplier = 2.6 if hub_on else 0.0
 		_hub_rack_bulb_mat.albedo_color = Color(1.0, 0.88, 0.62) if hub_on else Color(0.16, 0.15, 0.14)
+	# String Lights garland stays NORMAL even during Containment Lockdown!
 	if is_instance_valid(_string_light_omni):
 		var slt := 0.72 if hub_on else 0.0
 		if hub_on and randf() < 0.01:
@@ -3704,31 +3865,53 @@ func _update_lights(delta: float) -> void:
 	for smat in _string_bulb_mats:
 		smat.emission_energy_multiplier = 2.8 if hub_on else 0.0
 		smat.albedo_color = Color(1.0, 0.82, 0.48) if hub_on else Color(0.18, 0.16, 0.14)
-	for fm in hub_fixtures:
+	for i in range(hub_fixtures.size()):
+		var fm := hub_fixtures[i]
 		fm.emission_energy_multiplier = 2.15 if hub_on else 0.0
-		fm.albedo_color = Color(0.92, 0.94, 0.88) if hub_on else Color(0.12, 0.12, 0.13)
+		if lockdown:
+			fm.emission = red_col; fm.albedo_color = Color(1.0, 0.40, 0.40)
+		elif i < _hub_fix_base_cols.size():
+			fm.emission = _hub_fix_base_cols[i]; fm.albedo_color = Color(0.92, 0.94, 0.88) if hub_on else Color(0.12, 0.12, 0.13)
 
-	for l in wing_a_lights:
-		var target := 2.05 if wing_a_power else 0.04
+	for i in range(wing_a_lights.size()):
+		var l := wing_a_lights[i]
+		var target := (1.85 if lockdown else 2.05) if wing_a_power else 0.04
 		if belt_monster.is_present and belt_monster.target_wing == "A" and randf() < 0.12:
 			target *= 0.22
+		elif lockdown and randf() < 0.03:
+			target *= 0.45
 		elif wing_a_power and randf() < 0.007:
 			target *= 0.70
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
-	for fm in wing_a_fixtures:
+		if i < _wing_a_base_cols.size():
+			l.light_color = l.light_color.lerp(red_col if lockdown else _wing_a_base_cols[i], delta * 8.0)
+	for i in range(wing_a_fixtures.size()):
+		var fm := wing_a_fixtures[i]
 		fm.emission_energy_multiplier = 2.1 if wing_a_power else 0.0
-		fm.albedo_color = Color(0.88, 0.95, 0.88) if wing_a_power else Color(0.12, 0.13, 0.12)
+		if lockdown:
+			fm.emission = red_col; fm.albedo_color = Color(1.0, 0.40, 0.40)
+		elif i < _wing_a_fix_base_cols.size():
+			fm.emission = _wing_a_fix_base_cols[i]; fm.albedo_color = Color(0.88, 0.95, 0.88) if wing_a_power else Color(0.12, 0.13, 0.12)
 
-	for l in wing_b_lights:
-		var target := 1.92 if wing_b_power else 0.04
+	for i in range(wing_b_lights.size()):
+		var l := wing_b_lights[i]
+		var target := (1.80 if lockdown else 1.92) if wing_b_power else 0.04
 		if belt_monster.is_present and belt_monster.target_wing == "B" and randf() < 0.12:
 			target *= 0.22
+		elif lockdown and randf() < 0.03:
+			target *= 0.45
 		elif wing_b_power and randf() < 0.009:
 			target *= 0.66
 		l.light_energy = lerpf(l.light_energy, target, delta * 12.0)
-	for fm in wing_b_fixtures:
+		if i < _wing_b_base_cols.size():
+			l.light_color = l.light_color.lerp(red_col if lockdown else _wing_b_base_cols[i], delta * 8.0)
+	for i in range(wing_b_fixtures.size()):
+		var fm := wing_b_fixtures[i]
 		fm.emission_energy_multiplier = 2.0 if wing_b_power else 0.0
-		fm.albedo_color = Color(0.95, 0.86, 0.82) if wing_b_power else Color(0.13, 0.12, 0.12)
+		if lockdown:
+			fm.emission = red_col; fm.albedo_color = Color(1.0, 0.40, 0.40)
+		elif i < _wing_b_fix_base_cols.size():
+			fm.emission = _wing_b_fix_base_cols[i]; fm.albedo_color = Color(0.95, 0.86, 0.82) if wing_b_power else Color(0.13, 0.12, 0.12)
 
 	if is_instance_valid(_vending_light):
 		var vt := (1.05 if (GameState.vending_stock - _shift_new_candies.size()) > 0 else 0.16) if hub_on else 0.0
@@ -4017,6 +4200,13 @@ func _on_player_interacted(target: Node, held_box: BoxItem) -> void:
 			rack_slots[box.rack_slot_index] = null
 			box.rack_slot_index = -1
 		player.grab_box(box)
+		# Rare auto-open Pink Box breach on Night 4+ (max 1 per shift, Story/Rush only!)
+		if box.box_type == "pink" and GameState.game_mode != "relax" and not _auto_breach_used and not pink_anomaly.is_active and not is_blackout and int(cfg.get("night", 1)) >= 4:
+			if randf() < 0.22:
+				_auto_breach_used = true
+				_armed_pink_box = box
+				_armed_pink_timer = randf_range(2.2, 3.0)
+				_armed_pink_rattle_cd = 0.05
 	elif target is Interactable:
 		(target as Interactable).trigger(held_box)
 
@@ -4183,14 +4373,100 @@ func _try_spawn_belt_monster() -> void:
 	belt_monster.spawn_on_belt(pick["id"], pick["wing"], pos, face)
 
 
-func _on_pink_anomaly_broken(_box: BoxItem) -> void:
-	player.add_shake(0.20)
+func _trigger_auto_open_breach(box: BoxItem) -> void:
+	_armed_pink_box = null
+	if player.held_box == box:
+		player.release_box_silently()
+	if belt_monster.is_present:
+		belt_monster.banish()
+	# Turn the Pink Box into an empty discarded trash shell on the floor!
+	var bpos := player.global_position + (-player.transform.basis.z * 0.95)
+	bpos.y = 0.26
+	box.place_safely()
+	box.global_position = bpos
+	box.box_type = "trash"
+	box.is_trash_weird = true
+	# Cut in-game music to TRUE SILENCE for maximum dread!
+	AudioManager.stop_music()
+	hud.show_status_banner("CONTAINMENT BREACH", 2.8, Color(1.0, 0.0, 0.0))
+	player.add_shake(0.18)
+	pink_anomaly.spawn_breach(Vector3(bpos.x, 0.0, bpos.z), int(cfg.get("night", 4)), "auto")
+
+
+func _on_anomaly_escaped_to_chute() -> void:
+	GameState.unlock_achievement("anomaly_survivor")
+	hud.show_status_banner("Threat Contained", 2.6, Color(0.0, 1.0, 0.0))
+	AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.55, 1.1)
+
+
+func _on_anomaly_killed_by_decon() -> void:
+	GameState.unlock_achievement("anomaly_killed")
+	hud.show_status_banner("Anomaly Purged", 2.6, Color(0.0, 1.0, 0.0))
+	AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.55, 1.1)
+
+
+func _on_anomaly_caught_cinematic(reason: String, focus_pos: Vector3) -> void:
+	if _shift_closing or _spike_mesh.visible:
+		return
+	pink_anomaly.is_active = false
+	hud.set_locker_view(false)
+	AudioManager.stop_music()
+	if reason == "spike":
+		# Dramatic black tendril spike shooting straight into the camera from wherever it is!
+		var p_eye := player.camera.global_position
+		var mid := (focus_pos + p_eye) * 0.5
+		_spike_mesh.global_position = mid
+		_spike_mesh.look_at(p_eye, Vector3.UP)
+		_spike_mesh.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+		_spike_mesh.visible = true
+	player.start_death_cam(focus_pos, 38.0, Vector3.ZERO, false, 14.0)
+	player.add_shake(0.28)
+	GameState.unlock_achievement("anomaly_death")
+	await get_tree().create_timer(1.05).timeout
+	_spike_mesh.visible = false
+	_trigger_game_over("???", "Empty pink box. No sign of employee.")
+
+
+func _on_chute_grabbed_cinematic() -> void:
+	if _shift_closing:
+		return
+	chute_monster.active = false
+	# Whip camera straight to the Chute Lurker's hands & drag player INTO the dark chute!
+	player.start_death_cam(Vector3(0.0, 1.45, -5.25), 42.0, Vector3(0.0, 0.55, -4.95), true, 10.0)
+	player.add_shake(0.22)
+	await get_tree().create_timer(0.85).timeout
+	_trigger_game_over("TAKEN", "The chute was full.")
+
+
+func _on_pink_anomaly_broken(box: BoxItem) -> void:
+	if _shift_closing:
+		return
+	# Dropped Pink Box: camera snaps down to the cracked box as tendrils erupt upward!
+	AudioManager.stop_music()
+	var bp := box.global_position if is_instance_valid(box) else (player.global_position + (-player.transform.basis.z * 1.2))
+	pink_anomaly.spawn_breach(Vector3(bp.x, 0.0, bp.z), int(cfg.get("night", 3)), "drop")
+	player.start_death_cam(Vector3(bp.x, 0.55, bp.z), 44.0, Vector3(player.global_position.x, -0.35, player.global_position.z), true, 8.0)
+	player.add_shake(0.26)
+	await get_tree().create_timer(1.08).timeout
+	pink_anomaly.dismiss()
 	_trigger_game_over("BREACHED", "It isn't inside anymore.")
 
 
 func _on_jeremy_touched() -> void:
 	if player.inside_vent and (not _is_vent_unlocked("A") or not _is_vent_unlocked("B")):
 		GameState.unlock_achievement("forgetful_fella")
+	# Split-second close-up right on Jeremy's white eyes & hat before Backrooms transition!
+	jeremy.visible = true
+	var pf := -player.transform.basis.z
+	pf.y = 0.0
+	pf = pf.normalized() if pf.length() > 0.01 else Vector3.FORWARD
+	jeremy.global_position = player.global_position + pf * 0.92
+	jeremy.global_position.y = 0.0
+	jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
+	player.start_death_cam(jeremy.global_position + Vector3(0.0, 1.92, 0.0), 34.0, Vector3.ZERO, false, 18.0)
+	player.add_shake(0.18)
+	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
+	await get_tree().create_timer(0.42).timeout
 	# 75% Backrooms maze, 25% rare Flooded Ankle-Deep Water Cave!
 	var scene_path := "res://scenes/flooded_cave.tscn" if randf() < 0.25 else "res://scenes/dreamcore.tscn"
 	_send_to_dream(scene_path)
@@ -4204,10 +4480,20 @@ func _send_to_dream(scene_path: String) -> void:
 	hud.trigger_static(0.75)
 	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.0, 0.72)
 
+	# Safely drop held box right where the player stood (zero drop count, zero damage, zero Pink breach!)
+	# so it's waiting right back in the factory when you escape the Backrooms / Poolrooms.
 	var hb := player.release_box_silently()
 	if is_instance_valid(hb):
-		active_boxes.erase(hb)
-		hb.queue_free()
+		hb.place_safely()
+		hb.chute_slot_index = -1
+		hb.rack_slot_index = -1
+		var drop_xz := Vector2(player.global_position.x, player.global_position.z)
+		if player.inside_vent:
+			drop_xz = Vector2(-18.8 if drop_xz.x < 0.0 else 18.8, 5.20)
+		hb.global_position = Vector3(drop_xz.x, maxf(0.26, hb.size.y * 0.5), drop_xz.y)
+		hb.global_rotation = Vector3.ZERO
+		if not active_boxes.has(hb):
+			active_boxes.append(hb)
 
 	GameState.returning_from_dream = true
 	GameState.dream_return_elapsed = elapsed_time + 16.0

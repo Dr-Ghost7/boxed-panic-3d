@@ -26,6 +26,13 @@ var flashlight_on: bool = false
 var blackout_active: bool = false
 var inside_vent: bool = false
 var is_crouching: bool = false
+var in_locker: bool = false
+var _death_cam_active: bool = false
+var _death_cam_target: Vector3 = Vector3.ZERO
+var _death_cam_fov: float = 75.0
+var _death_cam_move: bool = false
+var _death_cam_pos: Vector3 = Vector3.ZERO
+var _death_cam_speed: float = 9.0
 var monster_proximity: float = 0.0  # 0..1 for flashlight flicker & dread
 
 var _col_shape: CollisionShape3D
@@ -110,9 +117,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		rotate_y(-event.relative.x * GameState.mouse_sensitivity)
-		head.rotate_x(-event.relative.y * GameState.mouse_sensitivity)
-		head.rotation.x = clampf(head.rotation.x, -1.25, 1.25)
+		if in_locker:
+			rotation.y = clampf(rotation.y - event.relative.x * GameState.mouse_sensitivity, _locker_base_yaw - 0.42, _locker_base_yaw + 0.42)
+			head.rotation.x = clampf(head.rotation.x - event.relative.y * GameState.mouse_sensitivity, -0.35, 0.35)
+		else:
+			rotate_y(-event.relative.x * GameState.mouse_sensitivity)
+			head.rotate_x(-event.relative.y * GameState.mouse_sensitivity)
+			head.rotation.x = clampf(head.rotation.x, -1.25, 1.25)
 
 	if event.is_action_pressed("flashlight"):
 		flashlight_on = not flashlight_on
@@ -126,7 +137,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_try_interact(event is InputEventMouseButton)
 
 	if event.is_action_pressed("drop"):
-		if held_box != null:
+		if held_box != null and not in_locker:
 			# Block dropping directly onto a conveyor belt so boxes never get stuck inside belt colliders!
 			if _current_target is Interactable and (_current_target as Interactable).kind == "belt":
 				AudioManager.play_sfx(AudioManager.REJECT_SFX, -12.0)
@@ -134,10 +145,57 @@ func _unhandled_input(event: InputEvent) -> void:
 			drop_held_box_to_floor()
 
 
+var _locker_base_yaw: float = 0.0
+
+
+func enter_locker(view_pos: Vector3, face_yaw: float) -> void:
+	in_locker = true
+	_locker_base_yaw = face_yaw
+	global_position = view_pos
+	rotation.y = face_yaw
+	head.rotation.x = 0.0
+	velocity = Vector3.ZERO
+	AudioManager.play_sfx("res://assets/sfx/locker_creak.wav", -4.0, 0.95)
+
+
+func exit_locker(out_pos: Vector3) -> void:
+	in_locker = false
+	global_position = out_pos
+	AudioManager.play_sfx("res://assets/sfx/locker_creak.wav", -4.0, 1.12)
+
+
+func start_death_cam(look_at_pos: Vector3, fov_target: float = 40.0, move_to: Vector3 = Vector3.ZERO, do_move: bool = false, cam_speed: float = 9.0) -> void:
+	_death_cam_active = true
+	_death_cam_target = look_at_pos
+	_death_cam_fov = fov_target
+	_death_cam_move = do_move
+	_death_cam_pos = move_to
+	_death_cam_speed = cam_speed
+	controls_locked = true
+
+
+func update_death_cam_target(look_at_pos: Vector3) -> void:
+	_death_cam_target = look_at_pos
+
+
 func _physics_process(delta: float) -> void:
-	if controls_locked:
+	if _death_cam_active:
 		velocity = Vector3.ZERO
-		move_and_slide()
+		if _death_cam_move:
+			global_position = global_position.lerp(_death_cam_pos, minf(1.0, delta * _death_cam_speed * 0.45))
+		camera.fov = lerpf(camera.fov, _death_cam_fov, minf(1.0, delta * _death_cam_speed))
+		var target_xf := camera.global_transform.looking_at(_death_cam_target, Vector3.UP)
+		camera.global_transform.basis = camera.global_transform.basis.slerp(target_xf.basis, minf(1.0, delta * _death_cam_speed))
+		if _shake_amount > 0.001:
+			_shake_amount = maxf(0.0, _shake_amount - delta * 1.4)
+			camera.position = Vector3(randf_range(-_shake_amount, _shake_amount), randf_range(-_shake_amount, _shake_amount), 0.0)
+		return
+	if controls_locked or in_locker:
+		velocity = Vector3.ZERO
+		if not in_locker:
+			move_and_slide()
+		if in_locker:
+			_update_interaction_ray()
 		return
 
 	# Movement input + crouch / crawl inside vents!

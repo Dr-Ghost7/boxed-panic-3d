@@ -24,6 +24,7 @@ var _money_popups: Array[Dictionary] = []
 var _rad_overlay: ColorRect
 var _danger_overlay: ColorRect
 var _static_overlay: ColorRect
+var _locker_overlay: Control
 
 var _glitch_root: Control
 var _glitch_bg: ColorRect
@@ -204,9 +205,43 @@ func _ready() -> void:
 	add_child(_status_banner)
 
 	_build_briefing_panel()
+	_build_locker_overlay()
 	_build_note_editor()
 	_build_pause_panel()
 	_build_glitch_overlay()
+
+
+func _build_locker_overlay() -> void:
+	_locker_overlay = Control.new()
+	_locker_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_locker_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_locker_overlay.visible = false
+	add_child(_locker_overlay)
+	# Heavy dark locker walls on left/right edges + horizontal vent louver slats
+	var lwall := ColorRect.new()
+	lwall.color = Color(0.01, 0.012, 0.014, 0.94)
+	lwall.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	lwall.offset_right = 210
+	lwall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_locker_overlay.add_child(lwall)
+	var rwall := ColorRect.new()
+	rwall.color = Color(0.01, 0.012, 0.014, 0.94)
+	rwall.set_anchors_preset(Control.PRESET_RIGHT_WIDE)
+	rwall.offset_left = -210
+	rwall.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_locker_overlay.add_child(rwall)
+	for sy in [0.0, 0.16, 0.34, 0.52, 0.70, 0.86]:
+		var slat := ColorRect.new()
+		slat.color = Color(0.01, 0.012, 0.014, 0.92 if sy == 0.0 or sy >= 0.86 else 0.78)
+		slat.anchor_left = 0.0; slat.anchor_right = 1.0
+		slat.anchor_top = sy; slat.anchor_bottom = sy + (0.14 if sy == 0.0 or sy >= 0.86 else 0.075)
+		slat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_locker_overlay.add_child(slat)
+
+
+func set_locker_view(in_locker: bool) -> void:
+	if is_instance_valid(_locker_overlay):
+		_locker_overlay.visible = in_locker
 
 
 func set_minimal_mode(enabled: bool) -> void:
@@ -245,9 +280,10 @@ func refresh_gear_hud(shift_screwdriver: bool = false) -> void:
 		slot.size_flags_horizontal = Control.SIZE_SHRINK_END
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(0.04, 0.042, 0.044, 0.58)
-		sb.border_width_left = 2
-		sb.border_color = it[1]
+		sb.bg_color = Color(0.04, 0.042, 0.044, 0.62)
+		sb.set_border_width_all(1)
+		sb.border_color = Color(it[1].r, it[1].g, it[1].b, 0.42)
+		sb.set_corner_radius_all(4)
 		sb.content_margin_left = 8
 		sb.content_margin_right = 10
 		sb.content_margin_top = 4
