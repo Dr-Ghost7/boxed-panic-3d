@@ -206,9 +206,9 @@ func _process(delta: float) -> void:
 		sl.offset_top = fmod(sl.offset_top + delta * 34.0, vp_h)
 		sl.offset_bottom = sl.offset_top + 2.0
 
-	if not _hum_started and _t >= 0.35:
+	if not _hum_started and _t >= 0.30:
 		_hum_started = true
-		AudioManager.play_ambience("res://assets/sfx/dream_hum.wav", -20.0)
+		AudioManager.play_sfx("res://assets/sfx/startup_stinger.wav", -5.5, 1.0)
 
 	# --- Beat 1 (0.3..4.35s): Industrial scramble/shutter reveal + chromatic snap ---
 	var title_a := _envelope(_t, 0.3, 0.55, 3.45, 4.35)
@@ -233,7 +233,7 @@ func _process(delta: float) -> void:
 		if decode_t >= 1.0:
 			if not _lock_sfx_played:
 				_lock_sfx_played = true
-				AudioManager.play_sfx("res://assets/sfx/chute_clunk.wav", -10.5, 0.72)
+				AudioManager.play_sfx("res://assets/sfx/flashlight_click.wav", -14.0, 0.65)
 			# Brief subtle single glitch hiccup mid-hold (~2.55s)
 			if _t > 2.48 and _t < 2.66:
 				if not _glitch_sfx_played:

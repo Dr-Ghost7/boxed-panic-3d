@@ -352,13 +352,14 @@ func _on_caught_in_dream() -> void:
 	jeremy.visible = true
 	var pf := -player.transform.basis.z
 	pf.y = 0.0; pf = pf.normalized() if pf.length() > 0.01 else Vector3.FORWARD
-	jeremy.global_position = player.global_position + pf * 0.90
+	jeremy.global_position = player.global_position + pf * 1.16
 	jeremy.global_position.y = 0.0
 	jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
-	player.start_death_cam(jeremy.global_position + Vector3(0.0, 1.92, 0.0), 34.0, Vector3.ZERO, false, 18.0)
-	player.add_shake(0.22)
+	# Eyes sit at y = 2.73m (torso 1.38 + head 1.00 + eye 0.35), NOT chest (1.92m)!
+	player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.73, 0.0), 38.0, Vector3.ZERO, false, 24.0)
+	player.add_shake(0.20)
 	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
-	await get_tree().create_timer(0.42).timeout
+	await get_tree().create_timer(0.65).timeout
 	player.release_mouse()
 	AudioManager.stop_ambience()
 	hud.trigger_death_glitch("LOST", 1.25)

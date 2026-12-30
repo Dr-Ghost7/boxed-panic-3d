@@ -13,6 +13,8 @@ var penalty_charged: bool = false  # Prevents double-charging player-damaged box
 var drop_count: int = 0
 var is_held: bool = false
 var is_trash_weird: bool = false
+var is_empty_pink: bool = false
+var is_finale_box: bool = false
 var trash_variant: int = 0   # 0=blank, 1=file box, 2=junk radio, 3=foil balloon, 4=birthday cake, 5=blue cold, 6=orange hot
 var cake_flavor: int = 0     # 0=strawberry, 1=chocolate, 2=mint matcha, 3=red velvet
 var balloon_shape: int = 0   # 0=circle, 1=fat star, 2=heart
@@ -486,8 +488,8 @@ func _process(delta: float) -> void:
 			if not _just_dropped_safe and not is_held and on_belt == null and rack_slot_index == -1:
 				_apply_floor_drop_damage()
 
-	# Pink anomalous box: NO glow in the dark — violent erratic rattling bursts + knocking!
-	if box_type == "pink" and not _anomaly_triggered:
+	# Pink anomalous box: NO glow in the dark — violent erratic rattling bursts + knocking! (Finale box stays calm!)
+	if box_type == "pink" and not _anomaly_triggered and not is_finale_box:
 		var t_ms := Time.get_ticks_msec() * 0.001
 		# Violent spasm wave alternating between tense stillness and furious rattling!
 		var spasm := sin(t_ms * 2.1 + float(pink_variant) * 1.7) * 0.5 + 0.5
@@ -629,7 +631,41 @@ func eject_safely_from_belt(launch_vel: Vector3) -> void:
 	angular_velocity = Vector3(randf_range(-0.4, 0.4), randf_range(-0.3, 0.3), randf_range(-0.4, 0.4))
 
 
+func mark_empty_pink_shell() -> void:
+	# Breached Pink Box becomes a solid, pickable, incineratable empty trash shell with zero penalty!
+	box_type = "trash"
+	trash_variant = 0
+	is_empty_pink = true
+	is_trash_weird = true
+	is_damaged = false
+	penalty_charged = false
+	on_belt = null
+	rack_slot_index = -1
+	chute_slot_index = -1
+	is_held = false
+	_just_dropped_safe = true
+	_pending_drop_check = false
+	_has_settled_once = true
+	_fall_grace_timer = 1.0
+	freeze = false
+	can_sleep = false
+	_col_shape.set_deferred("disabled", false)
+	linear_velocity = Vector3.ZERO
+	angular_velocity = Vector3.ZERO
+	if _damage_overlay:
+		_damage_overlay.visible = true
+	if _box_mesh and _box_mesh.material_override is StandardMaterial3D:
+		var m := (_box_mesh.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+		m.albedo_color = Color(0.42, 0.34, 0.38)
+		m.emission_enabled = false
+		_box_mesh.material_override = m
+
+
 func get_prompt_label() -> String:
+	if is_finale_box:
+		return "[E / LMB] Pick up [ANM-04 Box]"
+	if is_empty_pink:
+		return "[E / LMB] Pick up [Empty Pink Box]"
 	if box_type == "trash":
 		match trash_variant:
 			1: return "[E / LMB] Pick up [File Box]"
@@ -665,6 +701,8 @@ func _apply_floor_drop_damage() -> void:
 	var sfx := "res://assets/sfx/box_heavy_thud.wav" if box_type == "red" else "res://assets/sfx/box_drop.wav"
 	AudioManager.play_sfx_3d(sfx, global_position, get_tree().current_scene, -4.0, 14.0)
 
+	if is_finale_box:
+		return  # Calm finale box never breaks, damages, or triggers an anomaly breach on drop!
 	if box_type == "pink":
 		_anomaly_triggered = true
 		AudioManager.play_sfx("res://assets/sfx/pink_break_screech.wav", 2.0)

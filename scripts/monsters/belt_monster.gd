@@ -391,6 +391,27 @@ func spawn_on_belt(belt_id: String, wing: String, world_pos: Vector3, face_dir: 
 	AudioManager.play_sfx_3d("res://assets/sfx/belt_monster_snarl.wav", global_position, get_tree().current_scene, -3.0, 22.0)
 
 
+func show_face_closeup(cam_pos: Vector3, player_fwd: Vector3) -> Vector3:
+	# Stage the hound right in front of the player's camera, jaw wide open & warm-lit so its face reads clearly!
+	is_present = true
+	is_lunging = false
+	visible = true
+	var f := player_fwd
+	f.y = 0.0
+	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
+	var spot := cam_pos + f * 1.18 + Vector3(0.0, -0.68, 0.0)
+	global_position = spot
+	look_at(Vector3(cam_pos.x, spot.y, cam_pos.z), Vector3.UP)
+	_body_root.rotation = Vector3(0.0, PI, 0.0)
+	_body_root.position = Vector3.ZERO
+	_head.rotation = Vector3(-0.08, 0.0, 0.0)
+	_jaw.rotation.x = 0.72
+	if _eye_light:
+		_eye_light.light_energy = 2.6
+		_eye_light.omni_range = 6.0
+	return _head.global_position + Vector3(0.0, 0.04, 0.0)
+
+
 func trigger_lunge_kill(target_world_pos: Vector3) -> void:
 	if not is_present or is_lunging:
 		return

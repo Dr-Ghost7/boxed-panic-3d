@@ -26,6 +26,9 @@ var _growl_timer: float = 0.0
 var _lunge_timer: float = 0.0
 var _is_lunging: bool = false
 var _cooldown: float = 0.0
+var _face_grabbing: bool = false
+var _face_grab_t: float = 0.0
+var _grab_cam: Camera3D = null
 
 
 func _ready() -> void:
@@ -176,12 +179,48 @@ func _build_visuals() -> void:
 	_arm_root.visible = false
 
 
+func start_face_grab(cam: Camera3D) -> void:
+	_is_lunging = false
+	_face_grabbing = true
+	_face_grab_t = 0.0
+	_grab_cam = cam
+	_arm_root.visible = true
+	_arm_root.top_level = true
+	_beacon_light.light_energy = 5.5
+	for i in range(_fingers.size()):
+		_fingers[i].rotation.x = 0.10
+	_position_hand_on_cam(0.0)
+
+
+func _position_hand_on_cam(gt: float) -> void:
+	if _grab_cam == null or not is_instance_valid(_grab_cam):
+		return
+	var cam_xf := _grab_cam.global_transform
+	var fwd := -cam_xf.basis.z
+	var up := cam_xf.basis.y
+	var right := cam_xf.basis.x
+	# Hand slams straight in front of the camera lens (0.56m -> 0.24m), palm facing YOUR eyes!
+	var dist := lerpf(0.56, 0.22, minf(1.0, gt * 2.8))
+	var jitter := right * (sin(gt * 38.0) * 0.018) + up * (cos(gt * 32.0) * 0.015)
+	_arm_root.global_position = cam_xf.origin + fwd * dist - up * 0.08 + jitter
+	# Orient so +Z of _arm_root points toward the camera (palm & fingers wrap directly over the lens!)
+	_arm_root.look_at(_arm_root.global_position - fwd, up)
+	_hand_root.rotation = Vector3(PI * 0.46, 0.0, sin(gt * 16.0) * 0.12)
+	for i in range(_fingers.size()):
+		_fingers[i].rotation.x = lerpf(0.08, 1.18, clampf(gt * 2.4, 0.0, 1.0))
+
+
 func _hide_and_clear_beacon() -> void:
 	stage = 0
 	pressure = 0.0
 	_is_lunging = false
+	_face_grabbing = false
+	_grab_cam = null
+	_arm_root.top_level = false
 	_arm_root.visible = false
-	_arm_root.position.z = -0.45
+	_arm_root.position = Vector3(0, 1.56, -0.45)
+	_arm_root.rotation = Vector3.ZERO
+	_hand_root.rotation = Vector3.ZERO
 	_beacon_light.light_energy = 0.0
 	var bmat := _beacon_mesh.material_override as StandardMaterial3D
 	if bmat:
@@ -198,6 +237,11 @@ func slam_shutter_reset() -> void:
 
 
 func tick_monster(delta: float, chute_full: bool, oldest_occupied_slot: int, player_pos: Vector3) -> void:
+	if _face_grabbing:
+		_face_grab_t += delta
+		_arm_root.visible = true
+		_position_hand_on_cam(_face_grab_t)
+		return
 	if not active:
 		return
 

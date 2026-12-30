@@ -24,6 +24,9 @@ var _auto_breach_used: bool = false
 var _armed_pink_box: BoxItem = null
 var _armed_pink_timer: float = 0.0
 var _armed_pink_rattle_cd: float = 0.0
+var _finale_active: bool = false
+var _finale_box: BoxItem = null
+var _finale_decision: String = ""  # "", "sort", "burn"
 var _in_locker_id: String = ""
 var _locker_data: Dictionary = {}
 var _hub_base_cols: Array[Color] = []
@@ -1586,16 +1589,17 @@ func _update_vents(delta: float) -> void:
 			if jeremy.in_vent_chase:
 				jeremy.notify_player_left_vent()
 
-	# Switch vent 3-slat louver lights: WARM YELLOW normally, EMERGENCY RED during blackout!
-	if _vent_is_red != is_blackout:
-		_vent_is_red = is_blackout
-		var lcol := Color(0.92, 0.14, 0.10) if is_blackout else Color(0.95, 0.78, 0.42)
+	# Switch vent 3-slat louver lights: WARM YELLOW normally, EMERGENCY RED during blackout OR anomaly breach!
+	var vent_red := is_blackout or pink_anomaly.is_active
+	if _vent_is_red != vent_red:
+		_vent_is_red = vent_red
+		var lcol := Color(0.92, 0.14, 0.10) if vent_red else Color(0.95, 0.78, 0.42)
 		for smat in _vent_light_mats:
 			smat.albedo_color = lcol
 			smat.emission = lcol
 		for vl in _vent_lights:
 			vl.light_color = lcol
-			vl.light_energy = 0.46 if is_blackout else 0.34
+			vl.light_energy = 0.46 if vent_red else 0.34
 
 	# Atmospheric duct fog/ambient (flashlight + 4 dim 3-slat louver lights!)
 	var env: Environment = world_env.environment
@@ -2102,10 +2106,16 @@ func _build_exit_and_trash() -> void:
 	var exit_inter := Interactable.new()
 	exit_inter.setup("exit_door", Vector3(2.0, 2.7, 0.85))
 	exit_inter.position = Vector3(0, 1.4, 5.6)
-	exit_inter.custom_prompt_fn = func(_h):
+	exit_inter.custom_prompt_fn = func(hb):
 		var quota := int(cfg.get("quota", 11))
-		if sorted_count < quota:
+		if sorted_count < quota and not _finale_active:
 			return "Locked"
+		if _finale_active:
+			if hb != null and hb.is_finale_box:
+				return "[E] Take It Home"
+			if _finale_decision == "":
+				return "Deal with the box"
+			return "[E] Clock Out ($%d)" % max(0, shift_pay - total_penalties)
 		return "[E] Clock Out ($%d)" % max(0, shift_pay - total_penalties)
 	exit_inter.used.connect(func(_i, _h): _try_exit_shift())
 	add_child(exit_inter)
@@ -2895,7 +2905,7 @@ func _build_architectural_details() -> void:
 		_make_box_solid(Vector3(px, 2.3, 7.28), Vector3(0.48, 4.6, 0.42), _mat_concrete_trim, "walls")
 	for tx in [-9.5, -13.5, -17.5]:
 		_make_box_solid(Vector3(tx, 4.46, 0), Vector3(0.28, 0.34, 15.0), _mat_dark_metal, "walls")
-	# Hideable double-door employee lockers in BOTH Wing A and Wing B!
+	# Hideable double-door employee lockers — 2 total (1 in Wing A, 1 in Wing B)
 	_build_hideable_locker("A", Vector3(-7.6, 0.98, 6.92))
 	_build_hideable_locker("B", Vector3(7.6, 0.98, 6.92))
 	# Ribbed rusted steel drums clustered West of Green belt
@@ -2985,9 +2995,49 @@ func _build_hideable_locker(lid: String, pos: Vector3) -> void:
 		lhandle.material_override = _mat_dark_metal
 		locker.add_child(lhandle)
 
+	# Build full enclosed 3D dark steel locker interior + front louver slats so peeking is completely boxed in!
+	var slat_root := Node3D.new()
+	slat_root.position = Vector3(pos.x, 0.0, pos.z - 0.68)
+	slat_root.visible = false
+	add_child(slat_root)
+	var slat_mat := StandardMaterial3D.new()
+	slat_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	slat_mat.albedo_color = Color(0.015, 0.015, 0.018)
+	# Front louver bars (eye-level viewing slits stay open!)
+	for sy in [0.55, 1.18, 1.38, 1.56, 1.74, 1.90]:
+		var sbar := MeshInstance3D.new()
+		var sbm := BoxMesh.new(); sbm.size = Vector3(1.16, 0.90 if sy < 1.0 else 0.078, 0.04)
+		sbar.mesh = sbm; sbar.position = Vector3(0.0, sy, 0.0); sbar.material_override = slat_mat
+		slat_root.add_child(sbar)
+	# Front frame side strips
+	for sx in [-0.46, 0.46]:
+		var side := MeshInstance3D.new()
+		var sbm2 := BoxMesh.new(); sbm2.size = Vector3(0.26, 2.02, 0.04)
+		side.mesh = sbm2; side.position = Vector3(sx, 1.01, 0.0); side.material_override = slat_mat
+		slat_root.add_child(side)
+	# Enclosed left & right side walls packing the camera snugly inside (no open factory leak when turning!)
+	for wx in [-0.44, 0.44]:
+		var wside := MeshInstance3D.new()
+		var wsm := BoxMesh.new(); wsm.size = Vector3(0.06, 2.06, 0.92)
+		wside.mesh = wsm; wside.position = Vector3(wx, 1.03, 0.42); wside.material_override = slat_mat
+		slat_root.add_child(wside)
+	# Back wall, ceiling & floor
+	var wback := MeshInstance3D.new()
+	var wbm := BoxMesh.new(); wbm.size = Vector3(0.96, 2.06, 0.06)
+	wback.mesh = wbm; wback.position = Vector3(0.0, 1.03, 0.85); wback.material_override = slat_mat
+	slat_root.add_child(wback)
+	var wtop := MeshInstance3D.new()
+	var wtm := BoxMesh.new(); wtm.size = Vector3(0.96, 0.06, 0.92)
+	wtop.mesh = wtm; wtop.position = Vector3(0.0, 1.98, 0.42); wtop.material_override = slat_mat
+	slat_root.add_child(wtop)
+	var wbot := MeshInstance3D.new()
+	var wfm := BoxMesh.new(); wfm.size = Vector3(0.96, 0.06, 0.92)
+	wbot.mesh = wfm; wbot.position = Vector3(0.0, 0.04, 0.42); wbot.material_override = slat_mat
+	slat_root.add_child(wbot)
+
 	var li := Interactable.new()
-	li.setup("locker", Vector3(1.52, 1.98, 0.90), lid)
-	li.position = Vector3(pos.x, pos.y, pos.z - 0.16)
+	li.setup("locker", Vector3(1.56, 2.02, 1.15), lid)
+	li.position = Vector3(pos.x, pos.y, pos.z - 0.24)
 	var id_copy := lid
 	li.custom_prompt_fn = func(_hb: BoxItem):
 		if player.in_locker and _in_locker_id == id_copy:
@@ -2998,8 +3048,9 @@ func _build_hideable_locker(lid: String, pos: Vector3) -> void:
 	li.used.connect(func(_i, _hb): _toggle_locker(id_copy))
 	add_child(li)
 	_locker_data[lid] = {
-		"inside": Vector3(pos.x, 0.05, pos.z - 0.30),
-		"outside": Vector3(pos.x, 0.05, pos.z - 0.98),
+		"inside": Vector3(pos.x, 0.05, pos.z - 0.34),
+		"outside": Vector3(pos.x, 0.05, pos.z - 1.08),
+		"slats": slat_root,
 	}
 
 
@@ -3007,17 +3058,17 @@ func _toggle_locker(lid: String) -> void:
 	if not _locker_data.has(lid):
 		return
 	if player.in_locker and _in_locker_id == lid:
+		(_locker_data[lid]["slats"] as Node3D).visible = false
 		_in_locker_id = ""
 		player.exit_locker(_locker_data[lid]["outside"])
-		hud.set_locker_view(false)
 	elif not player.in_locker:
 		if player.held_box != null:
 			hud.show_toast("I need to drop the box.", 1.8)
 			AudioManager.play_sfx(AudioManager.REJECT_SFX, -10.0)
 			return
 		_in_locker_id = lid
+		(_locker_data[lid]["slats"] as Node3D).visible = true
 		player.enter_locker(_locker_data[lid]["inside"], 0.0)
-		hud.set_locker_view(true)
 
 
 func _build_monsters() -> void:
@@ -3030,7 +3081,7 @@ func _build_monsters() -> void:
 	add_child(chute_monster)
 
 	belt_monster = BeltMonster.new()
-	belt_monster.killed_player.connect(func(): _trigger_game_over("MAULED", "Something was on the belt."))
+	belt_monster.killed_player.connect(_on_hound_killed_cinematic)
 	add_child(belt_monster)
 
 	jeremy = JeremyMonster.new()
@@ -3270,53 +3321,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_N and briefing_done and not get_tree().paused:
 			_try_open_note_writer()
 			return
-		# Temporary testing hotkeys: [B] Balloon, [R] Old Radio, [P] Haunted Pink Box (auto-breach)
-		if briefing_done and not get_tree().paused:
-			if event.keycode == KEY_B:
-				_spawn_test_item(3, "Balloon")
-				return
-			if event.keycode == KEY_R:
-				_spawn_test_item(2, "Old Radio")
-				return
-			if event.keycode == KEY_P:
-				_spawn_test_pink_breach()
-				return
-
-
-func _spawn_test_pink_breach() -> void:
-	if pink_anomaly.is_active:
-		hud.show_toast("Anomaly already active.", 1.5)
-		return
-	if player.held_box != null:
-		hud.show_toast("Drop held box first, then press [P].", 1.8)
-		return
-	var box := BoxItem.new()
-	add_child(box)
-	box.setup("pink", false, -1, -1, 1)
-	box.anomaly_broken.connect(_on_pink_anomaly_broken)
-	box.box_damaged.connect(_on_box_damaged_by_player)
-	active_boxes.append(box)
-	player.grab_box(box)
-	_armed_pink_box = box
-	_armed_pink_timer = 2.4
-	_armed_pink_rattle_cd = 0.05
-	hud.show_toast("Haunted Pink Box in arms (test)", 1.8)
-
-
-func _spawn_test_item(trash_var: int, label_name: String) -> void:
-	var fwd := -player.transform.basis.z
-	fwd.y = 0.0
-	if fwd.length() < 0.01:
-		fwd = Vector3.FORWARD
-	fwd = fwd.normalized()
-	var box := BoxItem.new()
-	add_child(box)
-	box.setup("trash", false, trash_var)
-	box.global_position = player.global_position + fwd * 1.40 + Vector3(0.0, 1.05 if trash_var == 3 else 0.72, 0.0)
-	box.anomaly_broken.connect(_on_pink_anomaly_broken)
-	box.box_damaged.connect(_on_box_damaged_by_player)
-	active_boxes.append(box)
-	hud.show_toast("Spawned %s (test)" % label_name, 1.5)
+		# Testing hotkey: [K] immediately triggers the Night 7 calm Finale Pink Box sequence!
+		if event.keycode == KEY_K and briefing_done and not get_tree().paused and not _finale_active:
+			_start_finale_sequence(true)
+			return
 
 
 func _toggle_pause() -> void:
@@ -3402,7 +3410,9 @@ func _process(delta: float) -> void:
 			_fire_event(ev["type"])
 
 	# Chute spawning — STOP immediately once quota is met OR during Pink Anomaly lockdown!
-	if sorted_count >= quota or lockdown_on:
+	if sorted_count >= quota or lockdown_on or _finale_active:
+		if sorted_count >= quota and not _finale_active and GameState.game_mode == "story" and int(cfg.get("night", 1)) >= GameState.MAX_NIGHT:
+			_start_finale_sequence(false)
 		rush_queue = 0
 	elif rush_queue > 0:
 		rush_timer -= delta
@@ -3520,8 +3530,11 @@ func _update_doors_and_decon(delta: float) -> void:
 		else:
 			_set_lamp_color(d["decon_lamp"], Color(0.2, 0.92, 0.3) if not d["sealed"] else Color(0.95, 0.22, 0.18))
 
-		# During Lights Out, keep automatic doors wide OPEN so you can run freely!
-		var should_open: bool = (not d["sealed"]) and (is_blackout or dist_to_door < 2.75)
+		# Automatic doors open for BOTH the player AND the Pink Anomaly (never if sealed/decon!)
+		var anom_dist := 999.0
+		if pink_anomaly.is_active and pink_anomaly.visible:
+			anom_dist = pink_anomaly.get_min_door_dist(door_pos)
+		var should_open: bool = (not d["sealed"]) and (is_blackout or dist_to_door < 2.75 or anom_dist < 2.75)
 		if should_open != bool(d["is_open"]):
 			d["is_open"] = should_open
 			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", door_pos, self, -8.0, 18.0, 1.0 if should_open else 0.92)
@@ -4201,7 +4214,7 @@ func _on_player_interacted(target: Node, held_box: BoxItem) -> void:
 			box.rack_slot_index = -1
 		player.grab_box(box)
 		# Rare auto-open Pink Box breach on Night 4+ (max 1 per shift, Story/Rush only!)
-		if box.box_type == "pink" and GameState.game_mode != "relax" and not _auto_breach_used and not pink_anomaly.is_active and not is_blackout and int(cfg.get("night", 1)) >= 4:
+		if box.box_type == "pink" and not box.is_finale_box and GameState.game_mode != "relax" and not _auto_breach_used and not pink_anomaly.is_active and not is_blackout and int(cfg.get("night", 1)) >= 4:
 			if randf() < 0.22:
 				_auto_breach_used = true
 				_armed_pink_box = box
@@ -4293,6 +4306,14 @@ func _interact_belt(belt_id: String, held_box: BoxItem) -> void:
 
 
 func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
+	if box.is_finale_box:
+		active_boxes.erase(box)
+		_finale_box = null
+		_finale_decision = "sort"
+		AudioManager.play_sfx(AudioManager.ACCEPT_SFX, -5.0, 0.85)
+		hud.show_toast("Door unlocked.", 2.4, Color(0.812, 0.773, 0.678))
+		box.queue_free()
+		return
 	active_boxes.erase(box)
 	var pay := int(cfg.get("pay_per_box", 18))
 	var wrong_pen := int(cfg.get("wrong_penalty", 15))
@@ -4342,7 +4363,14 @@ func _interact_trash(held_box: BoxItem) -> void:
 		return
 	var box := player.release_box_silently()
 	active_boxes.erase(box)
-	if box.box_type == "trash" and box.trash_variant == 3:
+	if box.is_finale_box:
+		_finale_box = null
+		_finale_decision = "burn"
+		AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -6.0, 1.05)
+		hud.show_toast("Door unlocked.", 2.4, Color(0.812, 0.773, 0.678))
+		box.queue_free()
+		return
+	if box.box_type == "trash" and box.trash_variant == 3 and not box.is_empty_pink:
 		GameState.unlock_achievement("duck_murder")
 	if box.box_type == "trash" or box.is_damaged:
 		trash_count += 1
@@ -4379,16 +4407,15 @@ func _trigger_auto_open_breach(box: BoxItem) -> void:
 		player.release_box_silently()
 	if belt_monster.is_present:
 		belt_monster.banish()
-	# Turn the Pink Box into an empty discarded trash shell on the floor!
+	# Turn the Pink Box into a pickable, incineratable empty discarded shell on the floor!
 	var bpos := player.global_position + (-player.transform.basis.z * 0.95)
-	bpos.y = 0.26
-	box.place_safely()
+	bpos.y = 0.28
 	box.global_position = bpos
-	box.box_type = "trash"
-	box.is_trash_weird = true
+	box.global_rotation = Vector3(0.0, randf_range(-0.4, 0.4), 0.0)
+	box.mark_empty_pink_shell()
 	# Cut in-game music to TRUE SILENCE for maximum dread!
 	AudioManager.stop_music()
-	hud.show_status_banner("CONTAINMENT BREACH", 2.8, Color(1.0, 0.0, 0.0))
+	hud.show_status_banner("HIDE", 2.8, Color(1.0, 0.0, 0.0))
 	player.add_shake(0.18)
 	pink_anomaly.spawn_breach(Vector3(bpos.x, 0.0, bpos.z), int(cfg.get("night", 4)), "auto")
 
@@ -4405,25 +4432,66 @@ func _on_anomaly_killed_by_decon() -> void:
 	AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.55, 1.1)
 
 
+func _on_hound_killed_cinematic() -> void:
+	if _shift_closing:
+		return
+	var face_pos := belt_monster.show_face_closeup(player.camera.global_position, -player.transform.basis.z)
+	player.start_death_cam(face_pos, 40.0, Vector3.ZERO, false, 20.0)
+	player.add_shake(0.24)
+	AudioManager.play_sfx("res://assets/sfx/belt_monster_snarl.wav", 3.0, 0.92)
+	await get_tree().create_timer(0.68).timeout
+	_trigger_game_over("MAULED", "Something was on the belt.")
+
+
 func _on_anomaly_caught_cinematic(reason: String, focus_pos: Vector3) -> void:
 	if _shift_closing or _spike_mesh.visible:
 		return
+	if _in_locker_id != "" and _locker_data.has(_in_locker_id):
+		(_locker_data[_in_locker_id]["slats"] as Node3D).visible = false
+		_in_locker_id = ""
 	pink_anomaly.is_active = false
+	pink_anomaly.play_kill_lunge()
 	hud.set_locker_view(false)
 	AudioManager.stop_music()
-	if reason == "spike":
-		# Dramatic black tendril spike shooting straight into the camera from wherever it is!
+	hud.set_danger_level(1.0)
+	# Layered visceral audio — NO dead silence!
+	AudioManager.play_sfx("res://assets/sfx/pink_break_screech.wav", 3.0, 0.84)
+	if reason == "vent_pincer":
+		player.start_death_cam(focus_pos, 52.0, Vector3.ZERO, false, 14.0)
+	elif reason == "spike":
 		var p_eye := player.camera.global_position
-		var mid := (focus_pos + p_eye) * 0.5
+		var anom_chest := pink_anomaly.global_position + Vector3(0.0, 1.62, 0.0)
+		var to_eye := (p_eye - anom_chest)
+		var tip := p_eye - to_eye.normalized() * 0.42 if to_eye.length() > 0.55 else p_eye
+		var mid := (anom_chest + tip) * 0.5
 		_spike_mesh.global_position = mid
-		_spike_mesh.look_at(p_eye, Vector3.UP)
+		_spike_mesh.look_at(tip, Vector3.UP)
 		_spike_mesh.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 		_spike_mesh.visible = true
-	player.start_death_cam(focus_pos, 38.0, Vector3.ZERO, false, 14.0)
-	player.add_shake(0.28)
+		player.start_death_cam(anom_chest, 42.0, Vector3.ZERO, false, 16.0)
+	else:
+		# Aggressive lunging whip-zoom RIGHT toward the thrashing void husk!
+		var anom_face := pink_anomaly.global_position + Vector3(0.0, 1.62, 0.0)
+		var toward := pink_anomaly.global_position - player.global_position
+		toward.y = 0.0
+		toward = toward.normalized() if toward.length() > 0.05 else Vector3.FORWARD
+		var lunge_goal := Vector3(pink_anomaly.global_position.x, player.global_position.y, pink_anomaly.global_position.z) - toward * 1.15
+		player.start_death_cam(anom_face, 30.0, lunge_goal, true, 16.0)
+	player.add_shake(0.32)
 	GameState.unlock_achievement("anomaly_death")
-	await get_tree().create_timer(1.05).timeout
+	await get_tree().create_timer(0.20).timeout
+	AudioManager.play_sfx("res://assets/sfx/anomaly_breach.wav", 3.5, 1.24)
+	AudioManager.play_sfx("res://assets/sfx/anomaly_spike.wav", 2.5, 0.78)
+	player.add_shake(0.36)
+	player.camera.rotation.z = 0.24
+	await get_tree().create_timer(0.26).timeout
+	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.5, 0.90)
+	hud.trigger_static(0.92)
+	player.add_shake(0.40)
+	player.camera.rotation.z = -0.22
+	await get_tree().create_timer(0.42).timeout
 	_spike_mesh.visible = false
+	pink_anomaly.dismiss()
 	_trigger_game_over("???", "Empty pink box. No sign of employee.")
 
 
@@ -4431,23 +4499,29 @@ func _on_chute_grabbed_cinematic() -> void:
 	if _shift_closing:
 		return
 	chute_monster.active = false
-	# Whip camera straight to the Chute Lurker's hands & drag player INTO the dark chute!
-	player.start_death_cam(Vector3(0.0, 1.45, -5.25), 42.0, Vector3(0.0, 0.55, -4.95), true, 10.0)
-	player.add_shake(0.22)
-	await get_tree().create_timer(0.85).timeout
+	# Attach the pale articulated hand DIRECTLY onto the camera lens while dragging into the chute!
+	chute_monster.start_face_grab(player.camera)
+	player.start_death_cam(Vector3(0.0, 1.56, -5.45), 58.0, Vector3(0.0, 0.0, -4.95), true, 9.0)
+	player.add_shake(0.26)
+	AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 2.5, 0.88)
+	await get_tree().create_timer(0.92).timeout
 	_trigger_game_over("TAKEN", "The chute was full.")
 
 
 func _on_pink_anomaly_broken(box: BoxItem) -> void:
 	if _shift_closing:
 		return
-	# Dropped Pink Box: camera snaps down to the cracked box as tendrils erupt upward!
+	# Dropped Pink Box: stay ABOVE floor (y=0.52), pull slightly back, watch the void husk erupt upward!
 	AudioManager.stop_music()
 	var bp := box.global_position if is_instance_valid(box) else (player.global_position + (-player.transform.basis.z * 1.2))
 	pink_anomaly.spawn_breach(Vector3(bp.x, 0.0, bp.z), int(cfg.get("night", 3)), "drop")
-	player.start_death_cam(Vector3(bp.x, 0.55, bp.z), 44.0, Vector3(player.global_position.x, -0.35, player.global_position.z), true, 8.0)
-	player.add_shake(0.26)
-	await get_tree().create_timer(1.08).timeout
+	var back_dir := player.global_position - Vector3(bp.x, player.global_position.y, bp.z)
+	back_dir.y = 0.0
+	back_dir = back_dir.normalized() if back_dir.length() > 0.05 else Vector3.BACK
+	var cam_stand := Vector3(bp.x, 0.52, bp.z) + back_dir * 1.75
+	player.start_death_cam(Vector3(bp.x, 1.05, bp.z), 56.0, cam_stand, true, 7.5)
+	player.add_shake(0.22)
+	await get_tree().create_timer(1.20).timeout
 	pink_anomaly.dismiss()
 	_trigger_game_over("BREACHED", "It isn't inside anymore.")
 
@@ -4455,18 +4529,24 @@ func _on_pink_anomaly_broken(box: BoxItem) -> void:
 func _on_jeremy_touched() -> void:
 	if player.inside_vent and (not _is_vent_unlocked("A") or not _is_vent_unlocked("B")):
 		GameState.unlock_achievement("forgetful_fella")
-	# Split-second close-up right on Jeremy's white eyes & hat before Backrooms transition!
+	# Lock dead-on onto Jeremy's actual eye height (y=2.73m when standing — NOT his chest at 1.92m!)
 	jeremy.visible = true
 	var pf := -player.transform.basis.z
 	pf.y = 0.0
 	pf = pf.normalized() if pf.length() > 0.01 else Vector3.FORWARD
-	jeremy.global_position = player.global_position + pf * 0.92
-	jeremy.global_position.y = 0.0
-	jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
-	player.start_death_cam(jeremy.global_position + Vector3(0.0, 1.92, 0.0), 34.0, Vector3.ZERO, false, 18.0)
+	if player.inside_vent:
+		jeremy.global_position = player.global_position + pf * 0.95
+		jeremy.global_position.y = 0.0
+		jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
+		player.start_death_cam(jeremy.global_position + Vector3(0.0, 0.72, 0.0), 46.0, Vector3.ZERO, false, 20.0)
+	else:
+		jeremy.global_position = player.global_position + pf * 1.16
+		jeremy.global_position.y = 0.0
+		jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
+		player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.73, 0.0), 38.0, Vector3.ZERO, false, 24.0)
 	player.add_shake(0.18)
 	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
-	await get_tree().create_timer(0.42).timeout
+	await get_tree().create_timer(0.65).timeout
 	# 75% Backrooms maze, 25% rare Flooded Ankle-Deep Water Cave!
 	var scene_path := "res://scenes/flooded_cave.tscn" if randf() < 0.25 else "res://scenes/dreamcore.tscn"
 	_send_to_dream(scene_path)
@@ -4591,6 +4671,41 @@ func _restore_from_dream() -> void:
 	hud.show_toast("You woke up at the chute... power breakers reset.", 4.0)
 
 
+func _start_finale_sequence(from_hotkey: bool) -> void:
+	if _finale_active:
+		return
+	_finale_active = true
+	_finale_decision = ""
+	if from_hotkey:
+		sorted_count = maxi(sorted_count, int(cfg.get("quota", 14)))
+	# Total eerie silence — stop music, chute, monsters & events!
+	AudioManager.stop_music()
+	if pink_anomaly.is_active:
+		pink_anomaly.dismiss()
+	if belt_monster.is_present:
+		belt_monster.banish()
+	chute_monster.active = false
+	chute_monster.slam_shutter_reset()
+	is_blackout = false
+	if jeremy.is_active:
+		jeremy.is_active = false
+		jeremy.visible = false
+	# Spawn one calm, intact, sealed ANM-04 Pink Box right in front of the Exit Door!
+	var box := BoxItem.new()
+	add_child(box)
+	box.setup("pink", false, -1, -1, 0)
+	box.is_finale_box = true
+	box.is_damaged = false
+	box.global_position = Vector3(0.0, 0.27, 4.35)
+	box.global_rotation = Vector3(0.0, 0.08, 0.0)
+	box.linear_velocity = Vector3.ZERO
+	box.angular_velocity = Vector3.ZERO
+	active_boxes.append(box)
+	_finale_box = box
+	AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -8.0, 0.72)
+	hud.show_status_banner("One last box.", 3.0, Color(0.812, 0.773, 0.678))
+
+
 func _try_exit_shift() -> void:
 	if _shift_closing:
 		return
@@ -4605,9 +4720,16 @@ func _try_exit_shift() -> void:
 		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
 		return
 	var quota := int(cfg.get("quota", 16))
-	if sorted_count < quota:
+	if sorted_count < quota and not _finale_active:
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
 		hud.show_toast("Sort %d more box(es) first." % (quota - sorted_count), 2.6, Color(1.0, 0.52, 0.42))
+		return
+
+	# Check Night 7 Finale decision before committing exit!
+	var taking_home := (player.held_box != null and player.held_box.is_finale_box)
+	if _finale_active and not taking_home and _finale_decision == "":
+		AudioManager.play_sfx(AudioManager.REJECT_SFX, -8.0)
+		hud.show_toast("Take care of the box by the door.", 2.6, Color(0.812, 0.773, 0.678))
 		return
 
 	_shift_closing = true
@@ -4620,6 +4742,19 @@ func _try_exit_shift() -> void:
 		hud.trigger_flash(0.5)
 		await get_tree().create_timer(0.55).timeout
 		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
+		return
+
+	if _finale_active:
+		GameState.ending_choice = "home" if taking_home else _finale_decision
+		GameState.campaign_completed = true
+		GameState.modes_unlocked = true
+		GameState.save_game()
+		hud.trigger_flash(0.45)
+		await get_tree().create_timer(0.55).timeout
+		if taking_home:
+			get_tree().change_scene_to_file("res://scenes/home_ending.tscn")
+		else:
+			get_tree().change_scene_to_file("res://scenes/ending_scene.tscn")
 		return
 
 	var net_pay: int = maxi(0, shift_pay - total_penalties)

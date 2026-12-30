@@ -16,6 +16,7 @@ var has_save: bool = false
 var campaign_completed: bool = false
 var modes_unlocked: bool = false        # Permanently unlocked on Story clear (survives NEW SHIFT!)
 var game_mode: String = "story"         # "story", "relax", or "rush"
+var ending_choice: String = "sort"      # "sort", "burn", or "home"
 var relax_best_sorted: int = 0
 var rush_best_time: float = 0.0         # Best clear time in seconds (0.0 = none yet)
 
@@ -225,8 +226,9 @@ const ACHIEVEMENTS: Array[Dictionary] = [
 	{"id": "duck_murder", "title": "How could you??", "desc": "Catch and incinerate a Balloon.", "hidden": true},
 	{"id": "cake_lover", "title": "Cake Lover", "desc": "Find all 4 birthday cake flavors.", "hidden": true},
 	{"id": "squeak", "title": "Squeak!", "desc": "Hug your stitched plushie 5 times.", "hidden": true},
-	{"id": "bad_ending", "title": "Bad Ending", "desc": "Reached Ending 1 (kept the plushie).", "hidden": true},
-	{"id": "good_ending", "title": "Good Ending", "desc": "Reached Ending 2 (left it behind).", "hidden": true},
+	{"id": "ending_sort", "title": "SORTED", "desc": "Shipped the final box. Ending 1.", "hidden": true},
+	{"id": "ending_burn", "title": "Ashes", "desc": "Burned the final box. Ending 2.", "hidden": true},
+	{"id": "ending_home", "title": "New Pet", "desc": "Found out what was inside. Ending 3.", "hidden": true},
 	{"id": "anomaly_survivor", "title": "True Survivor", "desc": "Survived the anomaly.", "hidden": true},
 	{"id": "anomaly_killed", "title": "Cleansed", "desc": "Killed the anomaly.", "hidden": true},
 	{"id": "anomaly_death", "title": "No Where To Run", "desc": "Death by the anomaly.", "hidden": true},
@@ -407,7 +409,13 @@ func check_shop_achievements() -> void:
 
 
 func record_cake_flavor(flavor: int) -> void:
-	var f := clampi(flavor, 0, 3)
+	var f := clampi(int(flavor), 0, 3)
+	var normalized: Array = []
+	for c in cakes_seen:
+		var ci := int(c)
+		if ci >= 0 and ci <= 3 and not normalized.has(ci):
+			normalized.append(ci)
+	cakes_seen = normalized
 	if not cakes_seen.has(f):
 		cakes_seen.append(f)
 		save_game()
@@ -812,8 +820,12 @@ func load_game() -> void:
 	if typeof(saved_ach) == TYPE_DICTIONARY:
 		achievements = saved_ach.duplicate(true)
 	var saved_cakes = parsed.get("cakes_seen", [])
+	cakes_seen.clear()
 	if typeof(saved_cakes) == TYPE_ARRAY:
-		cakes_seen = saved_cakes.duplicate()
+		for c in saved_cakes:
+			var ci := int(c)
+			if ci >= 0 and ci <= 3 and not cakes_seen.has(ci):
+				cakes_seen.append(ci)
 	plush_hugs = int(parsed.get("plush_hugs", 0))
 	notes_placed_total = int(parsed.get("notes_placed_total", 0))
 	shifts_cleared_total = int(parsed.get("shifts_cleared_total", 0))
