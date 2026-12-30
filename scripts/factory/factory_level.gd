@@ -27,6 +27,8 @@ var _armed_pink_rattle_cd: float = 0.0
 var _finale_active: bool = false
 var _finale_box: BoxItem = null
 var _finale_decision: String = ""  # "", "sort", "burn"
+var _heartbeat_cd: float = 0.0
+var _fuse_warn_sfx_cd: float = 0.0
 var _in_locker_id: String = ""
 var _locker_data: Dictionary = {}
 var _hub_base_cols: Array[Color] = []
@@ -739,7 +741,7 @@ func _build_wing_doors_and_decon() -> void:
 			if float(doors[w_copy].get("lockdown_timer", 0.0)) > 0.0:
 				var lt_left := ceilf(float(doors[w_copy]["lockdown_timer"]))
 				if bool(doors[w_copy].get("lockdown_gap", false)):
-					return "Door Jammed — Crouch (%.0fs)" % lt_left
+					return "Door Jammed: Crouch (%.0fs)" % lt_left
 				return "Door Sealed (%.0fs)" % lt_left
 			return "[E] Pull Decontamination Lever (Wing %s)" % w_copy
 		d_inter.used.connect(func(_i, _h): _trigger_decontamination(w_copy))
@@ -3121,7 +3123,7 @@ func _spawn_player_and_hud() -> void:
 	player.heat_killed.connect(func(): _trigger_game_over("BURNED", "HOT-03 wasn't bluffing."))
 	player.box_dropped_on_floor.connect(func(b: BoxItem):
 		if b.box_type == "pink":
-			hud.show_toast("WAIT—", 0.5, Color(1.0, 0.3, 0.75))
+			hud.show_toast("WAIT...", 0.5, Color(1.0, 0.3, 0.75))
 	)
 
 	hud.briefing_finished.connect(func():
@@ -3325,6 +3327,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_K and briefing_done and not get_tree().paused and not _finale_active:
 			_start_finale_sequence(true)
 			return
+		# Testing hotkey: [P] spawns a haunted Pink Box in arms that auto-opens into the Anomaly!
+		if event.keycode == KEY_P and briefing_done and not get_tree().paused:
+			_spawn_test_pink_breach()
+			return
+
+
+func _spawn_test_pink_breach() -> void:
+	if pink_anomaly.is_active:
+		hud.show_toast("Anomaly already active.", 1.5)
+		return
+	if player.held_box != null:
+		hud.show_toast("Drop held box first, then press [P].", 1.8)
+		return
+	var box := BoxItem.new()
+	add_child(box)
+	box.setup("pink", false, -1, -1, 1)
+	box.anomaly_broken.connect(_on_pink_anomaly_broken)
+	box.box_damaged.connect(_on_box_damaged_by_player)
+	active_boxes.append(box)
+	player.grab_box(box)
+	_armed_pink_box = box
+	_armed_pink_timer = 2.8
+	_armed_pink_rattle_cd = 0.05
+	hud.show_toast("Haunted Pink Box in arms (test)", 1.8)
 
 
 func _toggle_pause() -> void:
@@ -3459,12 +3485,21 @@ func _process(delta: float) -> void:
 			if _armed_pink_timer <= 0.0:
 				_trigger_auto_open_breach(_armed_pink_box)
 
-	# Pink Anomaly smart containment hunt tick
+	# Pink Anomaly smart containment hunt tick + dynamic proximity heartbeat!
 	if pink_anomaly.is_active:
 		pink_anomaly.tick_anomaly(delta, player.global_position, player.in_locker, player.flashlight_on, player.inside_vent, doors)
-		hud.set_danger_level(clampf(1.0 - (pink_anomaly.global_position.distance_to(player.global_position) / 14.0), 0.2, 0.92))
+		var adist := pink_anomaly.get_min_door_dist(player.global_position)
+		var fear := clampf(1.0 - (adist / 15.0), 0.0, 1.0)
+		hud.set_danger_level(clampf(fear * 0.92, 0.18, 0.92))
 		player.monster_proximity = 0.85
+		_heartbeat_cd -= delta
+		if _heartbeat_cd <= 0.0:
+			_heartbeat_cd = lerpf(1.05, 0.36, fear * fear)
+			AudioManager.play_sfx("res://assets/sfx/pink_heartbeat_tap.wav", lerpf(-11.0, 1.5, fear), lerpf(0.92, 1.24, fear))
+			if adist < 5.2:
+				player.add_shake(0.015 * fear)
 	else:
+		_heartbeat_cd = 0.15
 		# Jeremy
 		var pfwd := -player.global_transform.basis.z
 		var jeremy_prox := jeremy.tick_jeremy(delta, player.global_position, pfwd)
@@ -3647,14 +3682,17 @@ func _update_belts(delta: float) -> void:
 					moving.remove_at(i)
 					box.global_position = Vector3((b["center"] as Vector3).x, 0.72, front_z + 0.42)
 					box.eject_safely_from_belt(Vector3(randf_range(-0.25, 0.25), -0.35, 0.95))
-					GameState.unlock_achievement("return_to_sender")
+					if not box.is_finale_box:
+						GameState.unlock_achievement("return_to_sender")
 					AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", box.global_position, self, -10.0, 14.0, 0.92)
 					if moving.is_empty():
 						b["reverse_state"] = "none"
 			else:
 				box.global_position += dir * 2.15 * delta
-				if bool(b.get("reverse_armed", false)) and box.global_position.z <= mid_trigger_z:
-					b["reverse_armed"] = false
+				# Non-pink belts ALWAYS reject & reverse the calm Finale Box so you're damned to use the Pink Belt!
+				if (bool(b.get("reverse_armed", false)) or (box.is_finale_box and belt_id != "pink")) and box.global_position.z <= mid_trigger_z:
+					if not box.is_finale_box:
+						b["reverse_armed"] = false
 					b["reverse_state"] = "stall"
 					b["reverse_pause"] = 0.62
 					if is_instance_valid(baudio):
@@ -3830,7 +3868,7 @@ func _use_vending_machine() -> void:
 
 	var total_candies := GameState.candies_bought.size() + _shift_new_candies.size()
 	if total_candies > 6 and int(GameState.upgrades.get("desk_mug", 0)) > 0:
-		hud.show_toast("%s candy — mug's overflowing!" % flavor_name, 2.8, flavor_col.lightened(0.28))
+		hud.show_toast("%s candy. Mug's overflowing!" % flavor_name, 2.8, flavor_col.lightened(0.28))
 	elif int(GameState.upgrades.get("desk_mug", 0)) > 0:
 		hud.show_toast("Got %s candy." % flavor_name, 2.5, flavor_col.lightened(0.28))
 	else:
@@ -3841,7 +3879,18 @@ func _update_lights(delta: float) -> void:
 	var lockdown := pink_anomaly.is_active
 	var red_col := Color(0.95, 0.08, 0.08)
 	var hub_on := wing_a_power and wing_b_power
-	var hub_target := (1.85 if lockdown else 2.15) if hub_on else (0.10 if is_blackout else 0.78)
+	var fuse_warn := GameState.has_backup_fuse() and not is_blackout and not lockdown and hub_on and _is_blackout_imminent(5.5)
+	var fuse_dip := 1.0
+	if fuse_warn:
+		var pulse := sin(Time.get_ticks_msec() * 0.028)
+		fuse_dip = 0.14 if (pulse < -0.25 or randf() < 0.22) else 1.0
+		_fuse_warn_sfx_cd -= delta
+		if _fuse_warn_sfx_cd <= 0.0:
+			_fuse_warn_sfx_cd = randf_range(0.55, 1.15)
+			AudioManager.play_sfx("res://assets/sfx/flashlight_click.wav", -13.0, randf_range(0.62, 0.85))
+	else:
+		_fuse_warn_sfx_cd = 0.0
+	var hub_target := (1.85 if lockdown else (2.15 * fuse_dip)) if hub_on else (0.10 if is_blackout else 0.78)
 	for i in range(hub_lights.size()):
 		var l := hub_lights[i]
 		var t := hub_target
@@ -3880,7 +3929,7 @@ func _update_lights(delta: float) -> void:
 		smat.albedo_color = Color(1.0, 0.82, 0.48) if hub_on else Color(0.18, 0.16, 0.14)
 	for i in range(hub_fixtures.size()):
 		var fm := hub_fixtures[i]
-		fm.emission_energy_multiplier = 2.15 if hub_on else 0.0
+		fm.emission_energy_multiplier = (2.15 * fuse_dip) if hub_on else 0.0
 		if lockdown:
 			fm.emission = red_col; fm.albedo_color = Color(1.0, 0.40, 0.40)
 		elif i < _hub_fix_base_cols.size():
@@ -3888,7 +3937,7 @@ func _update_lights(delta: float) -> void:
 
 	for i in range(wing_a_lights.size()):
 		var l := wing_a_lights[i]
-		var target := (1.85 if lockdown else 2.05) if wing_a_power else 0.04
+		var target := (1.85 if lockdown else (2.05 * fuse_dip)) if wing_a_power else 0.04
 		if belt_monster.is_present and belt_monster.target_wing == "A" and randf() < 0.12:
 			target *= 0.22
 		elif lockdown and randf() < 0.03:
@@ -3900,7 +3949,7 @@ func _update_lights(delta: float) -> void:
 			l.light_color = l.light_color.lerp(red_col if lockdown else _wing_a_base_cols[i], delta * 8.0)
 	for i in range(wing_a_fixtures.size()):
 		var fm := wing_a_fixtures[i]
-		fm.emission_energy_multiplier = 2.1 if wing_a_power else 0.0
+		fm.emission_energy_multiplier = (2.1 * fuse_dip) if wing_a_power else 0.0
 		if lockdown:
 			fm.emission = red_col; fm.albedo_color = Color(1.0, 0.40, 0.40)
 		elif i < _wing_a_fix_base_cols.size():
@@ -3908,7 +3957,7 @@ func _update_lights(delta: float) -> void:
 
 	for i in range(wing_b_lights.size()):
 		var l := wing_b_lights[i]
-		var target := (1.80 if lockdown else 1.92) if wing_b_power else 0.04
+		var target := (1.80 if lockdown else (1.92 * fuse_dip)) if wing_b_power else 0.04
 		if belt_monster.is_present and belt_monster.target_wing == "B" and randf() < 0.12:
 			target *= 0.22
 		elif lockdown and randf() < 0.03:
@@ -3920,7 +3969,7 @@ func _update_lights(delta: float) -> void:
 			l.light_color = l.light_color.lerp(red_col if lockdown else _wing_b_base_cols[i], delta * 8.0)
 	for i in range(wing_b_fixtures.size()):
 		var fm := wing_b_fixtures[i]
-		fm.emission_energy_multiplier = 2.0 if wing_b_power else 0.0
+		fm.emission_energy_multiplier = (2.0 * fuse_dip) if wing_b_power else 0.0
 		if lockdown:
 			fm.emission = red_col; fm.albedo_color = Color(1.0, 0.40, 0.40)
 		elif i < _wing_b_fix_base_cols.size():
@@ -4043,9 +4092,9 @@ func _fire_event(ev_type: String) -> void:
 				doors[lpick]["lockdown_gap"] = half_jam
 				AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -2.5, 0.72)
 				if half_jam:
-					hud.show_status_banner("Wing %s Door Jammed — 18s" % lpick, 3.0, Color(1.0, 0.0, 0.0))
+					hud.show_status_banner("Wing %s Door Jammed (18s)" % lpick, 3.0, Color(1.0, 0.0, 0.0))
 				else:
-					hud.show_status_banner("Wing %s Door Sealed — 18s" % lpick, 3.0, Color(1.0, 0.0, 0.0))
+					hud.show_status_banner("Wing %s Door Sealed (18s)" % lpick, 3.0, Color(1.0, 0.0, 0.0))
 
 
 func _flip_breaker(wing: String) -> void:

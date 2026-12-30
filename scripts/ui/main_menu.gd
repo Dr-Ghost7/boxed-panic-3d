@@ -389,7 +389,7 @@ func _build_modes_panel() -> void:
 	story_actions.add_child(btn_new)
 	row.add_child(_make_mode_card(
 		"STORY MODE",
-		"7 nights · 22:00 – 06:00\nSort boxes and survive.",
+		"7 nights · 22:00 to 06:00\nSort boxes and survive.",
 		"res://assets/textures/mode_story.jpg",
 		story_actions,
 		true

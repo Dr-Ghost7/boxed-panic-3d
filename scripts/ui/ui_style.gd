@@ -248,7 +248,7 @@ static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int,
 			ivb.add_child(ebtn)
 		else:
 			var owned_lbl := Label.new()
-			owned_lbl.text = "— ACQUIRED —"
+			owned_lbl.text = "ACQUIRED"
 			owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
 			owned_lbl.custom_minimum_size = Vector2(0, 28)
 			owned_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
@@ -428,6 +428,18 @@ class GearIcon extends Control:
 					Vector2(w*0.26, h*0.20),
 				])
 				draw_polyline(pts, c, 2.2)
+			"fuse":
+				# Cartridge fuse body + end caps + glowing filament zigzag
+				draw_rect(Rect2(w*0.18, h*0.32, w*0.16, h*0.36), c, true)
+				draw_rect(Rect2(w*0.66, h*0.32, w*0.16, h*0.36), c, true)
+				draw_rect(Rect2(w*0.34, h*0.36, w*0.32, h*0.28), c, false, 1.8)
+				var fpts := PackedVector2Array([
+					Vector2(w*0.34, h*0.50),
+					Vector2(w*0.44, h*0.41),
+					Vector2(w*0.54, h*0.59),
+					Vector2(w*0.66, h*0.50),
+				])
+				draw_polyline(fpts, c, 1.8)
 			"screwdriver":
 				# Diagonal Phillips screwdriver silhouette
 				draw_line(Vector2(w*0.18, h*0.82), Vector2(w*0.46, h*0.54), c, 5.0)

@@ -20,8 +20,10 @@ var _done_ui: bool = false
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_music()
-	AudioManager.play_ambience_buffered("res://assets/sfx/dream_hum.wav", -20.0, 0.35, 0.70)
+	AudioManager.stop_ambience()
 	_choice = "burn" if GameState.ending_choice == "burn" else "sort"
+	var track := "res://assets/audio/ending_burn.wav" if _choice == "burn" else "res://assets/audio/ending_sort.wav"
+	AudioManager.play_music_buffered(track, 0.92, 0.20, 0.65)
 	_build_env()
 	_build_stage()
 	_build_ui()
@@ -269,6 +271,7 @@ func _build_ui() -> void:
 	b_menu.custom_minimum_size = Vector2(168, 42)
 	UIStyle.style_button(b_menu)
 	b_menu.pressed.connect(func():
+		AudioManager.stop_music()
 		AudioManager.stop_ambience()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
@@ -279,6 +282,7 @@ func _build_ui() -> void:
 	b_new.custom_minimum_size = Vector2(168, 42)
 	UIStyle.style_button(b_new)
 	b_new.pressed.connect(func():
+		AudioManager.stop_music()
 		AudioManager.stop_ambience()
 		GameState.reset_new_run()
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -312,11 +316,11 @@ func _process(delta: float) -> void:
 		if _choice == "sort":
 			GameState.unlock_achievement("ending_sort")
 			_title_lbl.text = "SORTED"
-			_sub_lbl.text = "Ending 1 of 3  —  You shipped the ANM-04 box down the Pink Belt. Another facility's problem now."
+			_sub_lbl.text = "Ending 1 of 3. You shipped the ANM-04 box down the Pink Belt. Another facility's problem now."
 		else:
 			GameState.unlock_achievement("ending_burn")
 			_title_lbl.text = "ASHES"
-			_sub_lbl.text = "Ending 2 of 3  —  You burned the box before clocking out. Whatever was inside didn't leave the furnace."
+			_sub_lbl.text = "Ending 2 of 3. You burned the box before clocking out. Whatever was inside didn't leave the furnace."
 		_btn_row.visible = true
 	if _done_ui:
 		_title_lbl.modulate.a = minf(1.0, _title_lbl.modulate.a + delta * 1.4)

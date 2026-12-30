@@ -12,10 +12,10 @@ const BOX_COLORS: Dictionary = {
 }
 
 const BOX_DISPLAY_NAMES: Dictionary = {
-	"green": "GREEN — STANDARD",
-	"yellow": "YELLOW — RADIATION",
-	"red": "RED — HEAVY",
-	"pink": "PINK — ANOMALY",
+	"green": "GREEN: STANDARD",
+	"yellow": "YELLOW: RADIATION",
+	"red": "RED: HEAVY",
+	"pink": "PINK: ANOMALY",
 	"trash": "UNMARKED / TRASH",
 }
 
@@ -56,10 +56,10 @@ func get_night(night_num: int) -> Dictionary:
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
 					"Testing. I hope this thing is working...",
-					"I'm Marv, your manager down here. Welcome to S.O.R.T. — Secure Operations & Retrieval Transit. Now we mostly operate upstairs, but things work below where nobody can see us.",
+					"I'm Marv, your manager down here. Welcome to S.O.R.T., Secure Operations & Retrieval Transit. Now we mostly operate upstairs, but things work below where nobody can see us.",
 					"Your shift starts at 10 PM and ends at 6 AM. Hope you are ready for this.",
 					"All you have to do is sort the boxes and put them on the right conveyor belts. Anything not listed on the rules board goes in the incinerator in the corner.",
-					"Wing-A is open for tonight; we gotta see how you handle stuff. Remember, every right box earns you money, and the wrong ones take it off your pay. If a box comes down damaged, throw it in the incinerator. If you break one yourself, that's coming out of your check—and still burn it. Do not clog the chute.",
+					"Wing-A is open for tonight; we gotta see how you handle stuff. Remember, every right box earns you money, and the wrong ones take it off your pay. If a box comes down damaged, throw it in the incinerator. If you break one yourself, that's coming out of your check, and still burn it. Do not clog the chute.",
 					"Once you meet quota, leave. Hope you have a great time!",
 				],
 			}
@@ -97,9 +97,9 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Looks like you're determined about this job—what a pity. I might increase your pay from $8 to $9 a box for it.",
+					"Looks like you're determined about this job. What a pity. I might increase your pay from $8 to $9 a box for it.",
 					"Anyway, Wing-B is unlocked tonight, and the red line is on. Read the rules board for more info.",
-					"Oh, before I go, if you see something on the belt, do not try to pet it. It is not a friend. There are levers outside each wing—pull them to decontaminate and clear out... whatever you see.",
+					"Oh, before I go, if you see something on the belt, do not try to pet it. It is not a friend. There are levers outside each wing. Pull them to decontaminate and clear out... whatever you see.",
 				],
 			}
 		3:
@@ -138,7 +138,7 @@ func get_night(night_num: int) -> Dictionary:
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
 					"Didn't know you would survive those creatures. But since you are here, $10 per box is your prize.",
-					"The lights keep... bugging. Hey, if a blackout happens, just flip the breaker in each wing—it'll turn the power supply back on. Use your flashlight if needed.",
+					"The lights keep... bugging. Hey, if a blackout happens, just flip the breaker in each wing. It'll turn the power supply back on. Use your flashlight if needed.",
 					"Also, the pink line is online now. Good luck. Oh, and under ANY circumstance, do not drop the pink-labeled box if you want to live. You won't believe it, but... there's something... alive inside.",
 				],
 			}
@@ -219,7 +219,7 @@ func get_night(night_num: int) -> Dictionary:
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
 					"The power supply is bugged tonight, so try your best to survive.",
-					"I mean, we are paying $12 per box—you gotta stick around.",
+					"I mean, we are paying $12 per box. You gotta stick around.",
 				],
 			}
 		6:

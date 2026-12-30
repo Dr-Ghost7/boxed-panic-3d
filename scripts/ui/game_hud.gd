@@ -272,6 +272,8 @@ func refresh_gear_hud(shift_screwdriver: bool = false) -> void:
 		items.append(["wrench", UIStyle.TEXT_PRIMARY, "WRENCH II" if wl >= 2 else "WRENCH I"])
 	if int(GameState.upgrades.get("heavy_boots", 0)) > 0:
 		items.append(["boots", UIStyle.TEXT_PRIMARY, "BOOTS"])
+	if int(GameState.upgrades.get("backup_fuse", 0)) > 0:
+		items.append(["fuse", UIStyle.TEXT_PRIMARY, "FUSE"])
 	if GameState.has_screwdriver or shift_screwdriver:
 		items.append(["screwdriver", UIStyle.ACCENT_SORT, "DRIVER"])
 
@@ -660,7 +662,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if _briefing_active:
-		if event.is_action_pressed("ui_accept") or event.is_action_pressed("interact"):
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E:
 			# If still typing, finish line immediately first (classic Undertale feel!)
 			if int(_type_shown) < _type_full_text.length():
 				_type_shown = float(_type_full_text.length())

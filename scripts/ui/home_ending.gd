@@ -84,24 +84,70 @@ func _build_room() -> void:
 	_make_solid(Vector3(-3.2, 1.6, 0), Vector3(0.2, 3.4, 6.8), wmat)
 	_make_solid(Vector3(3.2, 1.6, 0), Vector3(0.2, 3.4, 6.8), wmat)
 
-	# Warm moody overhead pendant lamp directly above the wooden table
-	var cord := MeshInstance3D.new()
-	var cm := CylinderMesh.new(); cm.top_radius = 0.012; cm.bottom_radius = 0.012; cm.height = 0.85
-	cord.mesh = cm; cord.position = Vector3(0, 2.75, -1.55)
-	var cmat := StandardMaterial3D.new(); cmat.albedo_color = Color(0.05, 0.05, 0.05)
-	cord.material_override = cmat; add_child(cord)
+	# Cozy finished overhead pendant lamp (canopy rose + cord + open-bottom shade + glowing bulb!)
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.08, 0.082, 0.09)
+	cmat.metallic = 0.55
+	cmat.roughness = 0.45
 
-	var shade := MeshInstance3D.new()
-	var sm := CylinderMesh.new(); sm.top_radius = 0.08; sm.bottom_radius = 0.26; sm.height = 0.18
-	shade.mesh = sm; shade.position = Vector3(0, 2.30, -1.55); shade.material_override = cmat; add_child(shade)
+	var shade_inner_mat := StandardMaterial3D.new()
+	shade_inner_mat.albedo_color = Color(0.95, 0.80, 0.56)
+	shade_inner_mat.emission_enabled = true
+	shade_inner_mat.emission = Color(1.0, 0.82, 0.52)
+	shade_inner_mat.emission_energy_multiplier = 0.75
+	shade_inner_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+
+	var bulb_mat := StandardMaterial3D.new()
+	bulb_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bulb_mat.albedo_color = Color(1.0, 0.93, 0.78)
+
+	var canopy := MeshInstance3D.new()
+	var cnm := CylinderMesh.new(); cnm.top_radius = 0.09; cnm.bottom_radius = 0.07; cnm.height = 0.05
+	canopy.mesh = cnm; canopy.position = Vector3(0, 3.13, -1.55); canopy.material_override = cmat
+	add_child(canopy)
+
+	var cord := MeshInstance3D.new()
+	var cm := CylinderMesh.new(); cm.top_radius = 0.011; cm.bottom_radius = 0.011; cm.height = 0.72
+	cord.mesh = cm; cord.position = Vector3(0, 2.76, -1.55); cord.material_override = cmat
+	add_child(cord)
+
+	var socket := MeshInstance3D.new()
+	var skm := CylinderMesh.new(); skm.top_radius = 0.042; skm.bottom_radius = 0.055; skm.height = 0.10
+	socket.mesh = skm; socket.position = Vector3(0, 2.38, -1.55); socket.material_override = cmat
+	add_child(socket)
+
+	# Hollow open-bottom flared cone shade (outer dark metal + warm lit inner face!)
+	var shade_out := MeshInstance3D.new()
+	var som := CylinderMesh.new()
+	som.top_radius = 0.058; som.bottom_radius = 0.29; som.height = 0.20; som.cap_bottom = false
+	shade_out.mesh = som; shade_out.position = Vector3(0, 2.27, -1.55); shade_out.material_override = cmat
+	add_child(shade_out)
+
+	var shade_in := MeshInstance3D.new()
+	var sim := CylinderMesh.new()
+	sim.top_radius = 0.055; sim.bottom_radius = 0.285; sim.height = 0.196; sim.cap_bottom = false; sim.cap_top = false
+	shade_in.mesh = sim; shade_in.position = Vector3(0, 2.27, -1.55); shade_in.material_override = shade_inner_mat
+	add_child(shade_in)
+
+	var bulb := MeshInstance3D.new()
+	var bm := SphereMesh.new(); bm.radius = 0.058; bm.height = 0.125
+	bulb.mesh = bm; bulb.position = Vector3(0, 2.23, -1.55); bulb.material_override = bulb_mat
+	add_child(bulb)
+
+	var bulb_glow := OmniLight3D.new()
+	bulb_glow.position = Vector3(0, 2.18, -1.55)
+	bulb_glow.light_color = Color(1.0, 0.86, 0.64)
+	bulb_glow.light_energy = 1.1
+	bulb_glow.omni_range = 4.2
+	add_child(bulb_glow)
 
 	var spot := SpotLight3D.new()
-	spot.position = Vector3(0, 2.24, -1.55)
+	spot.position = Vector3(0, 2.20, -1.55)
 	spot.rotation.x = -PI * 0.5
 	spot.light_color = Color(1.0, 0.89, 0.72)
-	spot.light_energy = 5.4
+	spot.light_energy = 5.6
 	spot.spot_range = 8.5
-	spot.spot_angle = 44.0
+	spot.spot_angle = 46.0
 	spot.shadow_enabled = true
 	add_child(spot)
 
@@ -330,6 +376,7 @@ func _build_ui() -> void:
 	var b_menu := Button.new(); b_menu.text = "MAIN MENU"; b_menu.custom_minimum_size = Vector2(168, 42)
 	UIStyle.style_button(b_menu)
 	b_menu.pressed.connect(func():
+		AudioManager.stop_music()
 		AudioManager.stop_ambience()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
@@ -337,6 +384,7 @@ func _build_ui() -> void:
 	var b_new := Button.new(); b_new.text = "NEW SHIFT"; b_new.custom_minimum_size = Vector2(168, 42)
 	UIStyle.style_button(b_new)
 	b_new.pressed.connect(func():
+		AudioManager.stop_music()
 		AudioManager.stop_ambience()
 		GameState.reset_new_run()
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -422,9 +470,11 @@ func _process(delta: float) -> void:
 	_critter.position.y = lerpf(0.16, 0.50, ease_p) + sin(_open_t * 3.2) * 0.018 * ease_p
 	_wing_l.rotation.z = sin(_open_t * 6.5) * 0.28 * ease_p
 	_wing_r.rotation.z = -sin(_open_t * 6.5) * 0.28 * ease_p
-	if _open_t > 1.25 and not _chirped:
+	if _open_t > 0.65 and not _chirped:
 		_chirped = true
+		AudioManager.stop_ambience()
 		AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -6.0, 1.48)
+		AudioManager.play_music_buffered("res://assets/audio/ending_pet.wav", 0.90, 0.10, 0.60)
 
 	if _open_t > 4.6:
 		_fade_rect.color.a = clampf((_open_t - 4.6) / 1.2, 0.0, 1.0)
@@ -433,7 +483,7 @@ func _process(delta: float) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		GameState.unlock_achievement("ending_home")
 		_title_lbl.text = "NEW PET"
-		_sub_lbl.text = "Ending 3 of 3  —  You brought the box home and cut it open. It wasn't a monster at all."
+		_sub_lbl.text = "Ending 3 of 3. You brought the box home and cut it open. It wasn't a monster at all."
 		_btn_row.visible = true
 	if _done_ui:
 		_title_lbl.modulate.a = minf(1.0, _title_lbl.modulate.a + delta * 1.4)

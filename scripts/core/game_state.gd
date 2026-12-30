@@ -43,6 +43,7 @@ var upgrades: Dictionary = {
 	"wide_beam": 0,       # 0..1 Brighter Flashlight (wider/stronger beam)
 	"fast_wrench": 0,     # 0..2 Faster Wrench (belt jam repair speed)
 	"heavy_boots": 0,     # 0..1 Heavy Boots (faster sprint recovery & steadier stride)
+	"backup_fuse": 0,     # 0..1 Backup Fuse (5.5s warning flicker before blackouts)
 	"desk_mug": 0,        # 0..1 Old Coffee Mug on break shelf
 	"desk_bobble": 0,     # 0..1 Stitched Plushie on break shelf (nameable!)
 	"string_lights": 0,   # 0..1 String Lights above break shelf
@@ -69,38 +70,45 @@ var player_notes: Array = []  # Array of {pos:[x,y,z], normal:[x,y,z], rot_z:flo
 
 const UTILITY_ITEMS: Array[Dictionary] = [
 	{
-		"id": "lead_gloves",
-		"name": "Thick Gloves",
-		"desc": "Hold Yellow boxes 8.5s instead of 5s.",
-		"costs": [95],
-		"max_level": 1,
-	},
-	{
-		"id": "heavy_straps",
-		"name": "Support Straps",
-		"desc": "Move faster carrying Red boxes.",
-		"costs": [90],
-		"max_level": 1,
-	},
-	{
 		"id": "wide_beam",
 		"name": "Brighter Flashlight",
 		"desc": "Stronger, wider beam in blackouts.",
-		"costs": [85],
+		"costs": [95],
 		"max_level": 1,
 	},
 	{
 		"id": "fast_wrench",
 		"name": "Faster Wrench",
 		"desc": "Fix jammed belts much quicker.",
-		"costs": [80, 155],
+		"costs": [105, 195],
 		"max_level": 2,
+	},
+	{
+		"id": "heavy_straps",
+		"name": "Support Straps",
+		"desc": "Move faster carrying Red boxes.",
+		"costs": [115],
+		"max_level": 1,
+	},
+	{
+		"id": "lead_gloves",
+		"name": "Thick Gloves",
+		"desc": "Hold Yellow boxes 8.5s instead of 5s.",
+		"costs": [125],
+		"max_level": 1,
 	},
 	{
 		"id": "heavy_boots",
 		"name": "Heavy Boots",
 		"desc": "Faster sprint recovery & steadier stride.",
-		"costs": [105],
+		"costs": [135],
+		"max_level": 1,
+	},
+	{
+		"id": "backup_fuse",
+		"name": "Backup Fuse",
+		"desc": "Flickers ceiling lights 5s before blackouts.",
+		"costs": [185],
 		"max_level": 1,
 	},
 ]
@@ -583,7 +591,11 @@ func get_repair_duration() -> float:
 
 
 func has_heavy_boots() -> bool:
-	return int(upgrades.get("heavy_boots", 0)) > 0
+	return int(upgrades.get("heavy_boots", 0)) >= 1
+
+
+func has_backup_fuse() -> bool:
+	return int(upgrades.get("backup_fuse", 0)) >= 1
 
 
 func set_plushie_name(raw_name: String) -> void:
