@@ -14,8 +14,8 @@ var _box_inter: StaticBody3D
 var _flap_l: Node3D
 var _flap_r: Node3D
 var _critter: Node3D
-var _wing_l: Node3D
-var _wing_r: Node3D
+var _cat_head: Node3D
+var _cat_tail: Node3D
 var _reveal_light: OmniLight3D
 
 var _has_cutter: bool = false
@@ -220,58 +220,106 @@ func _build_table_and_props() -> void:
 	_reveal_light.omni_range = 3.2
 	box_root.add_child(_reveal_light)
 
-	# Cute original tiny pale-eyed fluffy Moth Critter curled inside!
+	# Adorable tiny fluffy white-eyed Void Cat / Soot Kitten curled inside!
 	_critter = Node3D.new()
 	_critter.position = Vector3(0.0, 0.16, 0.0)
 	_critter.visible = false
 	box_root.add_child(_critter)
 
-	var fluff_mat := StandardMaterial3D.new()
-	fluff_mat.albedo_color = Color(0.92, 0.89, 0.82)
-	fluff_mat.roughness = 0.88
+	var fur_mat := StandardMaterial3D.new()
+	fur_mat.albedo_color = Color(0.065, 0.058, 0.078)
+	fur_mat.roughness = 0.90
+	fur_mat.rim_enabled = true
+	fur_mat.rim = 0.32
 
+	var pink_in_mat := StandardMaterial3D.new()
+	pink_in_mat.albedo_color = Color(0.86, 0.56, 0.62)
+	pink_in_mat.roughness = 0.80
+
+	var eye_white_mat := StandardMaterial3D.new()
+	eye_white_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	eye_white_mat.albedo_color = Color(0.97, 0.96, 0.93)
+
+	var pupil_mat := StandardMaterial3D.new()
+	pupil_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pupil_mat.albedo_color = Color(0.05, 0.04, 0.06)
+
+	# Chubby seated body
 	var body_m := MeshInstance3D.new()
-	var bsm := SphereMesh.new(); bsm.radius = 0.115; bsm.height = 0.22
-	body_m.mesh = bsm; body_m.scale = Vector3(1.0, 0.95, 1.08); body_m.material_override = fluff_mat
+	var bsm := SphereMesh.new(); bsm.radius = 0.115; bsm.height = 0.21
+	body_m.mesh = bsm; body_m.position = Vector3(0.0, -0.04, -0.01)
+	body_m.scale = Vector3(1.06, 0.90, 1.12); body_m.material_override = fur_mat
 	_critter.add_child(body_m)
 
-	var eye_mat := StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.06, 0.05, 0.06); eye_mat.roughness = 0.20
-	var glint_mat := StandardMaterial3D.new()
-	glint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glint_mat.albedo_color = Color(1.0, 1.0, 1.0)
+	# Cute little front paws resting on box edge
+	for px in [-0.055, 0.055]:
+		var paw := MeshInstance3D.new()
+		var pm := SphereMesh.new(); pm.radius = 0.032; pm.height = 0.052
+		paw.mesh = pm; paw.position = Vector3(px, -0.105, 0.095)
+		paw.scale = Vector3(1.0, 0.72, 1.25); paw.material_override = fur_mat
+		_critter.add_child(paw)
+
+	# Tilted round kitten head
+	_cat_head = Node3D.new()
+	_cat_head.position = Vector3(0.0, 0.08, 0.03)
+	_cat_head.rotation = Vector3(-0.08, 0.0, 0.10)
+	_critter.add_child(_cat_head)
+
+	var head_m := MeshInstance3D.new()
+	var hsm := SphereMesh.new(); hsm.radius = 0.105; hsm.height = 0.195
+	head_m.mesh = hsm; head_m.scale = Vector3(1.10, 0.95, 1.0); head_m.material_override = fur_mat
+	_cat_head.add_child(head_m)
+
+	# Two pointed cat ears with soft dusty-pink inner triangles!
+	for sx in [-1.0, 1.0]:
+		var ear := MeshInstance3D.new()
+		var em := CylinderMesh.new(); em.top_radius = 0.008; em.bottom_radius = 0.042; em.height = 0.088; em.radial_segments = 4
+		ear.mesh = em; ear.position = Vector3(sx * 0.068, 0.095, 0.0)
+		ear.rotation = Vector3(0.0, PI * 0.25, -sx * 0.26); ear.material_override = fur_mat
+		_cat_head.add_child(ear)
+
+		var ear_in := MeshInstance3D.new()
+		var eim := CylinderMesh.new(); eim.top_radius = 0.004; eim.bottom_radius = 0.022; eim.height = 0.056; eim.radial_segments = 4
+		ear_in.mesh = eim; ear_in.position = Vector3(sx * 0.068, 0.092, 0.020)
+		ear_in.rotation = Vector3(0.0, PI * 0.25, -sx * 0.26); ear_in.material_override = pink_in_mat
+		_cat_head.add_child(ear_in)
+
+	# Big expressive white eyes with dark cute pupils + tiny star glints!
 	for ex in [-0.044, 0.044]:
-		var e := MeshInstance3D.new()
-		var es := SphereMesh.new(); es.radius = 0.024; es.height = 0.048
-		e.mesh = es; e.position = Vector3(ex, 0.032, 0.098); e.material_override = eye_mat
-		_critter.add_child(e)
-		var g := MeshInstance3D.new()
-		var gs := SphereMesh.new(); gs.radius = 0.008; gs.height = 0.016
-		g.mesh = gs; g.position = Vector3(ex + 0.007, 0.040, 0.118); g.material_override = glint_mat
-		_critter.add_child(g)
+		var ew := MeshInstance3D.new()
+		var ewm := SphereMesh.new(); ewm.radius = 0.028; ewm.height = 0.056
+		ew.mesh = ewm; ew.position = Vector3(ex, 0.014, 0.088); ew.scale = Vector3(1.0, 1.08, 0.55)
+		ew.material_override = eye_white_mat
+		_cat_head.add_child(ew)
 
-	# Fuzzy little feathered moth antennae
-	var ant_mat := StandardMaterial3D.new()
-	ant_mat.albedo_color = Color(0.76, 0.62, 0.48); ant_mat.roughness = 0.9
-	for ax in [-1.0, 1.0]:
-		var ant := MeshInstance3D.new()
-		var am := CapsuleMesh.new(); am.radius = 0.014; am.height = 0.11
-		ant.mesh = am; ant.position = Vector3(ax * 0.055, 0.12, 0.04)
-		ant.rotation = Vector3(0.2, 0.0, -ax * 0.48); ant.material_override = ant_mat
-		_critter.add_child(ant)
+		var ep := MeshInstance3D.new()
+		var epm := SphereMesh.new(); epm.radius = 0.016; epm.height = 0.036
+		ep.mesh = epm; ep.position = Vector3(ex, 0.014, 0.104); ep.scale = Vector3(0.85, 1.0, 0.35)
+		ep.material_override = pupil_mat
+		_cat_head.add_child(ep)
 
-	# Soft cream folded wings that flutter happily when freed
-	var wing_mat := StandardMaterial3D.new()
-	wing_mat.albedo_color = Color(0.84, 0.78, 0.68); wing_mat.roughness = 0.85
-	_wing_l = Node3D.new(); _wing_l.position = Vector3(-0.08, 0.02, -0.02)
-	var wl := MeshInstance3D.new(); var wlm := SphereMesh.new(); wlm.radius = 0.12; wlm.height = 0.06
-	wl.mesh = wlm; wl.position = Vector3(-0.08, 0.0, -0.03); wl.scale = Vector3(1.2, 0.5, 0.85); wl.material_override = wing_mat
-	_wing_l.add_child(wl); _critter.add_child(_wing_l)
+		var gl := MeshInstance3D.new()
+		var glm := SphereMesh.new(); glm.radius = 0.006; glm.height = 0.012
+		gl.mesh = glm; gl.position = Vector3(ex + 0.008, 0.024, 0.112)
+		gl.material_override = eye_white_mat
+		_cat_head.add_child(gl)
 
-	_wing_r = Node3D.new(); _wing_r.position = Vector3(0.08, 0.02, -0.02)
-	var wr := MeshInstance3D.new(); var wrm := SphereMesh.new(); wrm.radius = 0.12; wrm.height = 0.06
-	wr.mesh = wrm; wr.position = Vector3(0.08, 0.0, -0.03); wr.scale = Vector3(1.2, 0.5, 0.85); wr.material_override = wing_mat
-	_wing_r.add_child(wr); _critter.add_child(_wing_r)
+	# Tiny pink button nose
+	var nose := MeshInstance3D.new()
+	var nm := SphereMesh.new(); nm.radius = 0.011; nm.height = 0.018
+	nose.mesh = nm; nose.position = Vector3(0.0, -0.012, 0.104); nose.scale = Vector3(1.3, 0.85, 0.7)
+	nose.material_override = pink_in_mat
+	_cat_head.add_child(nose)
+
+	# Curled happy tail wagging behind!
+	_cat_tail = Node3D.new()
+	_cat_tail.position = Vector3(0.0, -0.06, -0.10)
+	_critter.add_child(_cat_tail)
+	var tseg := MeshInstance3D.new()
+	var tsm := CapsuleMesh.new(); tsm.radius = 0.022; tsm.height = 0.19
+	tseg.mesh = tsm; tseg.position = Vector3(0.0, 0.08, -0.05); tseg.rotation.x = -0.35
+	tseg.material_override = fur_mat
+	_cat_tail.add_child(tseg)
 
 	# Box Cutter resting cleanly right beside the Pink Box on the table!
 	_table_cutter = _make_box_cutter_mesh()
@@ -461,19 +509,21 @@ func _process(delta: float) -> void:
 	else:
 		_held_cutter_visual.position = _held_cutter_visual.position.lerp(Vector3(0.32, -0.34, -0.40), delta * 6.0)
 
-	# Flaps curl open smoothly, warm light rises, cute Moth Critter hops up blinking!
+	# Flaps curl open smoothly, warm light rises, sleepy void kitten peeks up tilting its head & wagging tail!
 	var open_p := clampf((_open_t - 0.35) / 1.15, 0.0, 1.0)
 	var ease_p := 1.0 - pow(1.0 - open_p, 3.0)
 	_flap_l.rotation.z = lerpf(0.0, 2.05, ease_p)
 	_flap_r.rotation.z = lerpf(0.0, -2.05, ease_p)
 	_reveal_light.light_energy = lerpf(0.0, 2.2, ease_p)
-	_critter.position.y = lerpf(0.16, 0.50, ease_p) + sin(_open_t * 3.2) * 0.018 * ease_p
-	_wing_l.rotation.z = sin(_open_t * 6.5) * 0.28 * ease_p
-	_wing_r.rotation.z = -sin(_open_t * 6.5) * 0.28 * ease_p
+	_critter.position.y = lerpf(0.16, 0.54, ease_p) + sin(_open_t * 2.8) * 0.012 * ease_p
+	if _cat_head:
+		_cat_head.rotation.z = 0.10 + sin(_open_t * 1.9) * 0.14 * ease_p
+	if _cat_tail:
+		_cat_tail.rotation.z = sin(_open_t * 4.8) * 0.34 * ease_p
 	if _open_t > 0.65 and not _chirped:
 		_chirped = true
 		AudioManager.stop_ambience()
-		AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -6.0, 1.48)
+		AudioManager.play_sfx("res://assets/sfx/plush_squeak.wav", -5.5, 1.62)
 		AudioManager.play_music_buffered("res://assets/audio/ending_pet.wav", 0.90, 0.10, 0.60)
 
 	if _open_t > 4.6:

@@ -46,6 +46,9 @@ var _heat_held_time: float = 0.0
 var _sizzle_timer: float = 0.35
 var _geiger_timer: float = 0.35
 var _anomaly_triggered: bool = false
+var _blank_knock_armed: bool = false
+var _blank_knock_done: bool = false
+var _blank_knock_timer: float = 0.0
 var _col_shape: CollisionShape3D
 var _string_root: Node3D
 var _string_segs: Array[Node3D] = []
@@ -518,6 +521,11 @@ func _process(delta: float) -> void:
 		var t_ms := Time.get_ticks_msec() * 0.001
 		_mesh_root.rotation.z = sin(t_ms * 2.1) * 0.08
 		_mesh_root.position = _base_mesh_pos + Vector3(sin(t_ms * 1.4) * 0.025, 0.0, cos(t_ms * 1.6) * 0.02)
+	elif box_type == "trash" and trash_variant == 0 and is_held and _blank_knock_armed and not _blank_knock_done:
+		_blank_knock_timer -= delta
+		if _blank_knock_timer <= 0.0:
+			_blank_knock_done = true
+			AudioManager.play_sfx("res://assets/sfx/pink_heartbeat_tap.wav", -12.0, 0.88)
 	elif box_type == "trash" and is_held:
 		if trash_variant == 2:
 			_mesh_root.position = _base_mesh_pos
@@ -592,6 +600,9 @@ func set_held_state(held: bool) -> void:
 		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -6.0, 0.78 if box_type == "red" else 1.0)
 		if box_type == "trash" and trash_variant == 4:
 			GameState.record_cake_flavor(cake_flavor)
+		if box_type == "trash" and trash_variant == 0 and not _blank_knock_done and randf() < 0.20:
+			_blank_knock_armed = true
+			_blank_knock_timer = randf_range(1.4, 2.2)
 	else:
 		freeze = false
 		_col_shape.set_deferred("disabled", false)

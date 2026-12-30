@@ -29,6 +29,13 @@ var _finale_box: BoxItem = null
 var _finale_decision: String = ""  # "", "sort", "burn"
 var _heartbeat_cd: float = 0.0
 var _fuse_warn_sfx_cd: float = 0.0
+var _peek_used: bool = false
+var _peek_active: bool = false
+var _peek_wing: String = ""
+var _peek_loud: bool = false
+var _peek_t: float = 0.0
+var _peek_scared: bool = false
+var _peek_closed_sfx: bool = false
 var _in_locker_id: String = ""
 var _locker_data: Dictionary = {}
 var _hub_base_cols: Array[Color] = []
@@ -80,6 +87,7 @@ var _unscrew_progress: float = 0.0
 var _unscrew_tick_timer: float = 0.0
 var _screwdriver_spawned: bool = false
 var _shift_got_screwdriver: bool = false
+var _report_spawned_this_night: bool = false
 var _shift_vent_a: bool = false
 var _shift_vent_b: bool = false
 var _last_vent_entry: String = ""
@@ -1335,6 +1343,16 @@ func _build_vent_system() -> void:
 	scrap_logo.material_override = mmat
 	add_child(scrap_logo)
 
+	# Crucial hidden Report #4 tucked on the vent floor near the torn S.O.R.T. logo scrap!
+	_spawn_report_paper(
+		Vector3(0.85, 0.025, 9.32),
+		0.32,
+		"to whoever got the screws out",
+		"hiding from hat guy? good. keep using this.\n\nNOT for the pink one. If it opens on you, stay OUT of here. It splits into TWO. it knows there's two ends. get in a locker, flashlight off. It'll stare through the slats forever. Don't move.\n\nlast thing. night 7, if there's a quiet one by the exit, don't ship it. don't burn it. take it with you. I think it's scared of this place too.",
+		true,
+		false
+	)
+
 
 func _has_screwdriver_now() -> bool:
 	return GameState.has_screwdriver or _shift_got_screwdriver
@@ -1705,6 +1723,72 @@ func _spawn_screwdriver_pickup() -> void:
 	)
 	add_child(sd_inter)
 	AudioManager.play_sfx_3d("res://assets/sfx/screw_turn.wav", chute_slot_positions[1], self, -3.0, 18.0, 0.82)
+
+
+func _spawn_night_report(night_num: int) -> void:
+	var pos := chute_slot_positions[0] + Vector3(0.0, -0.22, 0.30)
+	match night_num:
+		2:
+			_spawn_report_paper(
+				pos, -0.24,
+				"S.O.R.T.  |  Sub-Level 04\nSubject: Belt tunnels",
+				"Quit cleaning the back of the lines after Tuesday. Something's nesting past the shutters and it bites. Pull the decon lever on that wing and wait till the hissing stops. Management says \"pests.\" Never heard one growling like that. - R.K.",
+				false, true
+			)
+		3:
+			_spawn_report_paper(
+				pos, 0.18,
+				"S.O.R.T.  |  ANM-04 Handling\nStop asking what's inside",
+				"Third new hire checked the manifest for the pink ones. There's no weight listed. Just keep it level, don't drop it, don't shake it either.\n\nWe sent one back up the chute once. It was back in an hour, scratched up. Bloodied.\n\nP.S. Had a quiet one on my shift. I think it was breathing.",
+				false, true
+			)
+		4:
+			_spawn_report_paper(
+				pos, -0.15,
+				"INTERNAL. Keep this off the rules board.",
+				"Marv says there's no tall guy in a hat. The tall guy in the hat stood outside Wing B last blackout. Those eyes never blinked.\n\nWhen lights go out, don't look at the doorway. Flip both breakers, then move.\n\nAlso maintenance dropped a screwdriver down the chute again. You find it, you keep quiet.",
+				false, true
+			)
+	AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", pos, self, -10.0, 14.0, 1.45)
+
+
+func _spawn_report_paper(world_pos: Vector3, yaw: float, header_text: String, body_text: String, handwritten: bool, pickable_glow: bool) -> void:
+	var paper := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.32, 0.008, 0.42)
+	paper.mesh = pm
+	paper.position = world_pos
+	paper.rotation.y = yaw
+	var pmat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/paper005_color.png"):
+		pmat.albedo_texture = load("res://assets/textures/paper005_color.png")
+		pmat.albedo_color = Color(1.0, 1.0, 1.0)
+	elif ResourceLoader.exists("res://assets/textures/paper003_color.png"):
+		pmat.albedo_texture = load("res://assets/textures/paper003_color.png")
+		pmat.albedo_color = Color(0.86, 0.82, 0.72)
+	else:
+		pmat.albedo_color = Color(0.82, 0.78, 0.68)
+	pmat.roughness = 0.92
+	if pickable_glow:
+		pmat.emission_enabled = true
+		pmat.emission = Color(0.82, 0.78, 0.68)
+		pmat.emission_energy_multiplier = 0.08
+	paper.material_override = pmat
+	add_child(paper)
+
+	var ri := Interactable.new()
+	ri.setup("report_paper", Vector3(0.50, 0.30, 0.56))
+	ri.position = world_pos + Vector3(0.0, 0.08, 0.0)
+	ri.prompt_empty = "[E / LMB] Read Note"
+	var h_copy := header_text
+	var b_copy := body_text
+	var hw_copy := handwritten
+	ri.used.connect(func(_i, _hb):
+		player.controls_locked = true
+		player.release_mouse()
+		hud.open_report_viewer(h_copy, b_copy, hw_copy)
+	)
+	add_child(ri)
 
 
 func _build_wings_and_belts() -> void:
@@ -3137,6 +3221,10 @@ func _spawn_player_and_hud() -> void:
 		player.controls_locked = false
 		player.capture_mouse()
 	)
+	hud.report_closed.connect(func():
+		player.controls_locked = false
+		player.capture_mouse()
+	)
 	hud.resume_requested.connect(_toggle_pause)
 	hud.restart_night_requested.connect(func():
 		get_tree().paused = false
@@ -3314,7 +3402,7 @@ func _on_note_submitted(txt: String) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if hud.is_note_editor_active():
+	if hud.is_note_editor_active() or hud.is_report_viewer_active():
 		return
 	if event.is_action_pressed("pause") and briefing_done and not _shift_closing:
 		_toggle_pause()
@@ -3485,6 +3573,9 @@ func _process(delta: float) -> void:
 			if _armed_pink_timer <= 0.0:
 				_trigger_auto_open_breach(_armed_pink_box)
 
+	# Jeremy doorway-peek early scare (quiet Night 2 tease, loud Night 3+ jumpscare!)
+	_update_jeremy_peek(delta)
+
 	# Pink Anomaly smart containment hunt tick + dynamic proximity heartbeat!
 	if pink_anomaly.is_active:
 		pink_anomaly.tick_anomaly(delta, player.global_position, player.in_locker, player.flashlight_on, player.inside_vent, doors)
@@ -3515,6 +3606,19 @@ func _process(delta: float) -> void:
 	# Spawn the rusted Screwdriver from the chute once on Night 4+ if the player doesn't own it yet!
 	if not _has_screwdriver_now() and not _screwdriver_spawned and int(cfg.get("night", 1)) >= 4 and elapsed_time >= 22.0:
 		_spawn_screwdriver_pickup()
+
+	# Spawn organic S.O.R.T. field reports from the chute on Nights 2, 3, and 4!
+	if GameState.game_mode == "story" and not _report_spawned_this_night:
+		var nn := int(cfg.get("night", 1))
+		if nn == 2 and elapsed_time >= 38.0:
+			_report_spawned_this_night = true
+			_spawn_night_report(2)
+		elif nn == 3 and elapsed_time >= 42.0:
+			_report_spawned_this_night = true
+			_spawn_night_report(3)
+		elif nn == 4 and elapsed_time >= 52.0:
+			_report_spawned_this_night = true
+			_spawn_night_report(4)
 
 	# Automatic doors & decontamination updates
 	_update_doors_and_decon(delta)
@@ -3570,16 +3674,103 @@ func _update_doors_and_decon(delta: float) -> void:
 		if pink_anomaly.is_active and pink_anomaly.visible:
 			anom_dist = pink_anomaly.get_min_door_dist(door_pos)
 		var should_open: bool = (not d["sealed"]) and (is_blackout or dist_to_door < 2.75 or anom_dist < 2.75)
+		if _peek_active and _peek_wing == wing:
+			should_open = false
 		if should_open != bool(d["is_open"]):
 			d["is_open"] = should_open
 			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", door_pos, self, -8.0, 18.0, 1.0 if should_open else 0.92)
 
 		var target_pos: Vector3 = d["open_pos"] if d["is_open"] else d["closed_pos"]
+		if _peek_active and _peek_wing == wing and _peek_t < 1.12:
+			var cp0: Vector3 = d["closed_pos"]
+			var op0: Vector3 = d["open_pos"]
+			target_pos = cp0.lerp(op0, 0.88)
 		# Randomized half-jammed crouch gap (bottom sits at y=1.10m so crouching at 0.88m clears cleanly!)
-		if (not d["is_open"]) and float(d.get("lockdown_timer", 0.0)) > 0.0 and bool(d.get("lockdown_gap", false)):
+		elif (not d["is_open"]) and float(d.get("lockdown_timer", 0.0)) > 0.0 and bool(d.get("lockdown_gap", false)):
 			var cp: Vector3 = d["closed_pos"]
 			target_pos = Vector3(cp.x, 2.64, cp.z)
-		panel.position = panel.position.lerp(target_pos, delta * 6.0)
+		var door_lerp := 12.0 if (_peek_active and _peek_wing == wing) else 6.0
+		panel.position = panel.position.lerp(target_pos, delta * door_lerp)
+
+
+func _update_jeremy_peek(delta: float) -> void:
+	if GameState.game_mode != "story" or int(cfg.get("night", 1)) < 2:
+		return
+	if _peek_active:
+		if is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
+			_peek_active = false
+			jeremy.reset_peek_pose()
+			jeremy.visible = false
+			return
+		_peek_t += delta
+		var is_a := (_peek_wing == "A")
+		var bx := -6.68 if is_a else 6.68
+		var lean_side := 1.0 if is_a else -1.0
+		var z_hide := -1.78
+		var z_out := -0.62
+		var lean := 0.0
+		var end_t := 1.32 if _peek_loud else 1.48
+		if _peek_t < 0.24:
+			lean = 0.0
+		elif _peek_t < 0.46:
+			var p := (_peek_t - 0.24) / 0.22
+			lean = 1.0 - pow(1.0 - p, 3.0)
+		elif _peek_t < (1.06 if _peek_loud else 1.24):
+			lean = 1.0
+			if not _peek_scared and _peek_t >= 0.34:
+				_peek_scared = true
+				if _peek_loud:
+					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 3.5, 1.24)
+					AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 1.5, 0.74)
+					player.add_shake(0.18)
+					hud.trigger_static(0.45)
+				else:
+					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", -9.0, 0.85)
+					player.add_shake(0.035)
+		elif _peek_t < end_t:
+			var rp := (_peek_t - (1.06 if _peek_loud else 1.24)) / 0.22
+			lean = 1.0 - rp
+			if not _peek_closed_sfx:
+				_peek_closed_sfx = true
+				AudioManager.play_sfx_3d("res://assets/sfx/shutter_slam.wav", Vector3(-6.0 if is_a else 6.0, 1.4, 0.0), self, -2.0 if _peek_loud else -10.0, 20.0, 0.84)
+		else:
+			_peek_active = false
+			jeremy.reset_peek_pose()
+			jeremy.visible = false
+			return
+
+		jeremy.visible = true
+		jeremy.global_position = Vector3(bx, 0.0, lerpf(z_hide, z_out, lean))
+		jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
+		jeremy.set_peek_pose(lean_side, lean, sin(_peek_t * 36.0))
+		return
+
+	if _peek_used or elapsed_time < 18.0 or is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
+		return
+	if absf(player.global_position.x) > 4.6 or player.in_locker or player.inside_vent:
+		return
+	var pfwd := -player.global_transform.basis.z
+	pfwd.y = 0.0
+	if pfwd.length() < 0.01:
+		return
+	pfwd = pfwd.normalized()
+	for wing in ["A", "B"]:
+		var d: Dictionary = doors.get(wing, {})
+		if d.is_empty() or bool(d.get("sealed", false)) or bool(d.get("is_open", false)):
+			continue
+		var dpos := Vector3(-6.0 if wing == "A" else 6.0, 0.0, 0.0)
+		var to_d := dpos - Vector3(player.global_position.x, 0.0, player.global_position.z)
+		var dist := to_d.length()
+		if dist >= 3.1 and dist <= 6.2 and pfwd.dot(to_d.normalized()) > 0.68:
+			_peek_used = true
+			_peek_active = true
+			_peek_wing = wing
+			_peek_loud = int(cfg.get("night", 1)) >= 3
+			_peek_t = 0.0
+			_peek_scared = false
+			_peek_closed_sfx = false
+			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", dpos, self, -4.0, 18.0, 0.76)
+			return
 
 
 func _update_levers(delta: float) -> void:

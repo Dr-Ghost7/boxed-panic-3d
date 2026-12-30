@@ -337,12 +337,39 @@ func set_enraged(enraged: bool) -> void:
 		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -3.5, 28.0, 0.68)
 
 
+func set_peek_pose(lean_side: float, lean_amt: float, twitch: float = 0.0) -> void:
+	# Dramatic doorway-edge peek: tilts upper torso, crooked fedora head & reaches long arm around frame!
+	if _torso_pivot:
+		_torso_pivot.rotation.z = lean_side * 0.34 * lean_amt + twitch * 0.04
+		_torso_pivot.rotation.x = 0.14 * lean_amt
+	if _head_pivot:
+		_head_pivot.rotation.z = lean_side * 0.28 * lean_amt + twitch * 0.06
+		_head_pivot.rotation.x = -0.06 * lean_amt
+	if _right_arm:
+		_right_arm.rotation.x = -0.85 * lean_amt
+		_right_arm.rotation.z = -0.30 * lean_amt
+	if _left_arm:
+		_left_arm.rotation.x = -0.55 * lean_amt
+
+
+func reset_peek_pose() -> void:
+	if _torso_pivot:
+		_torso_pivot.rotation = Vector3.ZERO
+	if _head_pivot:
+		_head_pivot.rotation = Vector3(0.0, 0.0, 0.18)
+	if _right_arm:
+		_right_arm.rotation = Vector3.ZERO
+	if _left_arm:
+		_left_arm.rotation = Vector3.ZERO
+
+
 func dismiss() -> void:
 	is_active = false
 	is_enraged = false
 	in_vent_chase = false
 	_approaching_vent = false
 	vent_waypoints.clear()
+	reset_peek_pose()
 	if _visual:
 		_visual.scale = Vector3.ONE
 		_visual.rotation.x = 0.0

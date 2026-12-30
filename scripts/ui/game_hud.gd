@@ -8,6 +8,7 @@ signal restart_night_requested()
 signal return_menu_requested()
 signal note_submitted(note_text: String)
 signal note_cancelled()
+signal report_closed()
 
 var _crosshair: ColorRect
 var _prompt_label: Label
@@ -53,6 +54,11 @@ var _note_panel: PanelContainer
 var _note_edit: TextEdit
 var _note_count_lbl: Label
 var _note_active: bool = false
+var _report_panel: PanelContainer
+var _report_title_lbl: Label
+var _report_logo: TextureRect
+var _report_body_lbl: Label
+var _report_active: bool = false
 var _toast_timer: float = 0.0
 var _shift_card: PanelContainer
 var _gear_strip: VBoxContainer
@@ -654,7 +660,119 @@ func trigger_death_glitch(err_title: String, duration: float = 1.15) -> void:
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", 1.0)
 
 
+func is_report_viewer_active() -> bool:
+	return _report_active
+
+
+func open_report_viewer(header_text: String, body_text: String, handwritten: bool = false) -> void:
+	if _report_panel == null:
+		# Portrait A4 sheet (210:297 ratio -> 460x650) with AmbientCG Paper 005 texture!
+		_report_panel = PanelContainer.new()
+		_report_panel.set_anchors_preset(Control.PRESET_CENTER)
+		_report_panel.offset_left = -230
+		_report_panel.offset_right = 230
+		_report_panel.offset_top = -325
+		_report_panel.offset_bottom = 325
+		if ResourceLoader.exists("res://assets/textures/paper005_color.png"):
+			var tsb := StyleBoxTexture.new()
+			tsb.texture = load("res://assets/textures/paper005_color.png")
+			tsb.modulate_color = Color(1.0, 1.0, 1.0)
+			tsb.content_margin_left = 34
+			tsb.content_margin_right = 34
+			tsb.content_margin_top = 38
+			tsb.content_margin_bottom = 30
+			_report_panel.add_theme_stylebox_override("panel", tsb)
+		else:
+			var psb := StyleBoxFlat.new()
+			psb.bg_color = Color(0.84, 0.80, 0.71, 0.98)
+			psb.border_color = Color(0.22, 0.19, 0.16, 0.85)
+			psb.set_border_width_all(2)
+			psb.content_margin_left = 34
+			psb.content_margin_right = 34
+			psb.content_margin_top = 38
+			psb.content_margin_bottom = 30
+			_report_panel.add_theme_stylebox_override("panel", psb)
+		add_child(_report_panel)
+
+		var vb := VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 18)
+		_report_panel.add_child(vb)
+
+		var hdr_row := HBoxContainer.new()
+		hdr_row.add_theme_constant_override("separation", 12)
+		vb.add_child(hdr_row)
+
+		_report_title_lbl = Label.new()
+		_report_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_report_title_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_report_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_report_title_lbl.add_theme_font_size_override("font_size", 20)
+		_report_title_lbl.add_theme_color_override("font_color", Color(0.16, 0.10, 0.09))
+		hdr_row.add_child(_report_title_lbl)
+
+		if ResourceLoader.exists("res://assets/textures/sort_logo.png"):
+			_report_logo = TextureRect.new()
+			_report_logo.texture = load("res://assets/textures/sort_logo.png")
+			_report_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			_report_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			_report_logo.custom_minimum_size = Vector2(54, 54)
+			_report_logo.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			_report_logo.modulate = Color(1.0, 1.0, 1.0, 0.90)
+			hdr_row.add_child(_report_logo)
+
+		var div := ColorRect.new()
+		div.color = Color(0.18, 0.15, 0.12, 0.42)
+		div.custom_minimum_size = Vector2(0, 2)
+		vb.add_child(div)
+
+		_report_body_lbl = Label.new()
+		_report_body_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_report_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_report_body_lbl.add_theme_font_size_override("font_size", 21)
+		_report_body_lbl.add_theme_constant_override("line_spacing", 6)
+		_report_body_lbl.add_theme_color_override("font_color", Color(0.11, 0.10, 0.09))
+		vb.add_child(_report_body_lbl)
+
+		var foot := Label.new()
+		foot.text = "[E / ESC] Put away"
+		foot.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
+		foot.add_theme_font_override("font", UIStyle.mono_font())
+		foot.add_theme_font_size_override("font_size", 15)
+		foot.add_theme_color_override("font_color", Color(0.22, 0.19, 0.15, 0.90))
+		vb.add_child(foot)
+
+	var use_font := UIStyle.hand_font() if handwritten else UIStyle.mono_font()
+	_report_title_lbl.add_theme_font_override("font", use_font)
+	_report_body_lbl.add_theme_font_override("font", use_font)
+	_report_title_lbl.add_theme_font_size_override("font_size", 23 if handwritten else 19)
+	_report_body_lbl.add_theme_font_size_override("font_size", 23 if handwritten else 20)
+	_report_title_lbl.text = header_text
+	if _report_logo != null:
+		var up_hdr := header_text.to_upper()
+		_report_logo.visible = up_hdr.contains("S.O.R.T.") or up_hdr.contains("SORT")
+	_report_body_lbl.text = body_text
+	_report_panel.visible = true
+	_report_active = true
+	_crosshair.visible = false
+	AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -8.0, 1.55)
+
+
+func close_report_viewer() -> void:
+	if not _report_active:
+		return
+	_report_active = false
+	if _report_panel:
+		_report_panel.visible = false
+	_crosshair.visible = true
+	emit_signal("report_closed")
+
+
 func _unhandled_input(event: InputEvent) -> void:
+	if _report_active:
+		if event.is_action_pressed("pause") or (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E):
+			close_report_viewer()
+			get_viewport().set_input_as_handled()
+		return
 	if _note_active:
 		if event.is_action_pressed("pause"):
 			close_note_editor()
