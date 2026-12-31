@@ -187,6 +187,9 @@ var dream_return_candies: Array = []
 var dream_return_got_screwdriver: bool = false
 var dream_return_vent_a: bool = false
 var dream_return_vent_b: bool = false
+var dream_return_auto_breach_used: bool = false
+var dream_return_peek_used: bool = false
+var dream_return_sightings_used: int = 0
 
 ## Game over / ending reason displayed on the status screen.
 var end_reason_title: String = ""
@@ -545,11 +548,11 @@ func commit_shift_victory(summary: Dictionary) -> void:
 	save_game()
 
 
-func commit_relax_finish(sorted: int) -> void:
+func commit_relax_finish(sorted: int, wrong: int = 0) -> void:
 	# Separate Relax Mode record — never modifies Story wallet, night, or upgrades!
 	if sorted > relax_best_sorted:
 		relax_best_sorted = sorted
-	last_shift_summary = {"mode": "relax", "sorted": sorted, "best_sorted": relax_best_sorted}
+	last_shift_summary = {"mode": "relax", "sorted": sorted, "wrong": wrong, "best_sorted": relax_best_sorted}
 	last_shift_won = true
 	end_reason_title = "SHIFT PAUSED"
 	end_reason_body = "Relax Mode shift logged. Story progress untouched."
@@ -557,14 +560,14 @@ func commit_relax_finish(sorted: int) -> void:
 	save_game()
 
 
-func commit_rush_victory(time_sec: float, sorted: int) -> void:
+func commit_rush_victory(time_sec: float, sorted: int, wrong: int = 0) -> void:
 	# Separate Rush Mode record — never modifies Story wallet, night, or upgrades!
 	if rush_best_time <= 0.0 or time_sec < rush_best_time:
 		rush_best_time = time_sec
 	unlock_achievement("rush_clear")
 	if time_sec <= 165.0:
 		unlock_achievement("rush_speed")
-	last_shift_summary = {"mode": "rush", "sorted": sorted, "time_sec": time_sec, "best_time": rush_best_time}
+	last_shift_summary = {"mode": "rush", "sorted": sorted, "wrong": wrong, "time_sec": time_sec, "best_time": rush_best_time}
 	last_shift_won = true
 	end_reason_title = "RUSH CLEARED"
 	end_reason_body = "Flawless run. Zero mistakes, beat the clock."
@@ -590,21 +593,48 @@ func clear_dream_snapshot() -> void:
 	dream_return_got_screwdriver = false
 	dream_return_vent_a = false
 	dream_return_vent_b = false
+	dream_return_auto_breach_used = false
+	dream_return_peek_used = false
+	dream_return_sightings_used = 0
 
 
 func get_rack_slot_count() -> int:
 	return 2
 
 
+func is_rush_mode() -> bool:
+	return game_mode == "rush"
+
+
+func can_show_decor() -> bool:
+	return game_mode != "rush"
+
+
+func get_rush_speed_bonus() -> float:
+	return 0.85 if game_mode == "rush" else 0.0
+
+
+func has_wide_beam() -> bool:
+	if game_mode == "rush":
+		return false
+	return int(upgrades.get("wide_beam", 0)) > 0
+
+
 func get_radiation_hold_limit() -> float:
+	if game_mode == "rush":
+		return 5.0
 	return 8.5 if int(upgrades.get("lead_gloves", 0)) > 0 else 5.0
 
 
 func get_heavy_speed_multiplier() -> float:
+	if game_mode == "rush":
+		return 0.72  # Standardized easier Red box carry in Rush (no straps visual!)
 	return 0.78 if int(upgrades.get("heavy_straps", 0)) > 0 else 0.48
 
 
 func get_repair_duration() -> float:
+	if game_mode == "rush":
+		return 3.05
 	match int(upgrades.get("fast_wrench", 0)):
 		1: return 1.85
 		2: return 1.05
@@ -612,14 +642,18 @@ func get_repair_duration() -> float:
 
 
 func has_heavy_boots() -> bool:
-	return int(upgrades.get("heavy_boots", 0)) >= 1
+	return get_heavy_boots_level() >= 1
 
 
 func get_heavy_boots_level() -> int:
+	if game_mode == "rush":
+		return 0
 	return int(upgrades.get("heavy_boots", 0))
 
 
 func has_arc_swatter() -> bool:
+	if game_mode == "rush":
+		return true  # Built-in standard for every player in Rush Mode!
 	return int(upgrades.get("arc_swatter", 0)) >= 1
 
 

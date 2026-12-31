@@ -29,13 +29,15 @@ var _finale_box: BoxItem = null
 var _finale_decision: String = ""  # "", "sort", "burn"
 var _heartbeat_cd: float = 0.0
 var _fuse_warn_sfx_cd: float = 0.0
-var _peek_used: bool = false
+var jeremy_shadow: JeremyShadow
+var _sightings_used: int = 0
+var _sighting_next_at: float = 45.0
 var _peek_active: bool = false
-var _peek_wing: String = ""
-var _peek_loud: bool = false
+var _peek_phase: String = "watch"  # "watch", "hold", "blink_off", "fade"
 var _peek_t: float = 0.0
-var _peek_scared: bool = false
-var _peek_closed_sfx: bool = false
+var _peek_lamp: OmniLight3D = null
+var _peek_lamp_orig_e: float = 1.0
+var _peek_seen: bool = false
 var _static_bugs: Array = []
 var _bug_drops_left: int = 0
 var _swatter_root: Node3D
@@ -937,15 +939,15 @@ func _build_chute_and_rack() -> void:
 	_hub_rack_bulb_mat.albedo_color = Color(1.0, 0.88, 0.62)
 	_hub_rack_bulb_mat.emission_enabled = true
 	_hub_rack_bulb_mat.emission = Color(1.0, 0.78, 0.42)
-	_hub_rack_bulb_mat.emission_energy_multiplier = 2.6
+	_hub_rack_bulb_mat.emission_energy_multiplier = 0.82
 	lamp_bulb.material_override = _hub_rack_bulb_mat
 	add_child(lamp_bulb)
 
 	_hub_rack_light = OmniLight3D.new()
 	_hub_rack_light.position = Vector3(4.15, 1.92, -4.72)
 	_hub_rack_light.light_color = Color(1.0, 0.84, 0.56)
-	_hub_rack_light.light_energy = 1.65
-	_hub_rack_light.omni_range = 4.6
+	_hub_rack_light.light_energy = 0.56
+	_hub_rack_light.omni_range = 3.0
 	_hub_rack_light.shadow_enabled = false
 	add_child(_hub_rack_light)
 
@@ -1356,8 +1358,8 @@ func _build_vent_system() -> void:
 	scrap_logo.material_override = mmat
 	add_child(scrap_logo)
 
-	# Crucial hidden Report #4 tucked on the vent floor near the torn S.O.R.T. logo scrap!
-	if not GameState.pinned_reports.has(4):
+	# Crucial hidden Report #4 tucked on the vent floor (Story Mode only!)
+	if GameState.game_mode == "story" and not GameState.pinned_reports.has(4):
 		_spawn_report_paper(
 			Vector3(0.85, 0.025, 9.32),
 			0.32,
@@ -1916,8 +1918,21 @@ func _build_bulletin_board() -> void:
 	wood_mat.roughness = 0.84
 
 	var cork_mat := StandardMaterial3D.new()
-	cork_mat.albedo_color = Color(0.54, 0.38, 0.24)
-	cork_mat.roughness = 0.96
+	if ResourceLoader.exists("res://assets/textures/fabric022_color.jpg"):
+		cork_mat.albedo_texture = load("res://assets/textures/fabric022_color.jpg")
+		cork_mat.albedo_color = Color(0.94, 0.96, 1.0)
+		if ResourceLoader.exists("res://assets/textures/fabric022_normal.jpg"):
+			cork_mat.normal_enabled = true
+			cork_mat.normal_scale = 0.85
+			cork_mat.normal_texture = load("res://assets/textures/fabric022_normal.jpg")
+		if ResourceLoader.exists("res://assets/textures/fabric022_rough.jpg"):
+			cork_mat.roughness_texture = load("res://assets/textures/fabric022_rough.jpg")
+			cork_mat.roughness = 1.0
+		cork_mat.uv1_triplanar = true
+		cork_mat.uv1_scale = Vector3(1.6, 1.6, 1.6)
+	else:
+		cork_mat.albedo_color = Color(0.54, 0.38, 0.24)
+		cork_mat.roughness = 0.96
 
 	_make_box_solid(board_pos, Vector3(1.52, 1.18, 0.06), wood_mat, "walls")
 	var cork := MeshInstance3D.new()
@@ -2452,7 +2467,8 @@ func _build_exit_and_trash() -> void:
 			hud.show_toast("Burned the paper.", 1.8)
 	)
 	add_child(t_inter)
-	_build_bulletin_board()
+	if GameState.game_mode == "story":
+		_build_bulletin_board()
 
 
 func _build_break_shelf() -> void:
@@ -2462,7 +2478,7 @@ func _build_break_shelf() -> void:
 	_make_box_solid(Vector3(-3.48, 0.43, 5.52), Vector3(0.08, 0.86, 0.68), _mat_dark_metal, "walls")
 
 	# Detailed hollow ceramic Coffee Mug with C-handle!
-	if int(GameState.upgrades.get("desk_mug", 0)) > 0:
+	if GameState.can_show_decor() and int(GameState.upgrades.get("desk_mug", 0)) > 0:
 		var mug_root := Node3D.new()
 		mug_root.position = Vector3(-4.42, 0.90, 5.48)
 		add_child(mug_root)
@@ -2519,7 +2535,7 @@ func _build_break_shelf() -> void:
 		mug_root.add_child(handle_side)
 
 	# Interactive Squeaky Stitched Plushie (uses shared PlushieBuilder so Hub & Endings match 100%!)
-	if int(GameState.upgrades.get("desk_bobble", 0)) > 0:
+	if GameState.can_show_decor() and int(GameState.upgrades.get("desk_bobble", 0)) > 0:
 		var built: Dictionary = PlushieBuilder.build("stub")
 		_plushie_root = built["root"]
 		_plushie_root.position = Vector3(-3.84, 0.90, 5.46)
@@ -2554,18 +2570,18 @@ func _build_break_shelf() -> void:
 		add_child(p_inter)
 
 	# Lv1 = full lush floor fern & broad leaves; Lv2 adds the small ivy sprout on the shelf corner!
-	var plant_lvl: int = int(GameState.upgrades.get("desk_plant", 0))
+	var plant_lvl: int = int(GameState.upgrades.get("desk_plant", 0)) if GameState.can_show_decor() else 0
 	if plant_lvl > 0:
 		_build_floor_plant(Vector3(-3.04, 0.0, 5.42), true)
 		if plant_lvl >= 2:
 			_build_table_sprout(Vector3(-4.74, 0.90, 5.56))
 
 	# Warm amber String Lights draped along the South-West wall above the break shelf
-	if int(GameState.upgrades.get("string_lights", 0)) > 0:
+	if GameState.can_show_decor() and int(GameState.upgrades.get("string_lights", 0)) > 0:
 		_build_shelf_string_lights()
 
 	# Framed Photo hung on the South wall right beside the Exit Door (larger wall frame!)
-	if int(GameState.upgrades.get("desk_photo", 0)) > 0:
+	if GameState.can_show_decor() and int(GameState.upgrades.get("desk_photo", 0)) > 0:
 		_build_wall_photo_frame(Vector3(-1.82, 1.72, 5.91))
 
 	# Persistent wrapped candy pile (inside mug, overflowing onto shelf and floor!)
@@ -3384,6 +3400,9 @@ func _build_monsters() -> void:
 	jeremy.touched_player.connect(_on_jeremy_touched)
 	add_child(jeremy)
 
+	jeremy_shadow = JeremyShadow.new()
+	add_child(jeremy_shadow)
+
 	pink_anomaly = PinkAnomaly.new()
 	pink_anomaly.caught_player.connect(_on_anomaly_caught_cinematic)
 	pink_anomaly.escaped_to_chute.connect(_on_anomaly_escaped_to_chute)
@@ -3493,6 +3512,8 @@ func _rebuild_player_notes() -> void:
 		return
 	for c in _player_notes_root.get_children():
 		c.queue_free()
+	if not GameState.can_show_decor():
+		return
 
 	for i in range(GameState.player_notes.size()):
 		var entry = GameState.player_notes[i]
@@ -3573,7 +3594,7 @@ func _spawn_player_note_mesh(idx: int, pos: Vector3, normal: Vector3, rot_z: flo
 
 
 func _try_open_note_writer() -> void:
-	if int(GameState.upgrades.get("sticky_pad", 0)) <= 0:
+	if not GameState.can_show_decor() or int(GameState.upgrades.get("sticky_pad", 0)) <= 0:
 		hud.show_toast("Buy Sticky Notes in the Shop first.", 2.2)
 		return
 	if GameState.player_notes.size() >= GameState.MAX_PLAYER_NOTES:
@@ -3664,7 +3685,7 @@ func _process(delta: float) -> void:
 			clock_south_label_3d.text = "RELAX"
 		if is_instance_valid(clock_south_glow):
 			clock_south_glow.light_energy = 0.45
-		hud.update_stats(night_title, clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), false, true)
+		hud.update_stats(night_title, clock_str, sorted_count, quota, 0, false, true, true, wrong_count + damaged_count)
 	elif GameState.game_mode == "rush":
 		night_title = "RUSH"
 		var rem := maxf(0.0, dur - elapsed_time)
@@ -3678,7 +3699,7 @@ func _process(delta: float) -> void:
 			clock_south_label_3d.text = "" if quota_met else clock_str
 		if is_instance_valid(clock_south_glow):
 			clock_south_glow.light_energy = 0.0 if quota_met else 0.75
-		hud.update_stats(night_title, clock_str, sorted_count, quota, max(0, shift_pay - total_penalties), quota_met, exit_open)
+		hud.update_stats(night_title, clock_str, sorted_count, quota, 0, quota_met, exit_open, true, wrong_count + damaged_count)
 	else:
 		if elapsed_time >= dur:
 			elapsed_time = dur
@@ -3869,119 +3890,172 @@ func _update_doors_and_decon(delta: float) -> void:
 		if pink_anomaly.is_active and pink_anomaly.visible:
 			anom_dist = pink_anomaly.get_min_door_dist(door_pos)
 		var should_open: bool = (not d["sealed"]) and (is_blackout or dist_to_door < 2.75 or anom_dist < 2.75)
-		if _peek_active and _peek_wing == wing:
-			should_open = false
 		if should_open != bool(d["is_open"]):
 			d["is_open"] = should_open
 			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", door_pos, self, -8.0, 18.0, 1.0 if should_open else 0.92)
 
 		var target_pos: Vector3 = d["open_pos"] if d["is_open"] else d["closed_pos"]
-		if _peek_active and _peek_wing == wing and _peek_t < 1.12:
-			var cp0: Vector3 = d["closed_pos"]
-			var op0: Vector3 = d["open_pos"]
-			target_pos = cp0.lerp(op0, 0.88)
 		# Randomized half-jammed crouch gap (bottom sits at y=1.10m so crouching at 0.88m clears cleanly!)
-		elif (not d["is_open"]) and float(d.get("lockdown_timer", 0.0)) > 0.0 and bool(d.get("lockdown_gap", false)):
+		if (not d["is_open"]) and float(d.get("lockdown_timer", 0.0)) > 0.0 and bool(d.get("lockdown_gap", false)):
 			var cp: Vector3 = d["closed_pos"]
 			target_pos = Vector3(cp.x, 2.64, cp.z)
-		var door_lerp := 12.0 if (_peek_active and _peek_wing == wing) else 6.0
-		panel.position = panel.position.lerp(target_pos, delta * door_lerp)
+		panel.position = panel.position.lerp(target_pos, delta * 6.0)
+
+
+func _find_nearest_lamp(pos: Vector3) -> OmniLight3D:
+	var best: OmniLight3D = null
+	var best_d := 999.0
+	for grp in [hub_lights, wing_a_lights, wing_b_lights]:
+		for l in grp:
+			if is_instance_valid(l):
+				var dl: float = (l as OmniLight3D).global_position.distance_to(pos)
+				if dl < best_d:
+					best_d = dl
+					best = l as OmniLight3D
+	return best
+
+
+func _pick_shadow_spot() -> Vector3:
+	var pp := player.global_position
+	var cam_fwd := -player.camera.global_transform.basis.z
+	cam_fwd.y = 0.0
+	cam_fwd = cam_fwd.normalized() if cam_fwd.length() > 0.01 else Vector3.FORWARD
+	var wing_b_open := bool(cfg.get("wing_b_open", true))
+
+	# ONLY the dark Wing A & Wing B corners (NO lit Hub spots!)
+	var wing_a_spots: Array[Vector3] = [
+		Vector3(-18.25, 0.0, 5.45),   # Wing A far SW corner (barrels / vent)
+		Vector3(-18.35, 0.0, -5.20),  # Wing A far NW corner (Green belt tunnel)
+		Vector3(-7.70, 0.0, -5.45),   # Wing A NE corner (Yellow belt tunnel)
+		Vector3(-7.65, 0.0, 5.55),    # Wing A SE corner (inside doorway)
+	]
+	var wing_b_spots: Array[Vector3] = [
+		Vector3(18.25, 0.0, 5.45),    # Wing B far SE corner (crates / pink belt)
+		Vector3(18.35, 0.0, -5.20),   # Wing B far NE corner (Pink belt tunnel)
+		Vector3(7.70, 0.0, 5.55),     # Wing B SW corner (locker wall)
+		Vector3(7.65, 0.0, -5.45),    # Wing B NW corner (breaker wall)
+	]
+
+	var cands: Array[Vector3] = []
+	# Prefer the wing the player is currently inside (or either open wing when in Hub!)
+	if pp.x < -5.8:
+		cands.append_array(wing_a_spots)
+	elif pp.x > 5.8 and wing_b_open:
+		cands.append_array(wing_b_spots)
+	else:
+		cands.append_array(wing_a_spots)
+		if wing_b_open:
+			cands.append_array(wing_b_spots)
+
+	var good: Array[Vector3] = []
+	var fallback: Vector3 = cands[0]
+	var worst_dot := 999.0
+	for c in cands:
+		var to_c := Vector3(c.x - pp.x, 0.0, c.z - pp.z)
+		var dist := to_c.length()
+		if dist < 4.5:
+			continue
+		var dt := cam_fwd.dot(to_c / dist)
+		if dt < worst_dot:
+			worst_dot = dt
+			fallback = c
+		if dt < 0.40:
+			good.append(c)
+	if not good.is_empty():
+		return good[randi() % good.size()]
+	return fallback
+
+
+func _start_jeremy_peek(_wing: String = "") -> void:
+	if jeremy_shadow == null:
+		return
+	var spot := _pick_shadow_spot()
+	_peek_active = true
+	_peek_phase = "watch"
+	_peek_t = 0.0
+	_peek_seen = false
+	jeremy_shadow.appear_at(spot, player.global_position, false)
+	# Subtle environmental shift: dim only the single corner lamp & play faint pressure hum
+	_peek_lamp = _find_nearest_lamp(spot)
+	if is_instance_valid(_peek_lamp):
+		_peek_lamp_orig_e = _peek_lamp.light_energy
+		_peek_lamp.light_energy = _peek_lamp_orig_e * 0.38
+	AudioManager.play_sfx_3d("res://assets/sfx/dread_presence.wav", spot + Vector3(0.0, 1.8, 0.0), self, -8.5, 18.0, 1.0)
+
+
+func _end_jeremy_peek() -> void:
+	if is_instance_valid(_peek_lamp):
+		_peek_lamp.light_energy = _peek_lamp_orig_e
+	_peek_lamp = null
+	_peek_active = false
+	_peek_phase = "watch"
+	_peek_seen = false
+	if jeremy_shadow:
+		jeremy_shadow.hide_instant()
 
 
 func _update_jeremy_peek(delta: float) -> void:
-	if GameState.game_mode != "story" or int(cfg.get("night", 1)) < 2:
-		return
 	if _peek_active:
 		if is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
-			_peek_active = false
-			jeremy.reset_peek_pose()
-			jeremy.visible = false
+			_end_jeremy_peek()
 			return
 		_peek_t += delta
-		var is_a := (_peek_wing == "A")
-		var bx := -6.68 if is_a else 6.68
-		var lean_side := 1.0 if is_a else -1.0
-		var z_hide := -1.78
-		var z_out := -0.62
-		var lean := 0.0
-		var end_t := 1.32 if _peek_loud else 1.48
-		if _peek_t < 0.16:
-			lean = 0.0
-		elif _peek_t < 0.36:
-			var p := (_peek_t - 0.16) / 0.20
-			lean = 1.0 - pow(1.0 - p, 3.0)
-		elif _peek_t < (1.08 if _peek_loud else 1.26):
-			lean = 1.0
-			if not _peek_scared and _peek_t >= 0.18:
-				_peek_scared = true
-				if _peek_loud:
-					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 3.5, 1.24)
-					AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 1.5, 0.74)
-					player.add_shake(0.20)
-					hud.trigger_static(0.45)
-				else:
-					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", -6.0, 0.88)
-					player.add_shake(0.05)
-		elif _peek_t < end_t:
-			var rp := (_peek_t - (1.08 if _peek_loud else 1.26)) / 0.22
-			lean = 1.0 - rp
-			if not _peek_closed_sfx:
-				_peek_closed_sfx = true
-				AudioManager.play_sfx_3d("res://assets/sfx/shutter_slam.wav", Vector3(-6.0 if is_a else 6.0, 1.4, 0.0), self, -2.0 if _peek_loud else -10.0, 20.0, 0.84)
+		jeremy_shadow.face_target(player.global_position)
+
+		if _peek_phase == "watch":
+			# Subtle barely-noticeable lamp dip tremor in that corner
+			if is_instance_valid(_peek_lamp) and randf() < 0.08:
+				_peek_lamp.light_energy = _peek_lamp_orig_e * randf_range(0.28, 0.44)
+			var cam_fwd := -player.camera.global_transform.basis.z
+			var to_eyes := jeremy_shadow.get_eye_center() - player.camera.global_position
+			var dist := to_eyes.length()
+			# Stay completely still watching until the player actually catches him in view!
+			if _peek_t > 0.6 and dist > 0.5 and (cam_fwd.dot(to_eyes / dist) > 0.80 or dist < 3.4):
+				_peek_seen = true
+				_peek_phase = "hold"
+				_peek_t = 0.0
+
+		elif _peek_phase == "hold":
+			# Unnerving still beat: he does NOT flinch when you look at him
+			if is_instance_valid(_peek_lamp):
+				_peek_lamp.light_energy = _peek_lamp_orig_e * 0.30
+			if _peek_t >= 0.85:
+				_peek_phase = "blink_off"
+				_peek_t = 0.0
+				if is_instance_valid(_peek_lamp):
+					_peek_lamp.light_energy = 0.02
+				AudioManager.play_sfx_3d("res://assets/sfx/lamp_snap_off.wav", jeremy_shadow.global_position + Vector3(0.0, 2.2, 0.0), self, -6.5, 18.0, randf_range(0.92, 1.06))
+				jeremy_shadow.hide_instant()
+
+		elif _peek_phase == "blink_off":
+			# Lamp stays dead for a split second — when it comes back on, he's simply gone
+			if _peek_t >= 0.22:
+				_end_jeremy_peek()
+
 		else:
-			_peek_active = false
-			if _peek_restore_lock:
-				_peek_restore_lock = false
-				player.controls_locked = false
-			jeremy.reset_peek_pose()
-			jeremy.visible = false
-			return
-
-		# Gently freeze player movement and pull camera to face Jeremy during the jumpscare!
-		var j_face := Vector3(bx, 2.25, lerpf(z_hide, z_out, lean))
-		var to_j := j_face - player.camera.global_position
-		var target_yaw := atan2(-to_j.x, -to_j.z)
-		player.rotation.y = lerp_angle(player.rotation.y, target_yaw, minf(1.0, delta * 14.0))
-		player.head.rotation.x = lerpf(player.head.rotation.x, clampf(atan2(to_j.y, Vector2(to_j.x, to_j.z).length()), -0.5, 0.5), minf(1.0, delta * 12.0))
-
-		jeremy.visible = true
-		jeremy.global_position = Vector3(bx, 0.0, lerpf(z_hide, z_out, lean))
-		jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
-		jeremy.set_peek_pose(lean_side, lean, sin(_peek_t * 36.0))
+			if is_instance_valid(_peek_lamp):
+				_peek_lamp.light_energy = lerpf(_peek_lamp.light_energy, _peek_lamp_orig_e, minf(1.0, delta * 3.0))
+			if _peek_t >= 1.1:
+				_end_jeremy_peek()
 		return
 
-	if _peek_used or elapsed_time < 16.0 or is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
+	# Well-paced Story Mode sighting schedule across dark Wing A & Wing B corners:
+	# Night 1: 0 | Night 2: 1 | Nights 3-5: 2 | Nights 6-7: 3 (min ~85-100s apart!)
+	if GameState.game_mode != "story":
 		return
-	if absf(player.global_position.x) > 4.6 or player.in_locker or player.inside_vent:
+	var night_n := int(cfg.get("night", 1))
+	var max_sightings := 0 if night_n < 2 else (1 if night_n == 2 else (2 if night_n <= 5 else 3))
+	if _sightings_used >= max_sightings or elapsed_time < _sighting_next_at:
 		return
-	if _peek_target_wing == "":
-		_peek_target_wing = "A" if randf() < 0.5 else "B"
-	var pfwd := -player.global_transform.basis.z
-	pfwd.y = 0.0
-	if pfwd.length() < 0.01:
+	if is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
 		return
-	pfwd = pfwd.normalized()
-	var wings_order: Array = [_peek_target_wing, "B" if _peek_target_wing == "A" else "A"]
-	for wing in wings_order:
-		var d: Dictionary = doors.get(wing, {})
-		if d.is_empty() or bool(d.get("sealed", false)) or bool(d.get("is_open", false)):
-			continue
-		var dpos := Vector3(-6.0 if wing == "A" else 6.0, 0.0, 0.0)
-		var to_d := dpos - Vector3(player.global_position.x, 0.0, player.global_position.z)
-		var dist := to_d.length()
-		if dist >= 2.6 and dist <= 6.8 and pfwd.dot(to_d.normalized()) > 0.35:
-			_peek_used = true
-			_peek_active = true
-			_peek_wing = wing
-			_peek_loud = int(cfg.get("night", 1)) >= 3
-			_peek_t = 0.0
-			_peek_scared = false
-			_peek_closed_sfx = false
-			_peek_restore_lock = true
-			player.controls_locked = true
-			player.velocity = Vector3.ZERO
-			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", dpos, self, -4.0, 18.0, 0.76)
-			return
+	if player.in_locker or player.inside_vent:
+		return
+	# Trigger when entering/working inside Wing A or Wing B (never the bright Hub!)
+	if absf(player.global_position.x) > 6.6:
+		_sightings_used += 1
+		_sighting_next_at = elapsed_time + (100.0 if night_n <= 4 else 85.0) + randf_range(0.0, 28.0)
+		_start_jeremy_peek()
 
 
 func _update_levers(delta: float) -> void:
@@ -4269,9 +4343,9 @@ func _use_vending_machine() -> void:
 	AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0, randf_range(1.08, 1.24))
 
 	var total_candies := GameState.candies_bought.size() + _shift_new_candies.size()
-	if total_candies > 6 and int(GameState.upgrades.get("desk_mug", 0)) > 0:
+	if total_candies > 6 and GameState.can_show_decor() and int(GameState.upgrades.get("desk_mug", 0)) > 0:
 		hud.show_toast("%s candy. Mug's overflowing!" % flavor_name, 2.8, flavor_col.lightened(0.28))
-	elif int(GameState.upgrades.get("desk_mug", 0)) > 0:
+	elif GameState.can_show_decor() and int(GameState.upgrades.get("desk_mug", 0)) > 0:
 		hud.show_toast("Got %s candy." % flavor_name, 2.5, flavor_col.lightened(0.28))
 	else:
 		hud.show_toast("Got %s candy." % flavor_name, 2.5, flavor_col.lightened(0.28))
@@ -4314,12 +4388,12 @@ func _update_lights(delta: float) -> void:
 	if is_instance_valid(_hub_rules_wash):
 		_hub_rules_wash.light_energy = lerpf(_hub_rules_wash.light_energy, (0.35 if lockdown else 0.85) if hub_on else 0.0, delta * 12.0)
 	if is_instance_valid(_hub_rack_light):
-		var rt := 1.65 if hub_on else 0.0
+		var rt := 0.56 if hub_on else 0.0
 		if hub_on and randf() < 0.005:
 			rt *= 0.72
 		_hub_rack_light.light_energy = lerpf(_hub_rack_light.light_energy, rt, delta * 12.0)
 	if _hub_rack_bulb_mat != null:
-		_hub_rack_bulb_mat.emission_energy_multiplier = 2.6 if hub_on else 0.0
+		_hub_rack_bulb_mat.emission_energy_multiplier = 0.82 if hub_on else 0.0
 		_hub_rack_bulb_mat.albedo_color = Color(1.0, 0.88, 0.62) if hub_on else Color(0.16, 0.15, 0.14)
 	# String Lights garland stays NORMAL even during Containment Lockdown!
 	if is_instance_valid(_string_light_omni):
@@ -4649,7 +4723,10 @@ func _on_box_damaged_by_player(box: BoxItem) -> void:
 	damaged_count += 1
 	total_penalties += dmg_pen
 	AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-	hud.show_money_delta(-dmg_pen)
+	if GameState.game_mode == "story":
+		hud.show_money_delta(-dmg_pen)
+	else:
+		hud.show_sort_delta(false)
 
 
 func _on_chute_monster_ate_box(slot_idx: int) -> void:
@@ -4678,9 +4755,12 @@ func _on_player_interacted(target: Node, held_box: BoxItem) -> void:
 			rack_slots[box.rack_slot_index] = null
 			box.rack_slot_index = -1
 		player.grab_box(box)
-		# Rare auto-open Pink Box breach on Night 4+ (max 1 per shift, Story/Rush only!)
-		if box.box_type == "pink" and not box.is_finale_box and GameState.game_mode != "relax" and not _auto_breach_used and not pink_anomaly.is_active and not is_blackout and int(cfg.get("night", 1)) >= 4:
-			if randf() < 0.22:
+		# Rare auto-open Pink Box breach on Story Nights 4-7 ONLY (hard-capped at 1 per shift,
+		# persisted across Backrooms/Poolrooms returns, never in first 55s of a night!)
+		var night_n := int(cfg.get("night", 1))
+		if box.box_type == "pink" and not box.is_finale_box and GameState.game_mode == "story" and not _auto_breach_used and not pink_anomaly.is_active and not is_blackout and night_n >= 4 and elapsed_time >= 55.0:
+			var breach_chance := 0.18 if night_n >= 7 else 0.11
+			if randf() < breach_chance:
 				_auto_breach_used = true
 				_armed_pink_box = box
 				_armed_pink_timer = randf_range(2.2, 3.0)
@@ -4794,7 +4874,10 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 			box.penalty_charged = true
 			damaged_count += 1
 			total_penalties += dmg_pen
-			hud.show_money_delta(-dmg_pen)
+			if GameState.game_mode == "story":
+				hud.show_money_delta(-dmg_pen)
+			else:
+				hud.show_sort_delta(false)
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
 	elif box.box_type == "trash":
 		if GameState.game_mode == "rush":
@@ -4804,12 +4887,18 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 		wrong_count += 1
 		total_penalties += wrong_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_money_delta(-wrong_pen)
+		if GameState.game_mode == "story":
+			hud.show_money_delta(-wrong_pen)
+		else:
+			hud.show_sort_delta(false)
 	elif box.box_type == belt_id:
 		sorted_count += 1
 		shift_pay += pay
 		AudioManager.play_sfx(AudioManager.ACCEPT_SFX, -3.5)
-		hud.show_money_delta(pay)
+		if GameState.game_mode == "story":
+			hud.show_money_delta(pay)
+		else:
+			hud.show_sort_delta(true)
 	else:
 		if GameState.game_mode == "rush":
 			box.queue_free()
@@ -4818,7 +4907,10 @@ func _score_belt_delivery(belt_id: String, box: BoxItem) -> void:
 		wrong_count += 1
 		total_penalties += wrong_pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_money_delta(-wrong_pen)
+		if GameState.game_mode == "story":
+			hud.show_money_delta(-wrong_pen)
+		else:
+			hud.show_sort_delta(false)
 
 	box.queue_free()
 
@@ -4842,9 +4934,13 @@ func _interact_trash(held_box: BoxItem) -> void:
 		AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -10.0, 1.45)
 	else:
 		var pen := int(cfg.get("wrong_penalty", 12))
+		wrong_count += 1
 		total_penalties += pen
 		AudioManager.play_sfx(AudioManager.REJECT_SFX, -6.0)
-		hud.show_money_delta(-pen)
+		if GameState.game_mode == "story":
+			hud.show_money_delta(-pen)
+		else:
+			hud.show_sort_delta(false)
 	box.queue_free()
 
 
@@ -5005,10 +5101,10 @@ func _on_jeremy_touched() -> void:
 		jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
 		player.start_death_cam(jeremy.global_position + Vector3(0.0, 0.72, 0.0), 46.0, Vector3.ZERO, false, 20.0)
 	else:
-		jeremy.global_position = player.global_position + pf * 1.16
+		jeremy.global_position = player.global_position + pf * 1.55
 		jeremy.global_position.y = 0.0
 		jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
-		player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.73, 0.0), 38.0, Vector3.ZERO, false, 24.0)
+		player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.24, 0.0), 52.0, Vector3.ZERO, false, 24.0)
 	player.add_shake(0.18)
 	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
 	await get_tree().create_timer(0.65).timeout
@@ -5059,6 +5155,8 @@ func _send_to_dream(scene_path: String) -> void:
 	GameState.dream_return_got_screwdriver = _shift_got_screwdriver
 	GameState.dream_return_vent_a = _shift_vent_a
 	GameState.dream_return_vent_b = _shift_vent_b
+	GameState.dream_return_auto_breach_used = _auto_breach_used
+	GameState.dream_return_sightings_used = _sightings_used
 
 	var snap: Array = []
 	for b in active_boxes:
@@ -5092,6 +5190,8 @@ func _restore_from_dream() -> void:
 	_shift_got_screwdriver = GameState.dream_return_got_screwdriver
 	_shift_vent_a = GameState.dream_return_vent_a
 	_shift_vent_b = GameState.dream_return_vent_b
+	_auto_breach_used = GameState.dream_return_auto_breach_used
+	_sightings_used = GameState.dream_return_sightings_used
 	# Spawn any Static Bugs that followed the player out of the Backrooms / Poolrooms (3 normally, sometimes 4-5!)
 	var n_bugs: int = clampi(GameState.dream_return_bugs, 0, 5)
 	GameState.dream_return_bugs = 0
@@ -5337,7 +5437,7 @@ func _try_exit_shift() -> void:
 		player.controls_locked = true
 		player.release_mouse()
 		AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -3.0)
-		GameState.commit_relax_finish(sorted_count)
+		GameState.commit_relax_finish(sorted_count, wrong_count + damaged_count)
 		hud.trigger_flash(0.45)
 		await get_tree().create_timer(0.50).timeout
 		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")
@@ -5361,7 +5461,7 @@ func _try_exit_shift() -> void:
 	AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -2.0)
 
 	if GameState.game_mode == "rush":
-		GameState.commit_rush_victory(elapsed_time, sorted_count)
+		GameState.commit_rush_victory(elapsed_time, sorted_count, wrong_count + damaged_count)
 		hud.trigger_flash(0.5)
 		await get_tree().create_timer(0.55).timeout
 		get_tree().change_scene_to_file("res://scenes/shift_summary.tscn")

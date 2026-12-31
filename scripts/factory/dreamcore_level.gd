@@ -11,8 +11,8 @@ var _closing: bool = false
 var _knock_timer: float = 4.5
 var _dream_elapsed: float = 0.0
 var _static_bugs: Array[StaticBug] = []
-var _dream_bug_count: int = 3
-var _bugs_aggroed: bool = false
+var _aggroed_clusters: Dictionary = {}
+var _real_exit_idx: int = 0
 var _flicker_lights: Array[OmniLight3D] = []
 var _flicker_panels: Array[MeshInstance3D] = []
 
@@ -230,10 +230,10 @@ func _build_maze() -> void:
 		_make_block(p, Vector3(0.88, 3.2, 0.88), wp_mat)
 
 	# THREE identical EXIT doors mounted flush onto outer walls — ONE random door is real each visit!
-	var real_idx := randi() % 3
-	_build_backrooms_door(Vector3(-24.2, 0.0, -16.0), PI * 0.5, real_idx == 0)   # Far West wall
-	_build_backrooms_door(Vector3(24.2, 0.0, -16.0), -PI * 0.5, real_idx == 1)   # Far East wall
-	_build_backrooms_door(Vector3(0.0, 0.0, -38.2), 0.0, real_idx == 2)          # Far North wall
+	_real_exit_idx = randi() % 3
+	_build_backrooms_door(Vector3(-24.2, 0.0, -16.0), PI * 0.5, _real_exit_idx == 0)   # Far West wall
+	_build_backrooms_door(Vector3(24.2, 0.0, -16.0), -PI * 0.5, _real_exit_idx == 1)   # Far East wall
+	_build_backrooms_door(Vector3(0.0, 0.0, -38.2), 0.0, _real_exit_idx == 2)          # Far North wall
 
 	# Sparse dim flickering fluorescent ceiling panels scattered across the floor
 	var lamp_spots := [
@@ -254,7 +254,7 @@ func _build_maze() -> void:
 func _spawn_entities() -> void:
 	player = PlayerController.new()
 	player.position = Vector3(0, 0.05, 2.0)
-	player.rotation.y = 0.0
+	player.rotation.y = PI  # Face Jeremy down the start corridor on entry!
 	player.flashlight_on = false
 	add_child(player)
 	player.flashlight.visible = false
@@ -263,7 +263,7 @@ func _spawn_entities() -> void:
 	jeremy = JeremyMonster.new()
 	add_child(jeremy)
 	jeremy.allow_shadow_blink = true
-	jeremy.summon(Vector3(0, 0, 14.5), 2.52, 2.8)
+	jeremy.summon(Vector3(0, 0, 9.8), 2.52, 1.35)
 	jeremy.touched_player.connect(_on_caught_in_dream)
 
 	hud = GameHUD.new()
@@ -289,25 +289,44 @@ func _spawn_entities() -> void:
 			(target as Interactable).trigger(hb)
 	)
 
-	# Heavy likelihood (~80%) of a hovering wasp-like cluster in wide-open exit corridors (never inside walls!)
-	_bugs_aggroed = false
-	if randf() < 0.80:
-		_dream_bug_count = 3 if randf() < 0.62 else (4 if randf() < 0.60 else 5)
-		var nest_spots := [
-			Vector3(-8.2, 1.95, -13.5),
-			Vector3(8.2, 1.95, -13.5),
-			Vector3(-18.2, 1.95, -16.0),
-			Vector3(18.2, 1.95, -16.0),
-			Vector3(-8.5, 1.95, -28.0),
-			Vector3(8.5, 1.95, -28.0),
-		]
-		var nest_pos: Vector3 = nest_spots[randi() % nest_spots.size()]
-		for bi in range(_dream_bug_count):
+	# Spawn 2 guaranteed drifting wasp-like clusters (+70% chance for a 3rd in a decoy wing):
+	# 1) Hub transition choke just past the start hallway (always visible if you flee Jeremy!)
+	# 2) Guarding the real EXIT approach lane so you actually risk encountering them!
+	# 3) Optional 3rd cluster patrolling one of the decoy corridors.
+	_aggroed_clusters.clear()
+	var side_sign := -1.0 if randf() < 0.5 else 1.0
+	var cluster_defs: Array = [
+		[Vector3(side_sign * 1.8, 1.95, -5.8), 3.8, Vector3.RIGHT, 1.4],
+	]
+	var route_spots := {
+		0: [Vector3(-18.2, 1.95, -16.0), 5.4, Vector3.FORWARD, 2.2],
+		1: [Vector3(18.2, 1.95, -16.0), 5.4, Vector3.FORWARD, 2.2],
+		2: [Vector3(-6.2 if randf() < 0.5 else 6.2, 1.95, -28.5), 5.4, Vector3.RIGHT, 2.4],
+	}
+	cluster_defs.append(route_spots[_real_exit_idx])
+	if randf() < 0.70:
+		var decoys: Array = []
+		for ri in [0, 1, 2]:
+			if ri != _real_exit_idx:
+				decoys.append(ri)
+		cluster_defs.append(route_spots[decoys[randi() % decoys.size()]])
+
+	for ci in range(cluster_defs.size()):
+		var cdef: Array = cluster_defs[ci]
+		var count := 3 if randf() < 0.65 else (4 if randf() < 0.60 else 5)
+		var nest_pos: Vector3 = cdef[0]
+		var agg_r: float = float(cdef[1])
+		var p_axis: Vector3 = cdef[2]
+		var p_span: float = float(cdef[3])
+		for bi in range(count):
 			var bug := StaticBug.new()
 			bug.endless_in_dream = true
 			bug.aggroed = false
+			bug.cluster_id = ci
 			bug.home_pos = nest_pos + Vector3(randf_range(-0.35, 0.35), randf_range(-0.22, 0.28), randf_range(-0.35, 0.35))
-			bug.aggro_radius = 4.6
+			bug.aggro_radius = agg_r
+			bug.patrol_axis = p_axis
+			bug.patrol_span = p_span
 			add_child(bug)
 			bug.global_position = bug.home_pos
 			bug.disturbed.connect(_on_dream_bugs_disturbed)
@@ -318,8 +337,6 @@ func _spawn_entities() -> void:
 					AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -16.0, randf_range(1.4, 1.8))
 			)
 			_static_bugs.append(bug)
-	else:
-		_dream_bug_count = 0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -338,13 +355,14 @@ func _toggle_pause() -> void:
 		player.capture_mouse()
 
 
-func _on_dream_bugs_disturbed(_bug: StaticBug) -> void:
-	if _bugs_aggroed:
+func _on_dream_bugs_disturbed(bug: StaticBug) -> void:
+	var cid := bug.cluster_id
+	if bool(_aggroed_clusters.get(cid, false)):
 		return
-	_bugs_aggroed = true
+	_aggroed_clusters[cid] = true
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -15.0, 1.55)
 	for b in _static_bugs:
-		if is_instance_valid(b) and not b.aggroed:
+		if is_instance_valid(b) and b.cluster_id == cid and not b.aggroed:
 			b.trigger_aggro()
 
 
@@ -357,7 +375,11 @@ func _try_door(is_real: bool) -> void:
 		AudioManager.stop_ambience()
 		AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -2.0)
 		GameState.dream_return_elapsed += _dream_elapsed
-		GameState.dream_return_bugs = _dream_bug_count if _bugs_aggroed else 0
+		var following_bugs := 0
+		for b in _static_bugs:
+			if is_instance_valid(b) and not b.is_dead and b.aggroed:
+				following_bugs += 1
+		GameState.dream_return_bugs = mini(following_bugs, 5)
 		GameState.unlock_achievement("explorer")
 		await get_tree().create_timer(0.45).timeout
 		get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -378,7 +400,7 @@ func _process(delta: float) -> void:
 
 	for b in _static_bugs:
 		if is_instance_valid(b) and not b.is_dead:
-			b.tick_bug(delta, player.camera)
+			b.tick_bug(delta, player.camera, player.flashlight_on)
 
 	for i in range(_flicker_lights.size()):
 		if randf() < 0.06:
@@ -405,11 +427,11 @@ func _on_caught_in_dream() -> void:
 	jeremy.visible = true
 	var pf := -player.transform.basis.z
 	pf.y = 0.0; pf = pf.normalized() if pf.length() > 0.01 else Vector3.FORWARD
-	jeremy.global_position = player.global_position + pf * 1.16
+	jeremy.global_position = player.global_position + pf * 1.55
 	jeremy.global_position.y = 0.0
 	jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
-	# Eyes sit at y = 2.73m (torso 1.38 + head 1.00 + eye 0.35), NOT chest (1.92m)!
-	player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.73, 0.0), 38.0, Vector3.ZERO, false, 24.0)
+	# Frame full upper body (fedora, glowing eyes, hunched shoulders & reaching arms!)
+	player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.24, 0.0), 52.0, Vector3.ZERO, false, 24.0)
 	player.add_shake(0.20)
 	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
 	await get_tree().create_timer(0.65).timeout

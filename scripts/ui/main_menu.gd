@@ -677,7 +677,7 @@ func _build_modes_panel() -> void:
 	rush_actions.add_child(rush_note)
 	row.add_child(_make_mode_card(
 		"RUSH MODE",
-		"20 boxes in 3:30.\nZero mistakes allowed.",
+		"26 boxes in 3:05. Zero mistakes.\nPerks: Speed, lighter Red Boxes, [Q] Zapper.",
 		"res://assets/textures/mode_rush.jpg",
 		rush_actions,
 		unlocked,

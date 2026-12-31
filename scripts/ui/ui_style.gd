@@ -840,12 +840,77 @@ static func open_achievements_modal(parent: Node, on_changed: Callable = Callabl
 	reset_btn.text = "RESET ALL"
 	style_crimson_button(reset_btn, 14, Vector2(150, 38))
 	reset_btn.pressed.connect(func():
-		GameState.reset_all_achievements()
-		if on_changed.is_valid():
-			on_changed.call()
-		panel.queue_free()
-		backdrop.queue_free()
-		open_achievements_modal(parent, on_changed)
+		var c_back := ColorRect.new()
+		c_back.color = Color(0.0, 0.0, 0.0, 0.72)
+		c_back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		parent.add_child(c_back)
+
+		var c_panel := PanelContainer.new()
+		c_panel.custom_minimum_size = Vector2(410, 195)
+		var csb := StyleBoxFlat.new()
+		csb.bg_color = Color(0.068, 0.066, 0.064, 0.99)
+		csb.border_color = Color(0.68, 0.16, 0.16, 0.85)
+		csb.set_border_width_all(1)
+		csb.content_margin_left = 26
+		csb.content_margin_right = 26
+		csb.content_margin_top = 24
+		csb.content_margin_bottom = 22
+		c_panel.add_theme_stylebox_override("panel", csb)
+		c_panel.anchor_left = 0.5; c_panel.anchor_right = 0.5
+		c_panel.anchor_top = 0.5; c_panel.anchor_bottom = 0.5
+		c_panel.offset_left = -205; c_panel.offset_right = 205
+		c_panel.offset_top = -98; c_panel.offset_bottom = 98
+		parent.add_child(c_panel)
+
+		var cvb := VBoxContainer.new()
+		cvb.alignment = BoxContainer.ALIGNMENT_CENTER
+		cvb.add_theme_constant_override("separation", 12)
+		c_panel.add_child(cvb)
+
+		var ct := Label.new()
+		ct.text = "RESET ALL ACHIEVEMENTS?"
+		ct.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ct.add_theme_font_override("font", slim_font())
+		ct.add_theme_font_size_override("font_size", 22)
+		ct.add_theme_color_override("font_color", ACCENT_BONE)
+		cvb.add_child(ct)
+
+		var cd := Label.new()
+		cd.text = "This clears every unlocked achievement and\nresets all progress counters to zero."
+		cd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cd.add_theme_font_override("font", slim_font())
+		cd.add_theme_font_size_override("font_size", 13)
+		cd.add_theme_color_override("font_color", TEXT_MUTED)
+		cvb.add_child(cd)
+
+		var cr := HBoxContainer.new()
+		cr.alignment = BoxContainer.ALIGNMENT_CENTER
+		cr.add_theme_constant_override("separation", 12)
+		cvb.add_child(cr)
+
+		var confirm_btn := Button.new()
+		confirm_btn.text = "CONFIRM RESET"
+		style_crimson_button(confirm_btn, 13, Vector2(158, 38))
+		confirm_btn.pressed.connect(func():
+			GameState.reset_all_achievements()
+			if on_changed.is_valid():
+				on_changed.call()
+			c_panel.queue_free()
+			c_back.queue_free()
+			panel.queue_free()
+			backdrop.queue_free()
+			open_achievements_modal(parent, on_changed)
+		)
+		cr.add_child(confirm_btn)
+
+		var cancel_btn := Button.new()
+		cancel_btn.text = "CANCEL"
+		style_button(cancel_btn, false, 13, Vector2(138, 38))
+		cancel_btn.pressed.connect(func():
+			c_panel.queue_free()
+			c_back.queue_free()
+		)
+		cr.add_child(cancel_btn)
 	)
 	btn_row.add_child(reset_btn)
 

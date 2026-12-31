@@ -79,13 +79,16 @@ func _ready() -> void:
 		var pairs: Array = []
 		if GameState.game_mode == "relax":
 			pairs = [
-				["SORTED", "%d" % int(s.get("sorted", 0))],
+				["RIGHT", "%d" % int(s.get("sorted", 0))],
+				["WRONG", "%d" % int(s.get("wrong", 0))],
 				["BEST", "%d" % int(s.get("best_sorted", 0))],
 			]
 		elif GameState.game_mode == "rush":
 			var ts := float(s.get("time_sec", 0.0))
 			var bt := float(s.get("best_time", 0.0))
 			pairs = [
+				["RIGHT", "%d" % int(s.get("sorted", 0))],
+				["WRONG", "%d" % int(s.get("wrong", 0))],
 				["TIME", "%d:%02d" % [int(ts) / 60, int(ts) % 60]],
 				["BEST TIME", "%d:%02d" % [int(bt) / 60, int(bt) % 60]],
 			]

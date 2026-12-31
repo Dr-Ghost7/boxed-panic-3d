@@ -48,14 +48,34 @@ func _build_visuals() -> void:
 	add_child(_visual)
 
 	var suit_mat := StandardMaterial3D.new()
-	suit_mat.albedo_color = Color(0.015, 0.015, 0.022)
+	suit_mat.albedo_color = Color(0.065, 0.060, 0.075)
 	suit_mat.roughness = 0.94
+	if ResourceLoader.exists("res://assets/textures/fabric039_color.jpg"):
+		suit_mat.albedo_texture = load("res://assets/textures/fabric039_color.jpg")
+		suit_mat.uv1_triplanar = true
+		suit_mat.uv1_scale = Vector3(3.0, 3.0, 3.0)
+	if ResourceLoader.exists("res://assets/textures/fabric039_normal.jpg"):
+		suit_mat.normal_enabled = true
+		suit_mat.normal_texture = load("res://assets/textures/fabric039_normal.jpg")
+		suit_mat.normal_scale = 1.15
+	if ResourceLoader.exists("res://assets/textures/fabric039_rough.jpg"):
+		suit_mat.roughness_texture = load("res://assets/textures/fabric039_rough.jpg")
 
 	var coat_mat := StandardMaterial3D.new()
-	coat_mat.albedo_color = Color(0.028, 0.026, 0.036)
-	coat_mat.roughness = 0.88
+	coat_mat.albedo_color = Color(0.11, 0.10, 0.125)
+	coat_mat.roughness = 0.94
 	coat_mat.rim_enabled = true
-	coat_mat.rim = 0.50
+	coat_mat.rim = 0.48
+	if ResourceLoader.exists("res://assets/textures/fabric039_color.jpg"):
+		coat_mat.albedo_texture = load("res://assets/textures/fabric039_color.jpg")
+		coat_mat.uv1_triplanar = true
+		coat_mat.uv1_scale = Vector3(2.8, 2.8, 2.8)
+	if ResourceLoader.exists("res://assets/textures/fabric039_normal.jpg"):
+		coat_mat.normal_enabled = true
+		coat_mat.normal_texture = load("res://assets/textures/fabric039_normal.jpg")
+		coat_mat.normal_scale = 1.35
+	if ResourceLoader.exists("res://assets/textures/fabric039_rough.jpg"):
+		coat_mat.roughness_texture = load("res://assets/textures/fabric039_rough.jpg")
 
 	var skin_mat := StandardMaterial3D.new()
 	skin_mat.albedo_color = Color(0.055, 0.052, 0.062)
@@ -337,22 +357,47 @@ func set_enraged(enraged: bool) -> void:
 		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -3.5, 28.0, 0.68)
 
 
-func set_peek_pose(lean_side: float, lean_amt: float, twitch: float = 0.0) -> void:
-	# Dramatic doorway-edge peek: tilts upper torso, crooked fedora head & reaches long arm around frame!
+func set_peek_pose(lean_side: float, lean_amt: float, twitch: float = 0.0, lunge_amt: float = 0.0) -> void:
+	# Subtle psychological doorway stare: leans just enough past the concrete jamb that his
+	# half torso, crooked fedora head & both glowing white eyes quietly watch the player!
+	if _visual:
+		_visual.position.y = -0.10 * lean_amt - 0.14 * lunge_amt
 	if _torso_pivot:
-		_torso_pivot.rotation.z = lean_side * 0.34 * lean_amt + twitch * 0.04
-		_torso_pivot.rotation.x = 0.14 * lean_amt
+		_torso_pivot.rotation.z = lean_side * 0.24 * lean_amt + twitch * (0.012 + 0.04 * lunge_amt)
+		_torso_pivot.rotation.x = 0.12 * lean_amt + 0.18 * lunge_amt
 	if _head_pivot:
-		_head_pivot.rotation.z = lean_side * 0.28 * lean_amt + twitch * 0.06
-		_head_pivot.rotation.x = -0.06 * lean_amt
+		_head_pivot.rotation.z = lean_side * 0.28 * lean_amt + twitch * (0.016 + 0.06 * lunge_amt)
+		_head_pivot.rotation.x = -0.06 * lean_amt - 0.10 * lunge_amt
 	if _right_arm:
-		_right_arm.rotation.x = -0.85 * lean_amt
-		_right_arm.rotation.z = -0.30 * lean_amt
+		_right_arm.rotation.x = -0.32 * lean_amt - 0.72 * lunge_amt
+		_right_arm.rotation.z = 0.08 * lean_amt
 	if _left_arm:
-		_left_arm.rotation.x = -0.55 * lean_amt
+		_left_arm.rotation.x = -0.24 * lean_amt - 0.64 * lunge_amt
+		_left_arm.rotation.z = -0.08 * lean_amt
+
+
+func set_ambush_pose(intensity: float, twitch: float = 0.0) -> void:
+	# Sudden close-quarters lunge: stooped right down to player eye level so his crooked fedora,
+	# burning white eyes, hunched shoulders & reaching arms fill the viewport cleanly!
+	if _visual:
+		_visual.position.y = -0.52 * intensity
+	if _torso_pivot:
+		_torso_pivot.rotation.x = 0.18 * intensity
+		_torso_pivot.rotation.z = twitch * 0.08
+	if _head_pivot:
+		_head_pivot.rotation.z = 0.30 * intensity + twitch * 0.12
+		_head_pivot.rotation.x = -0.14 * intensity + twitch * 0.05
+	if _right_arm:
+		_right_arm.rotation.x = -1.35 * intensity + twitch * 0.09
+		_right_arm.rotation.z = 0.18 * intensity
+	if _left_arm:
+		_left_arm.rotation.x = -1.25 * intensity - twitch * 0.09
+		_left_arm.rotation.z = -0.18 * intensity
 
 
 func reset_peek_pose() -> void:
+	if _visual:
+		_visual.position.y = 0.0
 	if _torso_pivot:
 		_torso_pivot.rotation = Vector3.ZERO
 	if _head_pivot:

@@ -8,7 +8,9 @@ var _ambience_player: AudioStreamPlayer
 var _sfx_cache: Dictionary = {}
 var _current_music_path: String = ""
 var _base_music_db: float = -4.0
+var _base_amb_db: float = -18.0
 var _pause_duck_db: float = 0.0
+var _scare_duck_db: float = 0.0
 var _music_gain: float = 0.85
 var _music_tween: Tween
 var _amb_tween: Tween
@@ -55,7 +57,24 @@ func load_sound(path: String) -> AudioStream:
 
 
 func _target_music_db() -> float:
-	return -80.0 if _music_gain <= 0.005 else (_base_music_db + _pause_duck_db + linear_to_db(_music_gain))
+	return -80.0 if _music_gain <= 0.005 else (_base_music_db + _pause_duck_db + _scare_duck_db + linear_to_db(_music_gain))
+
+
+func set_scare_duck(ducked: bool, fade_sec: float = 0.18) -> void:
+	_scare_duck_db = -42.0 if ducked else 0.0
+	if _music_tween:
+		_music_tween.kill()
+		_music_tween = null
+	if _amb_tween:
+		_amb_tween.kill()
+		_amb_tween = null
+	if _music_player != null and _music_player.playing:
+		_music_tween = create_tween()
+		_music_tween.tween_property(_music_player, "volume_db", _target_music_db(), fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if not ducked else Tween.EASE_IN)
+	if _ambience_player != null and _ambience_player.playing:
+		var amb_target := (_base_amb_db - 40.0) if ducked else _base_amb_db
+		_amb_tween = create_tween()
+		_amb_tween.tween_property(_ambience_player, "volume_db", amb_target, fade_sec).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT if not ducked else Tween.EASE_IN)
 
 
 func set_pause_duck(paused: bool) -> void:
@@ -157,16 +176,18 @@ func play_ambience(path: String, volume_db: float = -18.0) -> void:
 	var stream := load_sound(path)
 	if not stream:
 		return
+	_base_amb_db = volume_db
 	if _ambience_player.stream == stream and _ambience_player.playing:
-		_ambience_player.volume_db = volume_db
+		_ambience_player.volume_db = volume_db + _scare_duck_db
 		return
 	_ambience_player.stream = stream
-	_ambience_player.volume_db = volume_db
+	_ambience_player.volume_db = volume_db + _scare_duck_db
 	_ambience_player.play()
 
 
 func play_ambience_buffered(path: String, volume_db: float = -18.0, delay_sec: float = 0.50, fade_sec: float = 0.90) -> void:
 	_amb_req_id += 1
+	_base_amb_db = volume_db
 	var my_id := _amb_req_id
 	if _amb_tween:
 		_amb_tween.kill()

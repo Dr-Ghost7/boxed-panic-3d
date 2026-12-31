@@ -76,11 +76,25 @@ func _build_visuals() -> void:
 	_visual = Node3D.new()
 	add_child(_visual)
 
-	# PURE MATTE ABYSS — unshaded light-absorbing pitch-black void (zero shiny highlights!)
+	# PITCH-BLACK MELTING VOID — matte non-shiny obsidian/tar (no clearcoat gloss, no tan albedo!)
+	# with subtle Ground 097 horizontal melting ridges scrolling slowly downward.
 	_abyss_mat = StandardMaterial3D.new()
-	_abyss_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_abyss_mat.disable_receive_shadows = true
-	_abyss_mat.albedo_color = Color(0.008, 0.006, 0.010)
+	_abyss_mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	_abyss_mat.albedo_color = Color(0.009, 0.007, 0.011)
+	_abyss_mat.roughness = 0.90
+	_abyss_mat.metallic = 0.0
+	_abyss_mat.clearcoat_enabled = false
+	_abyss_mat.rim_enabled = true
+	_abyss_mat.rim = 0.14
+	_abyss_mat.rim_tint = 0.10
+	if ResourceLoader.exists("res://assets/textures/ground097_normal.jpg"):
+		_abyss_mat.normal_enabled = true
+		_abyss_mat.normal_texture = load("res://assets/textures/ground097_normal.jpg")
+		_abyss_mat.normal_scale = 1.25
+		_abyss_mat.uv1_triplanar = true
+		_abyss_mat.uv1_scale = Vector3(1.05, 1.20, 1.05)
+	if ResourceLoader.exists("res://assets/textures/ground097_rough.jpg"):
+		_abyss_mat.roughness_texture = load("res://assets/textures/ground097_rough.jpg")
 
 	var flap_mat := StandardMaterial3D.new()
 	flap_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -105,28 +119,47 @@ func _build_visuals() -> void:
 	aura.material_override = amat
 	_visual.add_child(aura)
 
-	# Jagged, hunched, asymmetric towering void-husk (~2.85m tall)
+	# Organic sculpted melting void-husk (~2.85m tall) — rounded blobs & slumped drips, NO flat cubes!
 	var core_defs := [
-		[Vector3(0.0, 0.42, 0.0), Vector3(0.68, 0.88, 0.56), Vector3(0.0, 0.12, 0.04)],
-		[Vector3(-0.34, 0.68, 0.08), Vector3(0.46, 0.96, 0.44), Vector3(0.08, -0.22, 0.14)],
-		[Vector3(0.36, 0.72, -0.06), Vector3(0.44, 0.92, 0.42), Vector3(-0.06, 0.18, -0.12)],
-		[Vector3(0.02, 1.26, -0.04), Vector3(0.54, 0.76, 0.46), Vector3(0.14, 0.06, -0.08)],
-		[Vector3(-0.46, 1.62, 0.08), Vector3(0.52, 0.68, 0.42), Vector3(0.10, 0.25, 0.28)],
-		[Vector3(0.48, 1.56, -0.08), Vector3(0.48, 0.62, 0.40), Vector3(-0.08, -0.20, -0.26)],
-		[Vector3(0.0, 2.04, 0.12), Vector3(0.52, 0.74, 0.48), Vector3(0.24, 0.08, 0.06)],
-		[Vector3(-0.18, 2.44, 0.06), Vector3(0.32, 0.68, 0.30), Vector3(0.18, -0.15, 0.22)],
-		[Vector3(0.22, 2.38, 0.02), Vector3(0.26, 0.56, 0.28), Vector3(0.12, 0.24, -0.18)],
-		[Vector3(0.0, 2.74, 0.14), Vector3(0.24, 0.48, 0.22), Vector3(0.26, 0.0, 0.10)],
+		[Vector3(0.0, 0.44, 0.0), Vector3(0.76, 0.92, 0.62), Vector3(0.0, 0.12, 0.04)],
+		[Vector3(-0.34, 0.68, 0.08), Vector3(0.50, 0.96, 0.48), Vector3(0.08, -0.22, 0.14)],
+		[Vector3(0.36, 0.72, -0.06), Vector3(0.48, 0.92, 0.46), Vector3(-0.06, 0.18, -0.12)],
+		[Vector3(0.02, 1.24, -0.02), Vector3(0.62, 0.86, 0.54), Vector3(0.14, 0.06, -0.08)],
+		[Vector3(-0.46, 1.62, 0.08), Vector3(0.54, 0.72, 0.46), Vector3(0.10, 0.25, 0.28)],
+		[Vector3(0.48, 1.56, -0.08), Vector3(0.50, 0.68, 0.44), Vector3(-0.08, -0.20, -0.26)],
+		[Vector3(0.0, 2.02, 0.12), Vector3(0.58, 0.82, 0.52), Vector3(0.24, 0.08, 0.06)],
+		[Vector3(-0.18, 2.40, 0.06), Vector3(0.36, 0.68, 0.34), Vector3(0.18, -0.15, 0.22)],
+		[Vector3(0.22, 2.34, 0.02), Vector3(0.30, 0.58, 0.32), Vector3(0.12, 0.24, -0.18)],
+		[Vector3(0.0, 2.66, 0.12), Vector3(0.28, 0.48, 0.26), Vector3(0.22, 0.0, 0.08)],
 	]
 	for i in range(core_defs.size()):
 		var cd = core_defs[i]
 		var m := MeshInstance3D.new()
-		var bm := BoxMesh.new(); bm.size = Vector3.ONE
-		m.mesh = bm; m.position = cd[0]; m.scale = cd[1]; m.rotation = cd[2]
+		var sm_blob := SphereMesh.new()
+		sm_blob.radius = 0.5
+		sm_blob.height = 1.0
+		sm_blob.radial_segments = 14
+		sm_blob.rings = 8
+		m.mesh = sm_blob; m.position = cd[0]; m.scale = cd[1]; m.rotation = cd[2]
 		m.material_override = _abyss_mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_visual.add_child(m)
 		_core_nodes.append({"node": m, "base_pos": cd[0], "base_scale": cd[1], "phase": float(i) * 0.91})
+
+	# Drooping melted-tar lobes hanging off shoulders & lower mass for a slumped melting silhouette
+	for dd in [
+		[Vector3(-0.50, 1.18, 0.12), 0.095, 0.54],
+		[Vector3(0.52, 1.12, -0.04), 0.085, 0.48],
+		[Vector3(-0.18, 1.72, 0.22), 0.070, 0.38],
+		[Vector3(0.22, 1.68, 0.20), 0.065, 0.34],
+		[Vector3(0.0, 0.14, 0.28), 0.16, 0.26],
+	]:
+		var drip := MeshInstance3D.new()
+		var dm := CapsuleMesh.new()
+		dm.radius = dd[1]; dm.height = dd[2]; dm.radial_segments = 10
+		drip.mesh = dm; drip.position = dd[0]; drip.material_override = _abyss_mat
+		drip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_visual.add_child(drip)
 
 	# Crooked jagged void spires / antlers erupting asymmetrically from its shoulders & spine
 	var spire_defs := [
@@ -240,13 +273,13 @@ func _build_visuals() -> void:
 			"glitch_t": 0.0,
 		})
 
-	# Secondary matte-abyss split mass (only visible during Vent Death-Trap pincer)
+	# Secondary organic-void split mass (only visible during Vent Death-Trap pincer)
 	_split_clone = Node3D.new()
 	_split_clone.visible = false
-	for sp_d in [[Vector3(0, 0.42, 0), Vector3(0.56, 0.62, 0.48)], [Vector3(0.18, 0.64, 0.06), Vector3(0.32, 0.46, 0.32)], [Vector3(-0.20, 0.58, -0.06), Vector3(0.30, 0.42, 0.30)]]:
+	for sp_d in [[Vector3(0, 0.42, 0), Vector3(0.62, 0.68, 0.52)], [Vector3(0.18, 0.64, 0.06), Vector3(0.36, 0.48, 0.36)], [Vector3(-0.20, 0.58, -0.06), Vector3(0.34, 0.44, 0.34)]]:
 		var cm := MeshInstance3D.new()
-		var cbm := BoxMesh.new(); cbm.size = sp_d[1]
-		cm.mesh = cbm; cm.position = sp_d[0]; cm.material_override = _abyss_mat
+		var csm := SphereMesh.new(); csm.radius = 0.5; csm.height = 1.0; csm.radial_segments = 12; csm.rings = 6
+		cm.mesh = csm; cm.scale = sp_d[1]; cm.position = sp_d[0]; cm.material_override = _abyss_mat
 		_split_clone.add_child(cm)
 	for ce_d in [[Vector3(0, 0.56, 0.28), 0.24, 0.05], [Vector3(0, 0.56, -0.28), 0.24, 0.05]]:
 		var ce := MeshInstance3D.new()
@@ -389,6 +422,8 @@ func _vent_s_to_pos(s: float) -> Vector3:
 
 
 func _process(delta: float) -> void:
+	if _abyss_mat and is_active:
+		_abyss_mat.uv1_offset.y = fmod(_anim_t * 0.22, 100.0)
 	if _kill_lunge_t >= 0.0:
 		_kill_lunge_t += delta
 		_anim_t += delta * 3.4

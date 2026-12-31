@@ -14,7 +14,11 @@ var is_dead: bool = false
 var endless_in_dream: bool = false
 var aggroed: bool = true
 var home_pos: Vector3 = Vector3.ZERO
-var aggro_radius: float = 4.2
+var aggro_radius: float = 4.6
+var cluster_id: int = 0
+var patrol_axis: Vector3 = Vector3.RIGHT
+var patrol_span: float = 0.0
+var _patrol_t: float = 0.0
 var _nest_radius: float = 0.55
 var _nest_speed: float = 1.6
 
@@ -212,7 +216,7 @@ func trigger_aggro() -> void:
 	emit_signal("disturbed", self)
 
 
-func tick_bug(delta: float, cam: Camera3D) -> void:
+func tick_bug(delta: float, cam: Camera3D, flashlight_on: bool = false) -> void:
 	if is_dead or cam == null or not is_instance_valid(cam):
 		return
 	if not endless_in_dream:
@@ -230,18 +234,29 @@ func tick_bug(delta: float, cam: Camera3D) -> void:
 	var cam_right := cam.global_transform.basis.x
 	var cam_up := cam.global_transform.basis.y
 
-	# Calm hovering wasp-cluster behavior in Backrooms / Poolrooms until disturbed!
+	# Calm drifting wasp-cluster behavior in Backrooms / Poolrooms until disturbed
+	# (by walking close OR shining your flashlight directly onto the swarm!)
 	if not aggroed:
 		_orbit_ang += delta * _nest_speed
+		_patrol_t += delta * 0.55
+		var patrol_off := patrol_axis * (sin(_patrol_t) * patrol_span)
+		var nest_center := home_pos + patrol_off
 		var hover := Vector3(
 			cos(_orbit_ang) * _nest_radius,
 			sin(_orbit_ang * 1.4 + _orbit_y_off * 10.0) * 0.24,
 			sin(_orbit_ang * 0.9) * _nest_radius
 		)
-		global_position = global_position.lerp(home_pos + hover, minf(1.0, delta * 5.0))
-		look_at(home_pos + hover + Vector3(cos(_orbit_ang + 0.4), 0.0, sin(_orbit_ang + 0.4)), Vector3.UP)
-		if cam_pos.distance_to(home_pos) <= aggro_radius or cam_pos.distance_to(global_position) <= aggro_radius * 0.85:
+		global_position = global_position.lerp(nest_center + hover, minf(1.0, delta * 5.0))
+		look_at(nest_center + hover + Vector3(cos(_orbit_ang + 0.4), 0.0, sin(_orbit_ang + 0.4)), Vector3.UP)
+		if cam_pos.distance_to(nest_center) <= aggro_radius or cam_pos.distance_to(global_position) <= aggro_radius * 0.88:
 			trigger_aggro()
+			return
+		if flashlight_on:
+			var to_nest := global_position - cam_pos
+			var ndist := to_nest.length()
+			if ndist <= 9.5 and ndist > 0.1 and cam_fwd.dot(to_nest / ndist) > 0.88:
+				trigger_aggro()
+				return
 		return
 
 	_dart_cd -= delta

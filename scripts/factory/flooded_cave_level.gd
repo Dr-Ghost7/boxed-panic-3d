@@ -406,7 +406,7 @@ func _build_school_locker_bank(pos: Vector3, rot_y: float, locker_mat: Material)
 func _spawn_entities() -> void:
 	player = PlayerController.new()
 	player.position = Vector3(0, 0.05, 2.0)
-	player.rotation.y = 0.0
+	player.rotation.y = PI  # Face Jeremy down the flooded hallway on entry!
 	player.flashlight_on = true
 	add_child(player)
 	player.flashlight.visible = true
@@ -415,7 +415,7 @@ func _spawn_entities() -> void:
 	jeremy = JeremyMonster.new()
 	add_child(jeremy)
 	jeremy.allow_shadow_blink = true
-	jeremy.summon(Vector3(0, 0, 14.0), 2.55, 2.6)
+	jeremy.summon(Vector3(0, 0, 9.8), 2.55, 1.35)
 	jeremy.touched_player.connect(_on_caught_in_school)
 
 	hud = GameHUD.new()
@@ -442,27 +442,35 @@ func _spawn_entities() -> void:
 			(target as Interactable).trigger(hb)
 	)
 
-	# Spawn a hovering wasp-like cluster of 3-5 Static Bugs further down the flooded hallway!
-	# Only aggro & follow you back to the factory if you disturb them!
-	_dream_bug_count = 3 if randf() < 0.62 else (4 if randf() < 0.60 else 5)
+	# Spawn 1 guaranteed drifting wasp-like cluster (+55% chance for a 2nd further down the hall).
+	# Only aggroed clusters follow you back to the factory!
 	_bugs_aggroed = false
-	var nest_pos := Vector3(randf_range(-1.4, 1.4), 1.95, randf_range(-18.0, -10.0))
-	for bi in range(_dream_bug_count):
-		var bug := StaticBug.new()
-		bug.endless_in_dream = true
-		bug.aggroed = false
-		bug.home_pos = nest_pos + Vector3(randf_range(-0.35, 0.35), randf_range(-0.22, 0.28), randf_range(-0.35, 0.35))
-		bug.aggro_radius = 4.6
-		add_child(bug)
-		bug.global_position = bug.home_pos
-		bug.disturbed.connect(_on_dream_bugs_disturbed)
-		bug.touched_player.connect(func(_b):
-			if not _closing:
-				hud.trigger_bw_glitch(0.36)
-				player.add_shake(0.06)
-				AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -16.0, randf_range(1.4, 1.8))
-		)
-		_static_bugs.append(bug)
+	_dream_bug_count = 0
+	var cave_nests: Array = [Vector3(randf_range(-1.6, 1.6), 1.95, randf_range(-15.5, -11.5))]
+	if randf() < 0.55:
+		cave_nests.append(Vector3(randf_range(-1.8, 1.8), 1.95, randf_range(-31.0, -25.0)))
+	for ci in range(cave_nests.size()):
+		var count := 3 if randf() < 0.62 else (4 if randf() < 0.60 else 5)
+		var nest_pos: Vector3 = cave_nests[ci]
+		for bi in range(count):
+			var bug := StaticBug.new()
+			bug.endless_in_dream = true
+			bug.aggroed = false
+			bug.cluster_id = ci
+			bug.home_pos = nest_pos + Vector3(randf_range(-0.35, 0.35), randf_range(-0.22, 0.28), randf_range(-0.35, 0.35))
+			bug.aggro_radius = 5.2
+			bug.patrol_axis = Vector3.RIGHT
+			bug.patrol_span = 2.0
+			add_child(bug)
+			bug.global_position = bug.home_pos
+			bug.disturbed.connect(_on_dream_bugs_disturbed)
+			bug.touched_player.connect(func(_b):
+				if not _closing:
+					hud.trigger_bw_glitch(0.36)
+					player.add_shake(0.06)
+					AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -16.0, randf_range(1.4, 1.8))
+			)
+			_static_bugs.append(bug)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -481,13 +489,19 @@ func _toggle_pause() -> void:
 		player.capture_mouse()
 
 
-func _on_dream_bugs_disturbed(_bug: StaticBug) -> void:
-	if _bugs_aggroed:
+func _on_dream_bugs_disturbed(bug: StaticBug) -> void:
+	var cid := bug.cluster_id
+	var already := false
+	for b in _static_bugs:
+		if is_instance_valid(b) and b.cluster_id == cid and b != bug and b.aggroed:
+			already = true
+			break
+	if already:
 		return
 	_bugs_aggroed = true
 	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -15.0, 1.55)
 	for b in _static_bugs:
-		if is_instance_valid(b) and not b.aggroed:
+		if is_instance_valid(b) and b.cluster_id == cid and not b.aggroed:
 			b.trigger_aggro()
 
 
@@ -499,7 +513,11 @@ func _exit_school() -> void:
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -2.0)
 	GameState.dream_return_elapsed += _dream_elapsed
-	GameState.dream_return_bugs = _dream_bug_count if _bugs_aggroed else 0
+	var following_bugs := 0
+	for b in _static_bugs:
+		if is_instance_valid(b) and not b.is_dead and b.aggroed:
+			following_bugs += 1
+	GameState.dream_return_bugs = mini(following_bugs, 5)
 	GameState.unlock_achievement("wet_explorer")
 	await get_tree().create_timer(0.45).timeout
 	get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -515,7 +533,7 @@ func _process(delta: float) -> void:
 
 	for b in _static_bugs:
 		if is_instance_valid(b) and not b.is_dead:
-			b.tick_bug(delta, player.camera)
+			b.tick_bug(delta, player.camera, player.flashlight_on)
 
 	# Drive real expanding footstep ripples on the water shader!
 	if _step_pulse < 1.0:
@@ -544,11 +562,11 @@ func _on_caught_in_school() -> void:
 	jeremy.visible = true
 	var pf := -player.transform.basis.z
 	pf.y = 0.0; pf = pf.normalized() if pf.length() > 0.01 else Vector3.FORWARD
-	jeremy.global_position = player.global_position + pf * 1.16
+	jeremy.global_position = player.global_position + pf * 1.55
 	jeremy.global_position.y = 0.0
 	jeremy.look_at(Vector3(player.global_position.x, 0.0, player.global_position.z), Vector3.UP)
-	# Eyes sit at y = 2.73m (torso 1.38 + head 1.00 + eye 0.35), NOT chest (1.92m)!
-	player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.73, 0.0), 38.0, Vector3.ZERO, false, 24.0)
+	# Frame full upper body (fedora, glowing eyes, hunched shoulders & reaching arms!)
+	player.start_death_cam(jeremy.global_position + Vector3(0.0, 2.24, 0.0), 52.0, Vector3.ZERO, false, 24.0)
 	player.add_shake(0.20)
 	AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 2.5, 0.72)
 	await get_tree().create_timer(0.65).timeout

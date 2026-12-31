@@ -17,6 +17,7 @@ var _repair_bar_fill: ColorRect
 var _clock_label: Label
 var _quota_label: Label
 var _cash_label: Label
+var _wrong_label: Label
 var _night_label: Label
 var _toast_label: Label
 var _status_banner: Label
@@ -27,6 +28,8 @@ var _danger_overlay: ColorRect
 var _bw_overlay: ColorRect
 var _bw_timer: float = 0.0
 var _static_overlay: ColorRect
+var _black_cut_overlay: ColorRect
+var _black_cut_timer: float = 0.0
 var _locker_overlay: Control
 
 var _glitch_root: Control
@@ -84,6 +87,7 @@ func _ready() -> void:
 	else:
 		_danger_overlay.color = Color(0.75, 0.75, 0.75, 0.0)
 	_static_overlay = _make_overlay(Color(0.95, 0.95, 0.98, 0.0))
+	_black_cut_overlay = _make_overlay(Color(0.0, 0.0, 0.0, 0.0))
 	_bw_overlay = _make_overlay(Color(1.0, 1.0, 1.0, 1.0))
 	if ResourceLoader.exists("res://assets/shaders/bw_glitch.gdshader"):
 		var bwm := ShaderMaterial.new()
@@ -175,8 +179,12 @@ func _ready() -> void:
 	_quota_label.add_theme_font_override("font", _slim_font)
 	_cash_label = _make_hud_label("$0", 15, UIStyle.ACCENT_BONE)
 	_cash_label.add_theme_font_override("font", _slim_font)
+	_wrong_label = _make_hud_label("", 15, Color(1.0, 0.25, 0.25))
+	_wrong_label.add_theme_font_override("font", _slim_font)
+	_wrong_label.visible = false
 	bot_row.add_child(_quota_label)
 	bot_row.add_child(_cash_label)
+	bot_row.add_child(_wrong_label)
 
 	# Sleek right-side equipped gear strip (icon + readable uppercase label!)
 	_gear_strip = VBoxContainer.new()
@@ -277,22 +285,26 @@ func refresh_gear_hud(shift_screwdriver: bool = false) -> void:
 	for c in _gear_strip.get_children():
 		c.queue_free()
 	var items: Array = []
-	if int(GameState.upgrades.get("lead_gloves", 0)) > 0:
-		items.append(["gloves", UIStyle.TEXT_PRIMARY, "GLOVES"])
-	if int(GameState.upgrades.get("heavy_straps", 0)) > 0:
-		items.append(["straps", UIStyle.TEXT_PRIMARY, "STRAPS"])
-	if int(GameState.upgrades.get("wide_beam", 0)) > 0:
-		items.append(["light", UIStyle.TEXT_PRIMARY, "LIGHT"])
-	var wl := int(GameState.upgrades.get("fast_wrench", 0))
-	if wl > 0:
-		items.append(["wrench", UIStyle.TEXT_PRIMARY, "WRENCH II" if wl >= 2 else "WRENCH I"])
-	var bl := int(GameState.upgrades.get("heavy_boots", 0))
-	if bl > 0:
-		items.append(["boots", UIStyle.TEXT_PRIMARY, "BOOTS II" if bl >= 2 else "BOOTS"])
-	if int(GameState.upgrades.get("arc_swatter", 0)) > 0:
+	# Rush Mode uses standardized built-in kit only (never reads Story buys, never shows Straps!)
+	if GameState.is_rush_mode():
 		items.append(["swatter", Color(0.42, 0.80, 1.0), "ZAPPER"])
-	if GameState.has_screwdriver or shift_screwdriver:
-		items.append(["screwdriver", UIStyle.ACCENT_SORT, "DRIVER"])
+	else:
+		if int(GameState.upgrades.get("lead_gloves", 0)) > 0:
+			items.append(["gloves", UIStyle.TEXT_PRIMARY, "GLOVES"])
+		if int(GameState.upgrades.get("heavy_straps", 0)) > 0:
+			items.append(["straps", UIStyle.TEXT_PRIMARY, "STRAPS"])
+		if int(GameState.upgrades.get("wide_beam", 0)) > 0:
+			items.append(["light", UIStyle.TEXT_PRIMARY, "LIGHT"])
+		var wl := int(GameState.upgrades.get("fast_wrench", 0))
+		if wl > 0:
+			items.append(["wrench", UIStyle.TEXT_PRIMARY, "WRENCH II" if wl >= 2 else "WRENCH I"])
+		var bl := int(GameState.upgrades.get("heavy_boots", 0))
+		if bl > 0:
+			items.append(["boots", UIStyle.TEXT_PRIMARY, "BOOTS II" if bl >= 2 else "BOOTS"])
+		if int(GameState.upgrades.get("arc_swatter", 0)) > 0:
+			items.append(["swatter", Color(0.42, 0.80, 1.0), "ZAPPER"])
+		if GameState.has_screwdriver or shift_screwdriver:
+			items.append(["screwdriver", UIStyle.ACCENT_SORT, "DRIVER"])
 
 	for it in items:
 		var slot := PanelContainer.new()
@@ -934,6 +946,12 @@ func _process(delta: float) -> void:
 	elif _bw_overlay and _bw_overlay.material is ShaderMaterial:
 		(_bw_overlay.material as ShaderMaterial).set_shader_parameter("intensity", 0.0)
 
+	if _black_cut_timer > 0.0:
+		_black_cut_timer = maxf(0.0, _black_cut_timer - delta)
+		_black_cut_overlay.color.a = 1.0
+	else:
+		_black_cut_overlay.color.a = 0.0
+
 	if _static_timer > 0.0:
 		_static_timer -= delta
 		_static_overlay.color = Color(randf_range(0.7, 1.0), randf_range(0.7, 1.0), randf_range(0.75, 1.0), clampf(_static_timer * 1.4, 0.0, 0.85))
@@ -981,7 +999,31 @@ func show_money_delta(amount: int) -> void:
 	})
 
 
-func update_stats(night_title: String, clock_str: String, sorted: int, quota: int, cash: int, quota_met: bool, exit_open: bool) -> void:
+func show_sort_delta(is_right: bool) -> void:
+	var lbl := Label.new()
+	lbl.text = "+1 RIGHT" if is_right else "+1 WRONG"
+	lbl.add_theme_font_override("font", _slim_font)
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", Color(0.0, 1.0, 0.0) if is_right else Color(1.0, 0.0, 0.0))
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.92))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var anchor_lbl := _cash_label if is_right else _wrong_label
+	var start_pos := Vector2(154, 62)
+	if is_instance_valid(anchor_lbl):
+		start_pos = anchor_lbl.global_position + Vector2(anchor_lbl.size.x + 12.0, 0.0)
+	lbl.position = start_pos
+	lbl.modulate.a = 0.0
+	add_child(lbl)
+	_money_popups.append({
+		"label": lbl,
+		"start_y": start_pos.y,
+		"age": 0.0,
+		"life": 1.35,
+	})
+
+
+func update_stats(night_title: String, clock_str: String, sorted: int, quota: int, cash: int, quota_met: bool, exit_open: bool, score_only: bool = false, wrong: int = 0) -> void:
 	_night_label.text = night_title
 	_clock_label.text = clock_str
 	if exit_open:
@@ -993,7 +1035,15 @@ func update_stats(night_title: String, clock_str: String, sorted: int, quota: in
 	else:
 		_quota_label.text = "%d / %d" % [sorted, quota]
 		_quota_label.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
-	_cash_label.text = "$%d" % cash
+	if score_only:
+		_cash_label.text = "RIGHT: %d" % sorted
+		_cash_label.add_theme_color_override("font_color", Color(0.25, 0.95, 0.35))
+		_wrong_label.text = "WRONG: %d" % wrong
+		_wrong_label.visible = true
+	else:
+		_cash_label.text = "$%d" % cash
+		_cash_label.add_theme_color_override("font_color", UIStyle.ACCENT_BONE)
+		_wrong_label.visible = false
 
 
 func show_toast(msg: String, duration: float = 3.0, _col: Color = UIStyle.TEXT_PRIMARY) -> void:
@@ -1032,6 +1082,12 @@ func trigger_static(duration: float = 0.55) -> void:
 
 func trigger_flash(alpha: float = 0.8) -> void:
 	_flash_alpha = alpha
+
+
+func trigger_blackout_cut(duration: float = 0.08) -> void:
+	_black_cut_timer = maxf(_black_cut_timer, duration)
+	if _black_cut_overlay:
+		_black_cut_overlay.color.a = 1.0
 
 
 func set_paused(paused: bool) -> void:

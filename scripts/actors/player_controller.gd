@@ -88,7 +88,7 @@ func _ready() -> void:
 
 	flashlight = SpotLight3D.new()
 	flashlight.position = Vector3(0.18, -0.1, -0.05)
-	var has_wide := int(GameState.upgrades.get("wide_beam", 0)) > 0
+	var has_wide := GameState.has_wide_beam()
 	flashlight.light_color = Color(1.0, 0.96, 0.86)
 	flashlight.light_energy = 3.4 if has_wide else 1.65
 	flashlight.spot_range = 22.0 if has_wide else 10.5
@@ -213,8 +213,10 @@ func _physics_process(delta: float) -> void:
 	var boots_lvl := GameState.get_heavy_boots_level()
 	var has_boots := boots_lvl > 0
 	var is_sprinting := (not is_crouching) and Input.is_action_pressed("sprint") and dir.length() > 0.1 and _stamina > 0.08
-	var cur_sprint := sprint_speed + (0.48 if boots_lvl >= 2 else (0.28 if boots_lvl == 1 else 0.0))
-	var speed := (2.05 if inside_vent else 2.10) if is_crouching else (cur_sprint if is_sprinting else walk_speed)
+	var rush_bonus := GameState.get_rush_speed_bonus()
+	var cur_walk := walk_speed + rush_bonus
+	var cur_sprint := sprint_speed + rush_bonus + (0.48 if boots_lvl >= 2 else (0.28 if boots_lvl == 1 else 0.0))
+	var speed := (2.05 if inside_vent else 2.10) if is_crouching else (cur_sprint if is_sprinting else cur_walk)
 	if is_sprinting:
 		var drain := 0.15 if boots_lvl >= 2 else (0.20 if boots_lvl == 1 else 0.30)
 		_stamina = maxf(0.0, _stamina - delta * drain)
@@ -288,7 +290,7 @@ func _physics_process(delta: float) -> void:
 
 	# Flashlight flicker during blackout or near monsters
 	if flashlight_on:
-		var has_wide := int(GameState.upgrades.get("wide_beam", 0)) > 0
+		var has_wide := GameState.has_wide_beam()
 		var base_energy := 3.4 if has_wide else 1.65
 		var flicker_chance := 0.015 if blackout_active else 0.0
 		flicker_chance += monster_proximity * 0.12
@@ -454,7 +456,7 @@ func _build_single_strap(strap_mat: Material, buckle_mat: Material) -> Node3D:
 func _update_support_straps(heavy: bool, flat_speed: float) -> void:
 	if not is_instance_valid(_straps_root):
 		return
-	var show_straps := heavy and int(GameState.upgrades.get("heavy_straps", 0)) > 0
+	var show_straps := heavy and not GameState.is_rush_mode() and int(GameState.upgrades.get("heavy_straps", 0)) > 0
 	_straps_root.visible = show_straps
 	if not show_straps:
 		return
