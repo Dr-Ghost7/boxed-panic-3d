@@ -8,6 +8,7 @@ var _ambience_player: AudioStreamPlayer
 var _sfx_cache: Dictionary = {}
 var _current_music_path: String = ""
 var _base_music_db: float = -4.0
+var _pause_duck_db: float = 0.0
 var _music_gain: float = 0.85
 var _music_tween: Tween
 var _amb_tween: Tween
@@ -54,7 +55,16 @@ func load_sound(path: String) -> AudioStream:
 
 
 func _target_music_db() -> float:
-	return -80.0 if _music_gain <= 0.005 else (_base_music_db + linear_to_db(_music_gain))
+	return -80.0 if _music_gain <= 0.005 else (_base_music_db + _pause_duck_db + linear_to_db(_music_gain))
+
+
+func set_pause_duck(paused: bool) -> void:
+	_pause_duck_db = -9.0 if paused else 0.0
+	if _music_tween:
+		_music_tween.kill()
+		_music_tween = null
+	if _music_player != null and _music_player.playing:
+		_music_player.volume_db = _target_music_db()
 
 
 func play_music(path: String, volume_db: float = -4.0) -> void:

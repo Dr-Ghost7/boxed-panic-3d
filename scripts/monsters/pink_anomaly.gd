@@ -159,52 +159,52 @@ func _build_visuals() -> void:
 		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_visual.add_child(fm)
 
-	# 14 fluid multi-jointed black writhing tentacles
-	for i in range(14):
-		var ang := (float(i) / 14.0) * TAU
-		var tier_y := 0.28 + float(i % 4) * 0.46
-		var rad_out := 0.44 if tier_y < 1.2 else 0.38
+	# 12 smooth organic tapered tentacles (8 overlapping rounded segments each -> curving fleshy octopus-shadow arms, NO spiky sticks!)
+	for i in range(12):
+		var ang := (float(i) / 12.0) * TAU + (0.18 if i % 2 == 1 else 0.0)
+		var tier_y := 0.30 + float(i % 3) * 0.56
+		var rad_out := 0.42 if tier_y < 1.1 else 0.36
 		var joints: Array = []
 		var parent_node: Node3D = Node3D.new()
 		parent_node.position = Vector3(cos(ang) * rad_out, tier_y, sin(ang) * rad_out)
 		parent_node.rotation = Vector3(0.0, -ang, 0.0)
 		_visual.add_child(parent_node)
-		var seg_lens := [0.34, 0.30, 0.26, 0.22, 0.18]
-		var seg_rads := [0.092, 0.074, 0.056, 0.040, 0.024]
+		var seg_lens := [0.22, 0.21, 0.20, 0.19, 0.18, 0.16, 0.14, 0.12]
+		var seg_rads := [0.118, 0.104, 0.090, 0.076, 0.062, 0.048, 0.036, 0.022]
 		for ji in range(seg_lens.size()):
 			var piv := Node3D.new()
 			if ji > 0:
-				piv.position = Vector3(0.0, seg_lens[ji - 1] * 0.86, 0.0)
+				piv.position = Vector3(0.0, seg_lens[ji - 1] * 0.72, 0.0)
 			parent_node.add_child(piv)
 			var seg := MeshInstance3D.new()
 			var cm := CapsuleMesh.new()
-			cm.radius = seg_rads[ji]; cm.height = seg_lens[ji] + seg_rads[ji] * 1.5; cm.radial_segments = 7
-			seg.mesh = cm; seg.position = Vector3(0.0, seg_lens[ji] * 0.42, 0.0)
+			cm.radius = seg_rads[ji]; cm.height = seg_lens[ji] + seg_rads[ji] * 1.9; cm.radial_segments = 10
+			seg.mesh = cm; seg.position = Vector3(0.0, seg_lens[ji] * 0.36, 0.0)
 			seg.material_override = _abyss_mat
 			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			piv.add_child(seg)
 			joints.append(piv)
 			parent_node = piv
-		_tendrils.append([joints, float(i) * 0.83, randf_range(3.6, 5.8)])
+		_tendrils.append([joints, float(i) * 0.78, randf_range(2.6, 4.1)])
 
-	# 6 stark narrow monochrome horizontal slit eyes
+	# 6 stark wide-set monochrome eyes with BIG scary readable vertical-slit pupils!
 	var sclera_mat := StandardMaterial3D.new()
 	sclera_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sclera_mat.disable_receive_shadows = true
-	sclera_mat.albedo_color = Color(0.92, 0.90, 0.85)
+	sclera_mat.albedo_color = Color(0.96, 0.94, 0.90)
 
 	var pupil_mat := StandardMaterial3D.new()
 	pupil_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pupil_mat.disable_receive_shadows = true
-	pupil_mat.albedo_color = Color(0.02, 0.02, 0.025)
+	pupil_mat.albedo_color = Color(0.95, 0.24, 0.62)
 
 	var slit_defs := [
-		[Vector3(-0.14, 2.18, 0.37), 0.20, 0.048, 0.14],
-		[Vector3(0.18, 2.04, 0.36), 0.15, 0.036, -0.18],
-		[Vector3(0.00, 1.44, 0.30), 0.28, 0.062, 0.04],
-		[Vector3(-0.20, 1.56, 0.32), 0.12, 0.032, -0.22],
-		[Vector3(0.22, 1.24, 0.32), 0.11, 0.028, 0.16],
-		[Vector3(0.02, 2.08, -0.34), 0.22, 0.044, -0.06],
+		[Vector3(-0.14, 2.20, 0.38), 0.25, 0.088, 0.12],
+		[Vector3(0.19, 2.04, 0.37), 0.20, 0.072, -0.15],
+		[Vector3(0.00, 1.44, 0.32), 0.36, 0.118, 0.03],
+		[Vector3(-0.22, 1.58, 0.33), 0.17, 0.062, -0.18],
+		[Vector3(0.24, 1.24, 0.33), 0.16, 0.056, 0.14],
+		[Vector3(0.02, 2.08, -0.35), 0.28, 0.088, -0.05],
 	]
 	for sd in slit_defs:
 		var eroot := Node3D.new()
@@ -215,24 +215,29 @@ func _build_visuals() -> void:
 		_visual.add_child(eroot)
 
 		var sc := MeshInstance3D.new()
-		var scm := BoxMesh.new(); scm.size = Vector3(sd[1], sd[2], 0.015)
-		sc.mesh = scm; sc.material_override = sclera_mat
+		var scm := SphereMesh.new(); scm.radius = 0.5; scm.height = 1.0; scm.radial_segments = 12; scm.rings = 6
+		sc.mesh = scm; sc.scale = Vector3(sd[1], sd[2], 0.03); sc.material_override = sclera_mat
 		sc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eroot.add_child(sc)
 
 		var pu := MeshInstance3D.new()
-		var pum := BoxMesh.new(); pum.size = Vector3(sd[2] * 0.65, sd[2] * 0.96, 0.022)
-		pu.mesh = pum; pu.position = Vector3(0.0, 0.0, 0.006); pu.material_override = pupil_mat
+		var pum := SphereMesh.new(); pum.radius = 0.5; pum.height = 1.0; pum.radial_segments = 10; pum.rings = 5
+		pu.mesh = pum; pu.scale = Vector3(sd[2] * 0.56, sd[2] * 0.94, 0.045)
+		pu.position = Vector3(0.0, 0.0, 0.014); pu.material_override = pupil_mat
 		pu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		eroot.add_child(pu)
 
 		_slit_eyes.append({
 			"root": eroot,
+			"base_pos": sd[0],
+			"base_rot_z": sd[3],
 			"pupil": pu,
-			"max_dart": sd[1] * 0.32,
+			"base_pu_scale": pu.scale,
+			"max_dart": sd[1] * 0.28,
 			"blink_t": 0.0,
 			"blink_cd": randf_range(0.6, 3.2),
 			"dart_t": randf_range(0.25, 1.2),
+			"glitch_t": 0.0,
 		})
 
 	# Secondary matte-abyss split mass (only visible during Vent Death-Trap pincer)
@@ -276,14 +281,14 @@ func spawn_breach(pos: Vector3, night_num: int, kind: String = "auto") -> void:
 	_phase_t = 2.8
 	hunt_elapsed = 0.0
 	hide_elapsed = 0.0
-	# Asymmetric stay time centered around ~30s: quick leave (25%), standard (50%), lingering dread (25%)
+	# Longer asymmetric stay time (34-58s) so players realize decontamination is the real answer!
 	var r := randf()
 	if r < 0.25:
-		_stay_limit = randf_range(21.0, 26.0)
+		_stay_limit = randf_range(34.0, 40.0)
 	elif r < 0.75:
-		_stay_limit = randf_range(29.0, 34.0)
+		_stay_limit = randf_range(44.0, 50.0)
 	else:
-		_stay_limit = randf_range(38.0, 44.0)
+		_stay_limit = randf_range(52.0, 58.0)
 	_patrol_idx = 0
 	_patrol_wait = 0.0
 	_patrol_seeded = false
@@ -666,27 +671,48 @@ func _animate_body(delta: float) -> void:
 		var sp: float = float(tdata[2])
 		for ji in range(joints.size()):
 			var jnode: Node3D = joints[ji]
-			var lag := ph - float(ji) * 0.96
-			var amp_z := 0.28 + float(ji) * 0.14
-			var amp_x := 0.20 + float(ji) * 0.11
-			var base_curl := 0.26 if ji == 0 else (0.14 if ji < 3 else -0.20)
+			var lag := ph - float(ji) * 0.58
+			var amp_z := 0.16 + float(ji) * 0.045
+			var amp_x := 0.12 + float(ji) * 0.038
+			var base_curl := 0.34 if ji == 0 else (0.14 if ji < 4 else -0.16)
 			jnode.rotation.z = base_curl + sin(_anim_t * sp + lag) * amp_z
-			jnode.rotation.x = cos(_anim_t * sp * 0.85 + lag * 1.15) * amp_x
+			jnode.rotation.x = cos(_anim_t * sp * 0.82 + lag * 1.1) * amp_x
 
 	for e in _slit_eyes:
 		var root: Node3D = e["root"]
 		var pu: MeshInstance3D = e["pupil"]
+		var base_pos: Vector3 = e["base_pos"]
+		var base_rz: float = float(e["base_rot_z"])
+		var base_ps: Vector3 = e["base_pu_scale"]
 		e["blink_cd"] = float(e["blink_cd"]) - delta
 		if float(e["blink_cd"]) <= 0.0:
-			e["blink_t"] = randf_range(0.08, 0.20)
-			e["blink_cd"] = randf_range(0.7, 3.6)
+			e["blink_t"] = randf_range(0.08, 0.18)
+			e["blink_cd"] = randf_range(0.7, 3.2)
 		if float(e["blink_t"]) > 0.0:
 			e["blink_t"] = float(e["blink_t"]) - delta
 			root.scale.y = 0.06
 		else:
 			root.scale.y = lerpf(root.scale.y, 1.0, delta * 18.0)
+
+		# Erratic eye glitch: micro-jitter, horizontal slice jump & pink pupil flare!
+		e["glitch_t"] = float(e["glitch_t"]) - delta
+		if float(e["glitch_t"]) <= 0.0:
+			if randf() < 0.22:
+				e["glitch_t"] = randf_range(0.05, 0.14)
+				root.position = base_pos + Vector3(randf_range(-0.075, 0.075), randf_range(-0.025, 0.025), 0.0)
+				root.rotation.z = base_rz + randf_range(-0.18, 0.18)
+				root.scale.x = randf_range(0.82, 1.28)
+				pu.scale = Vector3(base_ps.x * randf_range(0.65, 1.65), base_ps.y * randf_range(0.85, 1.25), base_ps.z)
+			else:
+				e["glitch_t"] = randf_range(0.08, 0.30)
+				root.position = base_pos
+				root.rotation.z = base_rz
+				root.scale.x = 1.0
+				pu.scale = base_ps
+
 		e["dart_t"] = float(e["dart_t"]) - delta
 		if float(e["dart_t"]) <= 0.0:
-			e["dart_t"] = randf_range(0.28, 1.35)
+			e["dart_t"] = randf_range(0.18, 0.95)
 			var md: float = float(e["max_dart"])
 			pu.position.x = randf_range(-md, md)
+			pu.position.y = randf_range(-0.008, 0.008)

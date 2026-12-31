@@ -10,8 +10,21 @@ static func build(tag_mode: String = "none") -> Dictionary:
 	var r := Node3D.new()
 
 	var cloth_mat := StandardMaterial3D.new()
-	cloth_mat.albedo_color = Color(0.62, 0.46, 0.44)  # Dusty muted rose fabric
-	cloth_mat.roughness = 0.96
+	cloth_mat.albedo_color = Color(0.76, 0.56, 0.58)  # Dusty muted rose knitted fabric
+	if ResourceLoader.exists("res://assets/textures/fabric085_color.jpg"):
+		cloth_mat.albedo_texture = load("res://assets/textures/fabric085_color.jpg")
+		if ResourceLoader.exists("res://assets/textures/fabric085_normal.jpg"):
+			cloth_mat.normal_enabled = true
+			cloth_mat.normal_scale = 0.85
+			cloth_mat.normal_texture = load("res://assets/textures/fabric085_normal.jpg")
+		if ResourceLoader.exists("res://assets/textures/fabric085_rough.jpg"):
+			cloth_mat.roughness_texture = load("res://assets/textures/fabric085_rough.jpg")
+			cloth_mat.roughness = 1.0
+		cloth_mat.uv1_triplanar = true
+		cloth_mat.uv1_world_triplanar = false
+		cloth_mat.uv1_scale = Vector3(2.1, 2.1, 2.1)
+	else:
+		cloth_mat.roughness = 0.96
 
 	var dark_stitch := StandardMaterial3D.new()
 	dark_stitch.albedo_color = Color(0.14, 0.12, 0.12)

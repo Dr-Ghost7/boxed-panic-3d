@@ -24,6 +24,8 @@ var _status_banner_timer: float = 0.0
 var _money_popups: Array[Dictionary] = []
 var _rad_overlay: ColorRect
 var _danger_overlay: ColorRect
+var _bw_overlay: ColorRect
+var _bw_timer: float = 0.0
 var _static_overlay: ColorRect
 var _locker_overlay: Control
 
@@ -82,6 +84,14 @@ func _ready() -> void:
 	else:
 		_danger_overlay.color = Color(0.75, 0.75, 0.75, 0.0)
 	_static_overlay = _make_overlay(Color(0.95, 0.95, 0.98, 0.0))
+	_bw_overlay = _make_overlay(Color(1.0, 1.0, 1.0, 1.0))
+	if ResourceLoader.exists("res://assets/shaders/bw_glitch.gdshader"):
+		var bwm := ShaderMaterial.new()
+		bwm.shader = load("res://assets/shaders/bw_glitch.gdshader")
+		bwm.set_shader_parameter("intensity", 0.0)
+		_bw_overlay.material = bwm
+	else:
+		_bw_overlay.color = Color(0.5, 0.5, 0.5, 0.0)
 
 	# Minimal crosshair dot
 	_crosshair = ColorRect.new()
@@ -276,10 +286,11 @@ func refresh_gear_hud(shift_screwdriver: bool = false) -> void:
 	var wl := int(GameState.upgrades.get("fast_wrench", 0))
 	if wl > 0:
 		items.append(["wrench", UIStyle.TEXT_PRIMARY, "WRENCH II" if wl >= 2 else "WRENCH I"])
-	if int(GameState.upgrades.get("heavy_boots", 0)) > 0:
-		items.append(["boots", UIStyle.TEXT_PRIMARY, "BOOTS"])
-	if int(GameState.upgrades.get("backup_fuse", 0)) > 0:
-		items.append(["fuse", UIStyle.TEXT_PRIMARY, "FUSE"])
+	var bl := int(GameState.upgrades.get("heavy_boots", 0))
+	if bl > 0:
+		items.append(["boots", UIStyle.TEXT_PRIMARY, "BOOTS II" if bl >= 2 else "BOOTS"])
+	if int(GameState.upgrades.get("arc_swatter", 0)) > 0:
+		items.append(["swatter", Color(0.42, 0.80, 1.0), "ZAPPER"])
 	if GameState.has_screwdriver or shift_screwdriver:
 		items.append(["screwdriver", UIStyle.ACCENT_SORT, "DRIVER"])
 
@@ -497,55 +508,97 @@ func _build_briefing_panel() -> void:
 func _build_pause_panel() -> void:
 	_pause_panel = PanelContainer.new()
 	_pause_panel.set_anchors_preset(Control.PRESET_CENTER)
-	_pause_panel.offset_left = -190
-	_pause_panel.offset_right = 190
-	_pause_panel.offset_top = -170
-	_pause_panel.offset_bottom = 170
-	_pause_panel.add_theme_stylebox_override("panel", UIStyle.panel_style(0.95, 26, 0.24))
+	_pause_panel.offset_left = -228
+	_pause_panel.offset_right = 228
+	_pause_panel.offset_top = -224
+	_pause_panel.offset_bottom = 224
+	var psb := StyleBoxFlat.new()
+	psb.bg_color = UIStyle.SORT_PANEL
+	psb.border_color = Color(0.24, 0.23, 0.21, 0.95)
+	psb.set_border_width_all(1)
+	psb.set_content_margin_all(0)
+	psb.set_corner_radius_all(0)
+	_pause_panel.add_theme_stylebox_override("panel", psb)
 	_pause_panel.visible = false
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	_pause_panel.add_child(vb)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 0)
+	_pause_panel.add_child(outer)
+
+	# Header band with 4 tilted S-O-R-T tiles + PAUSED
+	var hdr := PanelContainer.new()
+	var hsb := StyleBoxFlat.new()
+	hsb.bg_color = Color(0.095, 0.091, 0.085, 1.0)
+	hsb.border_color = Color(0.20, 0.19, 0.17, 1.0)
+	hsb.border_width_bottom = 1
+	hsb.set_content_margin_all(22)
+	hdr.add_theme_stylebox_override("panel", hsb)
+	outer.add_child(hdr)
+
+	var hvb := VBoxContainer.new()
+	hvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	hvb.add_theme_constant_override("separation", 10)
+	hdr.add_child(hvb)
+
+	var logo_cc := CenterContainer.new()
+	logo_cc.add_child(UIStyle.create_sort_logo_tiles(38.0))
+	hvb.add_child(logo_cc)
 
 	var title := Label.new()
 	title.text = "PAUSED"
 	title.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", _slim_font)
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", UIStyle.TEXT_PRIMARY)
-	vb.add_child(title)
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", Color.WHITE)
+	hvb.add_child(title)
 
-	var note := Label.new()
-	note.text = "Restarting resets this shift."
-	note.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_override("font", _body_font_or_default())
-	note.add_theme_font_size_override("font_size", 12)
-	note.add_theme_color_override("font_color", UIStyle.TEXT_MUTED)
-	vb.add_child(note)
+	# Button stack matching exact mockup hierarchy
+	var pad := MarginContainer.new()
+	pad.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pad.add_theme_constant_override("margin_left", 28)
+	pad.add_theme_constant_override("margin_right", 28)
+	pad.add_theme_constant_override("margin_top", 22)
+	pad.add_theme_constant_override("margin_bottom", 22)
+	outer.add_child(pad)
 
-	var sp := Control.new()
-	sp.custom_minimum_size = Vector2(0, 6)
-	vb.add_child(sp)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	pad.add_child(vb)
 
-	var btn_resume := _make_pause_btn("RESUME")
+	var btn_resume := Button.new(); btn_resume.text = "RESUME"
+	UIStyle.style_bone_button(btn_resume, 16, Vector2(0, 44))
 	btn_resume.pressed.connect(func(): emit_signal("resume_requested"))
 	vb.add_child(btn_resume)
 
 	var btn_settings := _make_pause_btn("SETTINGS")
+	btn_settings.custom_minimum_size = Vector2(0, 42)
 	btn_settings.pressed.connect(func():
 		_pause_panel.visible = false
 		_settings_panel.visible = true
 	)
 	vb.add_child(btn_settings)
 
-	var btn_restart := _make_pause_btn("RESTART")
+	var btn_restart := Button.new(); btn_restart.text = "RESTART"
+	UIStyle.style_crimson_button(btn_restart, 16, Vector2(0, 42))
 	btn_restart.pressed.connect(func(): emit_signal("restart_night_requested"))
 	vb.add_child(btn_restart)
 
 	var btn_menu := _make_pause_btn("MAIN MENU")
+	btn_menu.custom_minimum_size = Vector2(0, 42)
 	btn_menu.pressed.connect(func(): emit_signal("return_menu_requested"))
 	vb.add_child(btn_menu)
+
+	# Subtle red footer note
+	var foot := PanelContainer.new()
+	var fsb := StyleBoxFlat.new()
+	fsb.bg_color = Color(0.068, 0.064, 0.060, 1.0)
+	fsb.border_color = Color(0.20, 0.19, 0.17, 1.0)
+	fsb.border_width_top = 1
+	fsb.content_margin_left = 22; fsb.content_margin_right = 22
+	fsb.content_margin_top = 12; fsb.content_margin_bottom = 12
+	foot.add_theme_stylebox_override("panel", fsb)
+	foot.add_child(UIStyle.make_red_note_footer("Restarting resets this shift."))
+	outer.add_child(foot)
 
 	add_child(_pause_panel)
 
@@ -874,6 +927,13 @@ func _process(delta: float) -> void:
 		if _glitch_timer <= 0.0:
 			_glitch_active = false
 
+	if _bw_timer > 0.0:
+		_bw_timer = maxf(0.0, _bw_timer - delta)
+		if _bw_overlay and _bw_overlay.material is ShaderMaterial:
+			(_bw_overlay.material as ShaderMaterial).set_shader_parameter("intensity", clampf(_bw_timer / 0.28, 0.0, 1.0))
+	elif _bw_overlay and _bw_overlay.material is ShaderMaterial:
+		(_bw_overlay.material as ShaderMaterial).set_shader_parameter("intensity", 0.0)
+
 	if _static_timer > 0.0:
 		_static_timer -= delta
 		_static_overlay.color = Color(randf_range(0.7, 1.0), randf_range(0.7, 1.0), randf_range(0.75, 1.0), clampf(_static_timer * 1.4, 0.0, 0.85))
@@ -962,6 +1022,10 @@ func set_danger_level(ratio: float) -> void:
 		_danger_overlay.color.a = r * 0.35
 
 
+func trigger_bw_glitch(duration: float = 0.42) -> void:
+	_bw_timer = maxf(_bw_timer, duration)
+
+
 func trigger_static(duration: float = 0.55) -> void:
 	_static_timer = duration
 
@@ -972,6 +1036,7 @@ func trigger_flash(alpha: float = 0.8) -> void:
 
 func set_paused(paused: bool) -> void:
 	_pause_panel.visible = paused
+	AudioManager.set_pause_duck(paused)
 	if not paused and _settings_panel:
 		_settings_panel.visible = false
 	_crosshair.visible = not paused

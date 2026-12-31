@@ -11,7 +11,8 @@ var _shop_tab: String = "utility"
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	AudioManager.stop_ambience()
-	AudioManager.play_music(AudioManager.MENU_MUSIC, -10.0)
+	AudioManager.set_pause_duck(false)
+	AudioManager.play_music(AudioManager.MENU_MUSIC, 2.0)
 
 	var bg := ColorRect.new()
 	bg.color = Color(0.032, 0.034, 0.038)
@@ -160,7 +161,7 @@ func _ready() -> void:
 	if is_mode_run:
 		var btn_again := Button.new()
 		btn_again.text = "PLAY AGAIN" if GameState.last_shift_won else "RETRY"
-		UIStyle.style_button(btn_again, false, 15, Vector2(190, 42))
+		UIStyle.style_bone_button(btn_again, 16, Vector2(190, 42))
 		btn_again.pressed.connect(func():
 			GameState.clear_dream_snapshot()
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -169,7 +170,7 @@ func _ready() -> void:
 	elif GameState.campaign_completed and GameState.last_shift_won:
 		var btn_replay := Button.new()
 		btn_replay.text = "NEW SHIFT"
-		UIStyle.style_button(btn_replay, false, 15, Vector2(190, 42))
+		UIStyle.style_bone_button(btn_replay, 16, Vector2(190, 42))
 		btn_replay.pressed.connect(func():
 			GameState.reset_new_run()
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -178,7 +179,7 @@ func _ready() -> void:
 	else:
 		var btn_next := Button.new()
 		btn_next.text = ("NIGHT %d" % GameState.current_night) if GameState.last_shift_won else "RETRY"
-		UIStyle.style_button(btn_next, false, 15, Vector2(190, 42))
+		UIStyle.style_bone_button(btn_next, 16, Vector2(190, 42))
 		btn_next.pressed.connect(func():
 			GameState.clear_dream_snapshot()
 			get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -211,8 +212,10 @@ func _rebuild_shop() -> void:
 		c.queue_free()
 
 	var items: Array[Dictionary] = GameState.UTILITY_ITEMS if _shop_tab == "utility" else GameState.DECOR_ITEMS
+	var prefix := "U" if _shop_tab == "utility" else "D"
 	_shop_grid.columns = 3
-	for item in items:
+	for idx in range(items.size()):
+		var item := items[idx]
 		var id: String = item["id"]
 		var lvl: int = int(GameState.upgrades.get(id, 0))
 		var max_lvl: int = int(item["max_level"])
@@ -225,6 +228,7 @@ func _rebuild_shop() -> void:
 			extra_txt = ("RENAME (%s)" % pname) if pname != "" else "NAME PLUSHIE"
 			extra_cb = func():
 				UIStyle.open_plushie_name_modal(self, func(): _rebuild_shop())
+		var code := "%s-%02d" % [prefix, idx + 1]
 		var card := UIStyle.build_shop_card(item, lvl, max_lvl, cost, GameState.money >= cost, func():
 			if GameState.try_buy_upgrade(id_copy):
 				AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
@@ -232,18 +236,12 @@ func _rebuild_shop() -> void:
 				_rebuild_shop()
 				if id_copy == "desk_bobble":
 					UIStyle.open_plushie_name_modal(self, func(): _rebuild_shop())
-		, extra_txt, extra_cb)
+		, extra_txt, extra_cb, code, Vector2(236, 134))
 		_shop_grid.add_child(card)
 
 	for c in _shop_pad_slot.get_children():
 		c.queue_free()
 	if _shop_tab == "decor":
-		var pad_lvl: int = int(GameState.upgrades.get("sticky_pad", 0))
-		var pad_cost: int = GameState.get_upgrade_cost("sticky_pad")
-		var pad_bar := UIStyle.build_sticky_pad_bar(pad_lvl, pad_cost, GameState.money >= pad_cost, func():
-			if GameState.try_buy_upgrade("sticky_pad"):
-				AudioManager.play_sfx("res://assets/sfx/cash_register.wav", -5.0)
-				_update_cash_label()
-				_rebuild_shop()
-		)
+		var pad_bar := Control.new()
+		pad_bar.visible = false
 		_shop_pad_slot.add_child(pad_bar)

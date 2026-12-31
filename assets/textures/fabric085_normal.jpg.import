@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://caqagwt3wep6f"
-path="res://.godot/imported/walkway004_normal.png-f5cfb93af4ae51d7176aa9eafe927275.ctex"
+uid="uid://dycundf6dtrvs"
+path="res://.godot/imported/fabric085_normal.jpg-141efce295c7a4bec9ed4daec17d3dcf.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/walkway004_normal.png"
-dest_files=["res://.godot/imported/walkway004_normal.png-f5cfb93af4ae51d7176aa9eafe927275.ctex"]
+source_file="res://assets/textures/fabric085_normal.jpg"
+dest_files=["res://.godot/imported/fabric085_normal.jpg-141efce295c7a4bec9ed4daec17d3dcf.ctex"]
 
 [params]
 

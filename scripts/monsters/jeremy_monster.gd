@@ -597,7 +597,8 @@ func tick_jeremy(delta: float, player_pos: Vector3, player_forward: Vector3 = Ve
 		_step_timer = 0.54 if is_enraged else 0.66
 		AudioManager.play_sfx_3d("res://assets/sfx/jeremy_step.wav", global_position, get_tree().current_scene, -6.0 if is_enraged else -7.0, 22.0, 1.06 if is_enraged else 1.0)
 
-	if dist < 1.38:
+	var p_in_duct_outside := (not allow_shadow_blink) and (absf(player_pos.x) > 20.15 or player_pos.z > 8.15)
+	if not p_in_duct_outside and dist < 1.38:
 		dismiss()
 		emit_signal("touched_player")
 		return 1.0

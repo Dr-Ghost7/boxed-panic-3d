@@ -15,6 +15,10 @@ var _sub_lbl: Label
 var _btn_row: HBoxContainer
 var _t: float = 0.0
 var _done_ui: bool = false
+var _last_cut: int = 0
+var _cut_flash: float = 0.0
+var _tunnel_depth: float = 0.0
+var _ash_drift: Array[float] = []
 
 
 func _ready() -> void:
@@ -162,23 +166,23 @@ func _build_stage() -> void:
 				leg.mesh = lm; leg.position = Vector3(lx, top_y * 0.5, lz); leg.material_override = metal_mat
 				add_child(leg)
 
-		# Dark steel intake tunnel swallowing the box at z = -4.2
+		# Deeper pitch-black intake tunnel swallowing the box completely inside darkness!
 		var tunnel_back := MeshInstance3D.new()
 		var tbm := BoxMesh.new(); tbm.size = Vector3(1.88, 2.05, 0.25)
-		tunnel_back.mesh = tbm; tunnel_back.position = Vector3(0.0, 1.02, -4.65); tunnel_back.material_override = metal_mat
+		tunnel_back.mesh = tbm; tunnel_back.position = Vector3(0.0, 1.02, -5.65); tunnel_back.material_override = black_mat
 		add_child(tunnel_back)
 		for tx in [-0.82, 0.82]:
 			var tw := MeshInstance3D.new()
-			var twm := BoxMesh.new(); twm.size = Vector3(0.24, 2.05, 1.25)
-			tw.mesh = twm; tw.position = Vector3(tx, 1.02, -4.15); tw.material_override = metal_mat
+			var twm := BoxMesh.new(); twm.size = Vector3(0.24, 2.05, 2.25)
+			tw.mesh = twm; tw.position = Vector3(tx, 1.02, -4.65); tw.material_override = metal_mat
 			add_child(tw)
 		var tt := MeshInstance3D.new()
-		var ttm := BoxMesh.new(); ttm.size = Vector3(1.88, 0.28, 1.25)
-		tt.mesh = ttm; tt.position = Vector3(0.0, 1.92, -4.15); tt.material_override = metal_mat
+		var ttm := BoxMesh.new(); ttm.size = Vector3(1.88, 0.28, 2.25)
+		tt.mesh = ttm; tt.position = Vector3(0.0, 1.92, -4.65); tt.material_override = metal_mat
 		add_child(tt)
 		var mouth := MeshInstance3D.new()
-		var mm := BoxMesh.new(); mm.size = Vector3(1.40, 1.10, 0.10)
-		mouth.mesh = mm; mouth.position = Vector3(0.0, 1.32, -4.45); mouth.material_override = black_mat
+		var mm := BoxMesh.new(); mm.size = Vector3(1.40, 1.12, 0.14)
+		mouth.mesh = mm; mouth.position = Vector3(0.0, 1.32, -4.25); mouth.material_override = black_mat
 		add_child(mouth)
 
 		# Sealed calm ANM-04 Pink Box riding on top of the belt!
@@ -292,26 +296,87 @@ func _build_ui() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _cut_flash > 0.0:
+		_cut_flash = maxf(0.0, _cut_flash - delta * 4.5)
+
+	var end_fade_start := 9.8 if _choice == "sort" else 9.4
 	if _choice == "sort":
-		# Scroll conveyor belt smoothly toward the dark tunnel as the box rides away!
+		# Scroll conveyor belt continuously toward the pitch-black intake tunnel!
 		if _belt_mat:
-			_belt_mat.uv1_offset.y -= delta * 0.78
-		_box_root.position.z = lerpf(1.45, -4.60, clampf((_t - 0.35) / 4.4, 0.0, 1.0))
-		_camera.position.z = lerpf(2.85, 2.25, clampf(_t / 5.2, 0.0, 1.0))
+			_belt_mat.uv1_offset.y -= delta * 0.92
+		var travel := clampf((_t - 0.30) / 6.1, 0.0, 1.0)
+		var bz := lerpf(1.55, -5.25, travel)
+		_box_root.position.z = bz
+		# Fade box into complete darkness as it crosses the black tunnel mouth (z = -4.2) and vanishes!
+		_box_root.visible = bz > -4.62
+		var dark_p := clampf((-bz - 3.35) / 1.15, 0.0, 1.0)
+		_box_root.scale = Vector3.ONE * lerpf(1.0, 0.88, dark_p)
+		for ch in _box_root.get_children():
+			if ch is MeshInstance3D and ch.material_override is StandardMaterial3D:
+				(ch.material_override as StandardMaterial3D).albedo_color = Color(1, 1, 1).lerp(Color(0.02, 0.02, 0.03), dark_p)
+
+		# 3-shot cinematic montage!
+		var cut_idx := 0 if _t < 3.4 else (1 if _t < 6.9 else 2)
+		if cut_idx != _last_cut:
+			_last_cut = cut_idx
+			_cut_flash = 0.72
+		if cut_idx == 0:
+			# Shot 1: Side 3/4 tracking shot following the box down the Pink Belt
+			var p := clampf(_t / 3.4, 0.0, 1.0)
+			_camera.fov = 50.0
+			_camera.position = Vector3(lerpf(1.95, 1.55, p), 1.66, lerpf(2.85, 0.55, p))
+			_camera.look_at_from_position(_camera.position, Vector3(0.0, 1.06, bz - 0.35), Vector3.UP)
+		elif cut_idx == 1:
+			# Shot 2: Low belt-level shot watching the box enter total darkness and disappear!
+			var p := clampf((_t - 3.4) / 3.5, 0.0, 1.0)
+			_camera.fov = 44.0
+			_camera.position = Vector3(lerpf(-0.92, -0.42, p), 1.18, lerpf(-1.05, -2.15, p))
+			_camera.look_at_from_position(_camera.position, Vector3(0.0, 1.16, -4.35), Vector3.UP)
+		else:
+			# Shot 3: High empty pull-back as the Pink Belt keeps humming into nothing
+			var p := clampf((_t - 6.9) / 3.2, 0.0, 1.0)
+			_camera.fov = 52.0
+			_camera.position = Vector3(0.0, lerpf(2.35, 3.10, p), lerpf(1.2, 3.2, p))
+			_camera.look_at_from_position(_camera.position, Vector3(0.0, 0.92, -3.55), Vector3.UP)
 	else:
+		# Ending 2 ("ASHES"): 3-shot dying ember montage!
+		var ember_fade := 1.0 - clampf((_t - 6.2) / 3.6, 0.0, 0.78)
 		if _ember_light:
-			_ember_light.light_energy = 2.0 + sin(_t * 7.5) * 0.6 + sin(_t * 15.2) * 0.3
+			_ember_light.light_energy = (2.2 + sin(_t * 7.5) * 0.55 + sin(_t * 15.2) * 0.25) * ember_fade
 		for i in range(_ash_particles.size()):
 			var am := _ash_particles[i]
-			am.position.y += delta * (0.32 + float(i % 4) * 0.10)
+			am.position.y += delta * (0.30 + float(i % 4) * 0.11)
 			am.position.x += sin(_t * 1.8 + float(i)) * delta * 0.12
-			if am.position.y > 2.2:
-				am.position.y = 0.22
-		_camera.position.z = lerpf(3.2, 2.15, clampf(_t / 5.0, 0.0, 1.0))
+			if am.position.y > 2.4:
+				am.position.y = 0.20
 
-	if _t > 4.6:
-		_fade_rect.color.a = clampf((_t - 4.6) / 1.1, 0.0, 1.0)
-	if _t > 5.7 and not _done_ui:
+		var cut_idx := 0 if _t < 3.2 else (1 if _t < 6.4 else 2)
+		if cut_idx != _last_cut:
+			_last_cut = cut_idx
+			_cut_flash = 0.70
+		if cut_idx == 0:
+			# Shot 1: Low tight push-in on charred shell & bright embers
+			var p := clampf(_t / 3.2, 0.0, 1.0)
+			_camera.fov = 48.0
+			_camera.position = Vector3(0.0, 0.76, lerpf(2.25, 1.48, p))
+			_camera.look_at_from_position(_camera.position, Vector3(0.0, 0.26, 0.0), Vector3.UP)
+		elif cut_idx == 1:
+			# Shot 2: Slow side orbit across scorched corners & rising sparks
+			var p := clampf((_t - 3.2) / 3.2, 0.0, 1.0)
+			var ang := lerpf(0.55, 1.85, p)
+			_camera.fov = 46.0
+			_camera.position = Vector3(cos(ang) * 1.68, 0.62, sin(ang) * 1.68)
+			_camera.look_at_from_position(_camera.position, Vector3(0.0, 0.28, 0.0), Vector3.UP)
+		else:
+			# Shot 3: High overhead pull-back as embers cool into darkness
+			var p := clampf((_t - 6.4) / 3.2, 0.0, 1.0)
+			_camera.fov = 52.0
+			_camera.position = Vector3(0.0, lerpf(1.65, 2.85, p), lerpf(1.95, 3.35, p))
+			_camera.look_at_from_position(_camera.position, Vector3(0.0, 0.20, 0.0), Vector3.UP)
+
+	var end_a := clampf((_t - end_fade_start) / 1.15, 0.0, 1.0)
+	_fade_rect.color.a = maxf(_cut_flash, end_a)
+	if _t > end_fade_start + 1.15 and not _done_ui:
 		_done_ui = true
 		if _choice == "sort":
 			GameState.unlock_achievement("ending_sort")

@@ -55,12 +55,10 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Testing. I hope this thing is working...",
-					"I'm Marv, your manager down here. Welcome to S.O.R.T., Secure Operations & Retrieval Transit. Now we mostly operate upstairs, but things work below where nobody can see us.",
-					"Your shift starts at 10 PM and ends at 6 AM. Hope you are ready for this.",
-					"All you have to do is sort the boxes and put them on the right conveyor belts. Anything not listed on the rules board goes in the incinerator in the corner.",
-					"Wing-A is open for tonight; we gotta see how you handle stuff. Remember, every right box earns you money, and the wrong ones take it off your pay. If a box comes down damaged, throw it in the incinerator. If you break one yourself, that's coming out of your check, and still burn it. Do not clog the chute.",
-					"Once you meet quota, leave. Hope you have a great time!",
+					"Hello? Is this thing... yep, okay, we're on. Hey! I'm Marv. I'm your manager. Welcome to S.O.R.T., Secure Operations and Retrieval Transit, which, yeah, mouthful. So, upstairs got all the nice stuff, and here we are in the basement. Well, here you are. I've got a chair.",
+					"Anyway. Ten to six. Boxes come down, you put each one on its matching belt over in Wing A. Anything that's not on the rules board, or shows up all beat up, toss it in the incinerator.",
+					"$8 a box. Wrong belt comes out of your pay. Break one, that comes out too, and you still gotta burn it. E to place stuff and use stuff, G or right click to drop. It's taped up on the west wall.",
+					"Oh, and don't let the chute back up. Red light starts flashing, hit the shutter. Don't look up in there, just hit it. Okay! Easy night. Mostly.",
 				],
 			}
 		2:
@@ -97,9 +95,10 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Looks like you're determined about this job. What a pity. I might increase your pay from $8 to $9 a box for it.",
-					"Anyway, Wing-B is unlocked tonight, and the red line is on. Read the rules board for more info.",
-					"Oh, before I go, if you see something on the belt, do not try to pet it. It is not a friend. There are levers outside each wing. Pull them to decontaminate and clear out... whatever you see.",
+					"Heyyy, you came back! No, that's really great. I had already printed the job listing. $9 a box now, look at you.",
+					"Wing B's open, that's your red ones. They're heavy. Lift with your knees or whatever.",
+					"Shipping's been, uh, enthusiastic, so you're gonna get a lot of damaged ones. Check 'em first. Busted ones burn.",
+					"Belt jams, you put your box down and hold E on the belt. And if you hear something in the tunnels, that's... pipes. Old building. Lotta pipes.",
 				],
 			}
 		3:
@@ -137,9 +136,10 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Didn't know you would survive those creatures. But since you are here, $10 per box is your prize.",
-					"The lights keep... bugging. Hey, if a blackout happens, just flip the breaker in each wing. It'll turn the power supply back on. Use your flashlight if needed.",
-					"Also, the pink line is online now. Good luck. Oh, and under ANY circumstance, do not drop the pink-labeled box if you want to live. You won't believe it, but... there's something... alive inside.",
+					"$10 a box. Don't say I never did anything for you.",
+					"Pink line's on tonight. Those are, um, delicate. You treat 'em real nice, okay? Nicer than the others. No reason.",
+					"Power's been flaky. Lights go out, F for your flashlight, then flip the breakers in both wings. Belt spits a box back at you, no charge, just stick it back on.",
+					"That's it. That's the whole briefing. Why, did somebody say something?",
 				],
 			}
 		4:
@@ -162,7 +162,7 @@ func get_night(night_num: int) -> Dictionary:
 				"chute_enabled": true,
 				"belt_monster_enabled": true,
 				"belt_monster_interval": 40.0,
-				"lights_out_count": 1,
+				"lights_out_count": 2,
 				"jeremy_enabled": true,
 				"rush_count": 1,
 				"jam_count": 2,
@@ -178,8 +178,9 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"What? You saw a tall man inside? Why do all of you keep blabbering about a tall man in a hat? If you see something unusual, avoid it and you might live. Anyway, I am busy today.",
-					"Pay is now $11 per box. Sometimes the belts get stuck, so just hold E on them to fix them. Should work... probably. See ya!",
+					"You saw who? No. No no. There's no hat guy. Every new kid says hat guy. $11 a box, go think about that instead.",
+					"Doors are acting stupid tonight. They might shut on you for a bit. They'll open back up. Usually.",
+					"And maintenance keeps dropping things down the chute. If you find something of theirs, I don't wanna know.",
 				],
 			}
 		5:
@@ -218,8 +219,8 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"The power supply is bugged tonight, so try your best to survive.",
-					"I mean, we are paying $12 per box. You gotta stick around.",
+					"So the grid's cooked. Lights, belts, the whole thing. I've sent upstairs like six emails. They're at a retreat. $12 a box.",
+					"Night logs have been getting weird too. I stopped reading 'em. You should... I mean, do what you want with your break.",
 				],
 			}
 		6:
@@ -258,8 +259,9 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"Hey look, you are a good kid and a tough one. But tonight is unlike any other night. We are having issues in maintenance so you might feel it too.",
-					"Your pay is $14 per box.",
+					"You've outlasted the last three guys put together. I told upstairs. They asked if that meant we could pay you less. $14 a box. I fought for that.",
+					"It's bad down there tonight. More doors, more belts going backwards, and that chute's not gonna wait on you.",
+					"One more after this and you're done. Just... keep your head down, kid.",
 				],
 			}
 		_:
@@ -298,9 +300,10 @@ func get_night(night_num: int) -> Dictionary:
 				},
 				"boss_speaker": "MANAGER",
 				"boss_lines": [
-					"This is your last night in here, according to the contract.",
-					"I am not supposed to be emotional, but you really stayed. So we are paying you $16 per box now. Yeah, that's a big number.",
-					"Just... make it through, because nobody else has.",
+					"Last night. Huh. I don't have a speech for this one. Never needed one.",
+					"$16 a box. Upstairs spends more than that on a napkin, but it's yours.",
+					"If something's waiting by the exit when you're done... I'm not gonna tell you what to do with it. I've told people before.",
+					"Just walk out that door. Please. Nobody else has.",
 				],
 			}
 

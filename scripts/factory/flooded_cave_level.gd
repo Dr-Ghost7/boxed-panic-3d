@@ -11,6 +11,10 @@ var hud: GameHUD
 var is_paused: bool = false
 var _closing: bool = false
 var _splash_timer: float = 0.0
+var _dream_elapsed: float = 0.0
+var _static_bugs: Array[StaticBug] = []
+var _dream_bug_count: int = 3
+var _bugs_aggroed: bool = false
 var _step_pulse: float = 1.0
 var _water_mat: ShaderMaterial
 var _flicker_lights: Array[OmniLight3D] = []
@@ -438,6 +442,28 @@ func _spawn_entities() -> void:
 			(target as Interactable).trigger(hb)
 	)
 
+	# Spawn a hovering wasp-like cluster of 3-5 Static Bugs further down the flooded hallway!
+	# Only aggro & follow you back to the factory if you disturb them!
+	_dream_bug_count = 3 if randf() < 0.62 else (4 if randf() < 0.60 else 5)
+	_bugs_aggroed = false
+	var nest_pos := Vector3(randf_range(-1.4, 1.4), 1.95, randf_range(-18.0, -10.0))
+	for bi in range(_dream_bug_count):
+		var bug := StaticBug.new()
+		bug.endless_in_dream = true
+		bug.aggroed = false
+		bug.home_pos = nest_pos + Vector3(randf_range(-0.35, 0.35), randf_range(-0.22, 0.28), randf_range(-0.35, 0.35))
+		bug.aggro_radius = 4.6
+		add_child(bug)
+		bug.global_position = bug.home_pos
+		bug.disturbed.connect(_on_dream_bugs_disturbed)
+		bug.touched_player.connect(func(_b):
+			if not _closing:
+				hud.trigger_bw_glitch(0.36)
+				player.add_shake(0.06)
+				AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -16.0, randf_range(1.4, 1.8))
+		)
+		_static_bugs.append(bug)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not _closing and not is_paused:
@@ -455,6 +481,16 @@ func _toggle_pause() -> void:
 		player.capture_mouse()
 
 
+func _on_dream_bugs_disturbed(_bug: StaticBug) -> void:
+	if _bugs_aggroed:
+		return
+	_bugs_aggroed = true
+	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -15.0, 1.55)
+	for b in _static_bugs:
+		if is_instance_valid(b) and not b.aggroed:
+			b.trigger_aggro()
+
+
 func _exit_school() -> void:
 	if _closing:
 		return
@@ -462,6 +498,8 @@ func _exit_school() -> void:
 	player.controls_locked = true
 	AudioManager.stop_ambience()
 	AudioManager.play_sfx("res://assets/sfx/door_unlock.wav", -2.0)
+	GameState.dream_return_elapsed += _dream_elapsed
+	GameState.dream_return_bugs = _dream_bug_count if _bugs_aggroed else 0
 	GameState.unlock_achievement("wet_explorer")
 	await get_tree().create_timer(0.45).timeout
 	get_tree().change_scene_to_file("res://scenes/game_level.tscn")
@@ -470,9 +508,14 @@ func _exit_school() -> void:
 func _process(delta: float) -> void:
 	if _closing or is_paused:
 		return
+	_dream_elapsed += delta
 	var prox := jeremy.tick_jeremy(delta, player.global_position)
 	hud.set_danger_level(prox)
 	player.add_shake(prox * 0.015)
+
+	for b in _static_bugs:
+		if is_instance_valid(b) and not b.is_dead:
+			b.tick_bug(delta, player.camera)
 
 	# Drive real expanding footstep ripples on the water shader!
 	if _step_pulse < 1.0:

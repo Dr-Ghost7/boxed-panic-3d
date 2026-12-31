@@ -210,14 +210,17 @@ func _physics_process(delta: float) -> void:
 	var input_vec := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var dir := (transform.basis * Vector3(input_vec.x, 0, input_vec.y)).normalized()
 
-	var has_boots := GameState.has_heavy_boots()
+	var boots_lvl := GameState.get_heavy_boots_level()
+	var has_boots := boots_lvl > 0
 	var is_sprinting := (not is_crouching) and Input.is_action_pressed("sprint") and dir.length() > 0.1 and _stamina > 0.08
-	var cur_sprint := sprint_speed + (0.28 if has_boots else 0.0)
+	var cur_sprint := sprint_speed + (0.48 if boots_lvl >= 2 else (0.28 if boots_lvl == 1 else 0.0))
 	var speed := (2.05 if inside_vent else 2.10) if is_crouching else (cur_sprint if is_sprinting else walk_speed)
 	if is_sprinting:
-		_stamina = maxf(0.0, _stamina - delta * (0.20 if has_boots else 0.30))
+		var drain := 0.15 if boots_lvl >= 2 else (0.20 if boots_lvl == 1 else 0.30)
+		_stamina = maxf(0.0, _stamina - delta * drain)
 	else:
-		_stamina = minf(1.0, _stamina + delta * (0.42 if has_boots else 0.20))
+		var regen := 0.56 if boots_lvl >= 2 else (0.42 if boots_lvl == 1 else 0.20)
+		_stamina = minf(1.0, _stamina + delta * regen)
 
 	var heavy := held_box != null and held_box.box_type == "red"
 	if heavy:
@@ -249,7 +252,7 @@ func _physics_process(delta: float) -> void:
 		if _step_timer <= 0.0:
 			_step_timer = (0.72 if heavy else (0.50 if is_crouching else 0.58)) * (0.78 if is_sprinting else 1.0)
 			var step_sfx := "res://assets/sfx/footstep_heavy.wav" if heavy else "res://assets/sfx/footstep_concrete.wav"
-			var step_db := (-21.0 if not heavy else -16.5) - (3.0 if has_boots else 0.0) - (4.0 if is_crouching else 0.0)
+			var step_db := (-21.0 if not heavy else -16.5) - (5.5 if boots_lvl >= 2 else (3.0 if has_boots else 0.0)) - (4.0 if is_crouching else 0.0)
 			AudioManager.play_sfx(step_sfx, step_db, randf_range(0.88, 1.04))
 	else:
 		head.position.y = lerpf(head.position.y, _eye_y, delta * 10.0)

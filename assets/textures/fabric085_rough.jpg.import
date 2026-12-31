@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b3725t3edxe3d"
-path="res://.godot/imported/graffiti_part_0.png-b524e5f1fe16afbcadaebf3395bb6fd0.ctex"
+uid="uid://bo0nawvx15biv"
+path="res://.godot/imported/fabric085_rough.jpg-513381f0f213583d7337d5da49b09077.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/graffiti_part_0.png"
-dest_files=["res://.godot/imported/graffiti_part_0.png-b524e5f1fe16afbcadaebf3395bb6fd0.ctex"]
+source_file="res://assets/textures/fabric085_rough.jpg"
+dest_files=["res://.godot/imported/fabric085_rough.jpg-513381f0f213583d7337d5da49b09077.ctex"]
 
 [params]
 

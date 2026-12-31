@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b6wsy7l5psdt2"
-path="res://.godot/imported/ending_tag_torn.png-36614be17674f92b4308447c7fea5b17.ctex"
+uid="uid://ccdmkxn48rj7g"
+path="res://.godot/imported/fabric084_color.jpg-0a69b9159fc80e3f3c3e96d46392339e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/ending_tag_torn.png"
-dest_files=["res://.godot/imported/ending_tag_torn.png-36614be17674f92b4308447c7fea5b17.ctex"]
+source_file="res://assets/textures/fabric084_color.jpg"
+dest_files=["res://.godot/imported/fabric084_color.jpg-0a69b9159fc80e3f3c3e96d46392339e.ctex"]
 
 [params]
 

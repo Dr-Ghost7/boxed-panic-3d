@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dg8bcyjjm3nr6"
-path="res://.godot/imported/anomaly_eye.png-e19c3b1e55087fefbf648f01d1056e0a.ctex"
+uid="uid://bya0au54jycti"
+path="res://.godot/imported/fabric084_rough.jpg-e300a777a1bc57a0e4ca8756e579fb92.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/textures/anomaly_eye.png"
-dest_files=["res://.godot/imported/anomaly_eye.png-e19c3b1e55087fefbf648f01d1056e0a.ctex"]
+source_file="res://assets/textures/fabric084_rough.jpg"
+dest_files=["res://.godot/imported/fabric084_rough.jpg-e300a777a1bc57a0e4ca8756e579fb92.ctex"]
 
 [params]
 

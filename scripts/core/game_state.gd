@@ -42,8 +42,8 @@ var upgrades: Dictionary = {
 	"heavy_straps": 0,    # 0..1 Support Straps (faster carry with Red boxes)
 	"wide_beam": 0,       # 0..1 Brighter Flashlight (wider/stronger beam)
 	"fast_wrench": 0,     # 0..2 Faster Wrench (belt jam repair speed)
-	"heavy_boots": 0,     # 0..1 Heavy Boots (faster sprint recovery & steadier stride)
-	"backup_fuse": 0,     # 0..1 Backup Fuse (5.5s warning flicker before blackouts)
+	"heavy_boots": 0,     # 0..2 Heavy Boots (faster sprint recovery & steadier stride)
+	"arc_swatter": 0,     # 0..1 Arc Swatter (press Q to zap Static Bugs from Backrooms)
 	"desk_mug": 0,        # 0..1 Old Coffee Mug on break shelf
 	"desk_bobble": 0,     # 0..1 Stitched Plushie on break shelf (nameable!)
 	"string_lights": 0,   # 0..1 String Lights above break shelf
@@ -56,6 +56,7 @@ var plushie_name: String = ""
 var has_screwdriver: bool = false
 var vent_a_unlocked: bool = false
 var vent_b_unlocked: bool = false
+var pinned_reports: Array = []  # Array of int report IDs (1..4) pinned to the South wall bulletin board
 
 const STICKY_PAD_ITEM: Dictionary = {
 	"id": "sticky_pad",
@@ -101,14 +102,14 @@ const UTILITY_ITEMS: Array[Dictionary] = [
 		"id": "heavy_boots",
 		"name": "Heavy Boots",
 		"desc": "Faster sprint recovery & steadier stride.",
-		"costs": [135],
-		"max_level": 1,
+		"costs": [135, 225],
+		"max_level": 2,
 	},
 	{
-		"id": "backup_fuse",
-		"name": "Backup Fuse",
-		"desc": "Flickers ceiling lights 5s before blackouts.",
-		"costs": [185],
+		"id": "arc_swatter",
+		"name": "Arc Swatter",
+		"desc": "Press Q to zap Static Bugs blue.",
+		"costs": [155],
 		"max_level": 1,
 	},
 ]
@@ -149,6 +150,13 @@ const DECOR_ITEMS: Array[Dictionary] = [
 		"costs": [35],
 		"max_level": 1,
 	},
+	{
+		"id": "sticky_pad",
+		"name": "Sticky Notes",
+		"desc": "Press N near any wall to leave notes.",
+		"costs": [15],
+		"max_level": 1,
+	},
 ]
 
 # Legacy combined list helper
@@ -160,6 +168,7 @@ var last_shift_summary: Dictionary = {}
 ## Transient resume payload when returning from the Backrooms dream sequence.
 var returning_from_dream: bool = false
 var dream_return_elapsed: float = 0.0
+var dream_return_bugs: int = 0
 var dream_return_sorted: int = 0
 var dream_return_cash: int = 0
 var dream_return_penalties: int = 0
@@ -333,6 +342,17 @@ func is_achievement_unlocked(ach_id: String) -> bool:
 	return bool(achievements.get(ach_id, false))
 
 
+func reset_all_achievements() -> void:
+	# Clears all unlocked achievements AND every achievement progress counter (cakes seen, hugs, notes, shift streaks).
+	achievements.clear()
+	cakes_seen.clear()
+	plush_hugs = 0
+	notes_placed_total = 0
+	shifts_cleared_total = 0
+	clean_shifts_cleared_total = 0
+	save_game()
+
+
 func unlock_achievement(ach_id: String) -> bool:
 	# Prevent cheating achievements across modes:
 	# Relax unlocks only "zen_sorter"; Rush unlocks only "rush_clear"/"rush_speed";
@@ -405,7 +425,7 @@ func check_shop_achievements() -> void:
 			break
 	if all_util:
 		unlock_achievement("prepared")
-	var all_decor := (int(upgrades.get("sticky_pad", 0)) >= 1)
+	var all_decor := true
 	for item in DECOR_ITEMS:
 		if int(upgrades.get(str(item["id"]), 0)) < int(item["max_level"]):
 			all_decor = false
@@ -471,6 +491,7 @@ func reset_new_run() -> void:
 	has_screwdriver = false
 	vent_a_unlocked = false
 	vent_b_unlocked = false
+	pinned_reports.clear()
 	for k in upgrades.keys():
 		upgrades[k] = 0
 	clear_dream_snapshot()
@@ -594,8 +615,12 @@ func has_heavy_boots() -> bool:
 	return int(upgrades.get("heavy_boots", 0)) >= 1
 
 
-func has_backup_fuse() -> bool:
-	return int(upgrades.get("backup_fuse", 0)) >= 1
+func get_heavy_boots_level() -> int:
+	return int(upgrades.get("heavy_boots", 0))
+
+
+func has_arc_swatter() -> bool:
+	return int(upgrades.get("arc_swatter", 0)) >= 1
 
 
 func set_plushie_name(raw_name: String) -> void:
@@ -759,6 +784,7 @@ func save_game() -> void:
 		"has_screwdriver": has_screwdriver,
 		"vent_a_unlocked": vent_a_unlocked,
 		"vent_b_unlocked": vent_b_unlocked,
+		"pinned_reports": pinned_reports,
 		"vending_stock": vending_stock,
 		"candies_bought": candies_bought,
 		"player_notes": player_notes,
@@ -828,6 +854,13 @@ func load_game() -> void:
 	has_screwdriver = bool(parsed.get("has_screwdriver", false))
 	vent_a_unlocked = bool(parsed.get("vent_a_unlocked", false))
 	vent_b_unlocked = bool(parsed.get("vent_b_unlocked", false))
+	var saved_pins = parsed.get("pinned_reports", [])
+	pinned_reports.clear()
+	if typeof(saved_pins) == TYPE_ARRAY:
+		for pid in saved_pins:
+			var pi := int(pid)
+			if pi >= 1 and pi <= 4 and not pinned_reports.has(pi):
+				pinned_reports.append(pi)
 	var saved_ach = parsed.get("achievements", {})
 	if typeof(saved_ach) == TYPE_DICTIONARY:
 		achievements = saved_ach.duplicate(true)

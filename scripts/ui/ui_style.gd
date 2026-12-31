@@ -17,8 +17,13 @@ const BORDER_HAIRLINE := Color(0.90, 0.88, 0.83, 0.18)
 const BORDER_PANEL := Color(0.90, 0.88, 0.83, 0.24)
 const BORDER_HOVER := Color(0.92, 0.91, 0.87, 0.92)
 
-const ACCENT_SORT := Color(0.78, 0.22, 0.20)   # S.O.R.T. logo oxblood crimson (#c73833)
-const ACCENT_BONE := Color(0.812, 0.773, 0.678) # S.O.R.T. logo parchment bone (#cfc5ad)
+const ACCENT_SORT := Color(0.56, 0.067, 0.082)   # S.O.R.T. logo crimson (#8f1115)
+const ACCENT_BONE := Color(0.867, 0.835, 0.753)  # S.O.R.T. logo parchment bone (#ddd5c0)
+const SORT_SLATE := Color(0.149, 0.157, 0.169)   # S.O.R.T. muted slate (#26282b)
+const SORT_RUST := Color(0.30, 0.086, 0.063)     # S.O.R.T. dark rust (#4d1610)
+const SORT_INK := Color(0.067, 0.063, 0.055)     # Deep label ink (#11100e)
+const SORT_PANEL := Color(0.063, 0.059, 0.055, 0.98)
+const SORT_RED_NOTE := Color(0.86, 0.24, 0.22)
 
 static var _cached_slim: Font
 static var _cached_body: Font
@@ -150,38 +155,186 @@ static func hairline_divider(alpha: float = 0.14) -> ColorRect:
 	return line
 
 
+class SmoothTileCard extends Control:
+	var bg_color: Color = Color.WHITE
+	var card_size: Vector2 = Vector2(40, 40)
+	var rot_deg: float = 0.0
+	var redact_pos: Vector2 = Vector2.ZERO
+	var redact_size: Vector2 = Vector2.ZERO
+
+	func _rotate_rect_pts(cx: Vector2, half: Vector2, rad: float) -> PackedVector2Array:
+		var c := cos(rad)
+		var s := sin(rad)
+		var local := [
+			Vector2(-half.x, -half.y),
+			Vector2(half.x, -half.y),
+			Vector2(half.x, half.y),
+			Vector2(-half.x, half.y),
+		]
+		var out := PackedVector2Array()
+		for p in local:
+			out.append(cx + Vector2(p.x * c - p.y * s, p.x * s + p.y * c))
+		return out
+
+	func _draw_aa_poly(pts: PackedVector2Array, col: Color, aa_w: float = 1.6) -> void:
+		draw_colored_polygon(pts, col)
+		var closed := PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]])
+		draw_polyline(closed, col, aa_w, true)
+
+	func _draw() -> void:
+		var rad := deg_to_rad(rot_deg)
+		var center := size * 0.5
+		var half := card_size * 0.5
+		_draw_aa_poly(_rotate_rect_pts(center, half, rad), bg_color, 1.5)
+		if redact_size.x > 0.0 and redact_size.y > 0.0:
+			var c := cos(rad)
+			var s := sin(rad)
+			var r_local := (redact_pos + redact_size * 0.5) - half
+			var r_center := center + Vector2(r_local.x * c - r_local.y * s, r_local.x * s + r_local.y * c)
+			_draw_aa_poly(_rotate_rect_pts(r_center, redact_size * 0.5, rad), Color(0.03, 0.03, 0.03), 1.2)
+
+
+static func create_sort_logo_tiles(tile_sz: float = 42.0, straight: bool = false) -> Control:
+	# 4 S-O-R-T shipping-label tiles with black redaction bars and anti-aliased rotated edges.
+	var step := tile_sz * (1.14 if straight else 1.07)
+	var pad := ceilf(tile_sz * 0.14) + 2.0
+	var total_w := tile_sz + step * 3.0 + pad * 2.0
+	var total_h := tile_sz + pad * 2.0
+	var wrap := Control.new()
+	wrap.custom_minimum_size = Vector2(total_w, total_h)
+	wrap.size = Vector2(total_w, total_h)
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var defs := [
+		["S", ACCENT_SORT, Color.WHITE, 0.0 if straight else -3.5, 0.0],
+		["O", ACCENT_BONE, SORT_INK, 0.0 if straight else 4.5, 1.0],
+		["R", SORT_SLATE, Color.WHITE, 0.0 if straight else -2.0, 2.0],
+		["T", SORT_RUST, Color.WHITE, 0.0 if straight else 5.5, 3.0],
+	]
+	for d in defs:
+		var ang := float(d[3])
+		var tile := SmoothTileCard.new()
+		tile.bg_color = d[1]
+		tile.card_size = Vector2(tile_sz, tile_sz)
+		tile.rot_deg = ang
+		tile.redact_pos = Vector2(tile_sz * 0.12, tile_sz * 0.12)
+		tile.redact_size = Vector2(tile_sz * 0.36, maxf(2.0, tile_sz * 0.09))
+		tile.size = Vector2(tile_sz + pad * 2.0, tile_sz + pad * 2.0)
+		tile.position = Vector2(float(d[4]) * step, 0.0)
+		tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+		var lbl := Label.new()
+		lbl.text = d[0]
+		lbl.size = Vector2(tile_sz, tile_sz)
+		lbl.position = Vector2(pad, pad + tile_sz * 0.05)
+		lbl.pivot_offset = Vector2(tile_sz * 0.5, tile_sz * 0.5 - tile_sz * 0.05)
+		lbl.rotation_degrees = ang
+		lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+		lbl.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		lbl.add_theme_font_override("font", slim_font())
+		lbl.add_theme_font_size_override("font_size", int(tile_sz * 0.68))
+		lbl.add_theme_color_override("font_color", d[2])
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(lbl)
+		wrap.add_child(tile)
+	return wrap
+
+
+static func style_bone_button(b: Button, font_size: int = 16, min_size: Vector2 = Vector2.ZERO) -> void:
+	style_button(b, false, font_size, min_size)
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = ACCENT_BONE
+	norm.border_color = ACCENT_BONE
+	norm.set_border_width_all(1)
+	norm.content_margin_left = 14; norm.content_margin_right = 14
+	norm.content_margin_top = 8; norm.content_margin_bottom = 8
+	norm.set_corner_radius_all(0)
+	b.add_theme_stylebox_override("normal", norm)
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.95, 0.92, 0.85)
+	b.add_theme_stylebox_override("hover", hov)
+	var prs := norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color(0.76, 0.72, 0.63)
+	b.add_theme_stylebox_override("pressed", prs)
+	b.add_theme_color_override("font_color", SORT_INK)
+	b.add_theme_color_override("font_hover_color", SORT_INK)
+	b.add_theme_color_override("font_pressed_color", SORT_INK)
+	b.add_theme_color_override("font_focus_color", SORT_INK)
+
+
+static func style_crimson_button(b: Button, font_size: int = 16, min_size: Vector2 = Vector2.ZERO) -> void:
+	style_button(b, false, font_size, min_size)
+	var norm := StyleBoxFlat.new()
+	norm.bg_color = ACCENT_SORT
+	norm.border_color = Color(0.72, 0.14, 0.16)
+	norm.set_border_width_all(1)
+	norm.content_margin_left = 14; norm.content_margin_right = 14
+	norm.content_margin_top = 8; norm.content_margin_bottom = 8
+	norm.set_corner_radius_all(0)
+	b.add_theme_stylebox_override("normal", norm)
+	var hov := norm.duplicate() as StyleBoxFlat
+	hov.bg_color = Color(0.68, 0.10, 0.12)
+	b.add_theme_stylebox_override("hover", hov)
+	var prs := norm.duplicate() as StyleBoxFlat
+	prs.bg_color = Color(0.42, 0.05, 0.06)
+	b.add_theme_stylebox_override("pressed", prs)
+	b.add_theme_color_override("font_color", Color.WHITE)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_pressed_color", Color.WHITE)
+	b.add_theme_color_override("font_focus_color", Color.WHITE)
+
+
+static func make_red_note_footer(note_text: String) -> HBoxContainer:
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sq := ColorRect.new()
+	sq.color = ACCENT_SORT
+	sq.custom_minimum_size = Vector2(9, 9)
+	sq.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hb.add_child(sq)
+	var lbl := Label.new()
+	lbl.text = note_text
+	lbl.add_theme_font_override("font", mono_font())
+	lbl.add_theme_font_size_override("font_size", 16)
+	lbl.add_theme_color_override("font_color", SORT_RED_NOTE)
+	hb.add_child(lbl)
+	return hb
+
+
 static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 4)
+	row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	row.add_theme_constant_override("separation", 2)
 	for pair in [["utility", "UTILITY"], ["decor", "DECOR"]]:
 		var key: String = pair[0]
 		var label_txt: String = pair[1]
 		var is_active := (key == active_tab)
 		var b := Button.new()
 		b.text = label_txt
-		style_button(b, false, 15, Vector2(160, 34))
+		style_button(b, false, 15, Vector2(146, 36))
 		if is_active:
 			var act := StyleBoxFlat.new()
-			act.bg_color = Color(0.88, 0.84, 0.76, 0.96)
-			act.set_border_width_all(1)
-			act.border_color = ACCENT_SORT
+			act.bg_color = ACCENT_BONE
+			act.set_border_width_all(0)
 			act.content_margin_left = 14; act.content_margin_right = 14
 			act.content_margin_top = 6; act.content_margin_bottom = 6
-			act.set_corner_radius_all(4)
+			act.set_corner_radius_all(0)
 			b.add_theme_stylebox_override("normal", act)
-			b.add_theme_color_override("font_color", TEXT_DARK)
-			b.add_theme_color_override("font_focus_color", TEXT_DARK)
+			b.add_theme_stylebox_override("hover", act)
+			b.add_theme_color_override("font_color", SORT_INK)
+			b.add_theme_color_override("font_hover_color", SORT_INK)
+			b.add_theme_color_override("font_focus_color", SORT_INK)
 		else:
 			var inact := StyleBoxFlat.new()
-			inact.bg_color = Color(0.08, 0.078, 0.074, 0.55)
-			inact.set_border_width_all(1)
-			inact.border_color = Color(0.86, 0.82, 0.74, 0.20)
+			inact.bg_color = SORT_SLATE
+			inact.set_border_width_all(0)
 			inact.content_margin_left = 14; inact.content_margin_right = 14
 			inact.content_margin_top = 6; inact.content_margin_bottom = 6
-			inact.set_corner_radius_all(4)
+			inact.set_corner_radius_all(0)
 			b.add_theme_stylebox_override("normal", inact)
-			b.add_theme_color_override("font_color", TEXT_MUTED)
+			b.add_theme_color_override("font_color", Color(0.62, 0.61, 0.58))
 		var k_copy := key
 		b.pressed.connect(func():
 			if on_select.is_valid():
@@ -191,77 +344,141 @@ static func build_shop_tabs(active_tab: String, on_select: Callable) -> HBoxCont
 	return row
 
 
-static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int, can_afford: bool, on_buy: Callable, extra_action_text: String = "", on_extra: Callable = Callable()) -> PanelContainer:
+static func build_shop_card(item: Dictionary, lvl: int, max_lvl: int, cost: int, can_afford: bool, on_buy: Callable, extra_action_text: String = "", on_extra: Callable = Callable(), code_label: String = "", card_size: Vector2 = Vector2(252, 168)) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.custom_minimum_size = Vector2(236, 110)
+	pc.custom_minimum_size = card_size
 	var is_owned := (cost < 0)
-	# Clean uniform 4-sided shop card (matches normal button style)
+	var is_compact := card_size.y < 150.0
 	var psb := StyleBoxFlat.new()
-	psb.bg_color = Color(0.070, 0.068, 0.064, 0.90) if is_owned else Color(0.098, 0.095, 0.088, 0.96)
-	psb.set_border_width_all(1)
-	psb.border_color = Color(0.32, 0.31, 0.28, 0.45) if is_owned else (ACCENT_SORT if can_afford else Color(0.55, 0.53, 0.48, 0.32))
-	psb.set_content_margin_all(12)
-	psb.set_corner_radius_all(4)
+	if is_owned:
+		psb.bg_color = Color(0.082, 0.079, 0.075, 0.96)
+		psb.border_color = Color(0.32, 0.31, 0.28, 0.65)
+		psb.set_border_width_all(1)
+	else:
+		psb.bg_color = ACCENT_BONE
+		psb.border_color = Color(0.68, 0.64, 0.56, 0.45)
+		psb.set_border_width_all(1)
+	psb.content_margin_left = 12 if is_compact else 16
+	psb.content_margin_right = 12 if is_compact else 16
+	psb.content_margin_top = 10 if is_compact else 14
+	psb.content_margin_bottom = 10 if is_compact else 14
+	psb.set_corner_radius_all(0)
 	pc.add_theme_stylebox_override("panel", psb)
 
 	var ivb := VBoxContainer.new()
-	ivb.add_theme_constant_override("separation", 5)
+	ivb.add_theme_constant_override("separation", 4 if is_compact else 6)
 	pc.add_child(ivb)
 
-	# Header: Item title (left) + raw monospace level mark [1/2] (right)
-	var hdr := HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 6)
-	ivb.add_child(hdr)
+	# Top row: black redaction bar (left) + monospace item code U-01 / LVL (right)
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 8)
+	ivb.add_child(top_bar)
 
+	var redact := ColorRect.new()
+	redact.color = Color(0.05, 0.05, 0.05) if not is_owned else Color(0.03, 0.03, 0.03)
+	redact.custom_minimum_size = Vector2(54, 11)
+	redact.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_bar.add_child(redact)
+
+	var sp_top := Control.new()
+	sp_top.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_bar.add_child(sp_top)
+
+	var meta_txt := code_label
+	if max_lvl > 1:
+		meta_txt = ("%s  LVL %d / %d" % [code_label, lvl, max_lvl]) if code_label != "" else ("LVL %d / %d" % [lvl, max_lvl])
+	if meta_txt != "":
+		var code_lbl := Label.new()
+		code_lbl.text = meta_txt
+		code_lbl.add_theme_font_override("font", mono_font())
+		code_lbl.add_theme_font_size_override("font_size", 15)
+		code_lbl.add_theme_color_override("font_color", Color(0.55, 0.53, 0.49) if is_owned else Color(0.28, 0.25, 0.22))
+		top_bar.add_child(code_lbl)
+
+	# Bold item name
 	var nm := Label.new()
 	nm.text = str(item["name"]).to_upper()
-	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.add_theme_font_override("font", slim_font())
-	nm.add_theme_font_size_override("font_size", 16)
-	nm.add_theme_color_override("font_color", TEXT_MUTED if is_owned else TEXT_PRIMARY)
-	hdr.add_child(nm)
+	nm.add_theme_font_size_override("font_size", 21)
+	nm.add_theme_color_override("font_color", Color(0.56, 0.54, 0.50) if is_owned else SORT_INK)
+	ivb.add_child(nm)
 
-	if max_lvl > 1:
-		var lv := Label.new()
-		lv.text = "[%d/%d]" % [lvl, max_lvl]
-		lv.add_theme_font_override("font", mono_font())
-		lv.add_theme_font_size_override("font_size", 18)
-		lv.add_theme_color_override("font_color", ACCENT_BONE if lvl > 0 else TEXT_MUTED)
-		hdr.add_child(lv)
-
-	# Short description
+	# Monospace description
 	var ds := Label.new()
 	ds.text = str(item["desc"])
 	ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ds.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ds.add_theme_font_override("font", body_font())
-	ds.add_theme_font_size_override("font_size", 12)
-	ds.add_theme_color_override("font_color", Color(0.45, 0.44, 0.40) if is_owned else Color(0.66, 0.64, 0.59))
+	ds.add_theme_font_override("font", mono_font())
+	ds.add_theme_font_size_override("font_size", 16)
+	ds.add_theme_color_override("font_color", Color(0.42, 0.41, 0.38) if is_owned else Color(0.22, 0.20, 0.17))
 	ivb.add_child(ds)
 
 	if is_owned:
+		var bot := HBoxContainer.new()
+		bot.alignment = BoxContainer.ALIGNMENT_END
+		bot.add_theme_constant_override("separation", 10)
+		ivb.add_child(bot)
 		if extra_action_text != "" and on_extra.is_valid():
 			var ebtn := Button.new()
 			ebtn.text = extra_action_text
+			ebtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			style_button(ebtn, false, 13, Vector2(0, 30))
 			ebtn.pressed.connect(on_extra)
-			ivb.add_child(ebtn)
-		else:
-			var owned_lbl := Label.new()
-			owned_lbl.text = "ACQUIRED"
-			owned_lbl.horizontal_alignment = HorizontalAlignment.HORIZONTAL_ALIGNMENT_RIGHT
-			owned_lbl.custom_minimum_size = Vector2(0, 28)
-			owned_lbl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
-			owned_lbl.add_theme_font_override("font", mono_font())
-			owned_lbl.add_theme_font_size_override("font_size", 19)
-			owned_lbl.add_theme_color_override("font_color", Color(0.46, 0.44, 0.40))
-			ivb.add_child(owned_lbl)
+			bot.add_child(ebtn)
+		var stamp_wrap := Control.new()
+		stamp_wrap.custom_minimum_size = Vector2(96, 34)
+		var stamp := PanelContainer.new()
+		stamp.position = Vector2(4, 0)
+		stamp.rotation_degrees = -6.0
+		stamp.pivot_offset = Vector2(44, 15)
+		var ssb := StyleBoxFlat.new()
+		ssb.bg_color = Color(0, 0, 0, 0)
+		ssb.border_color = Color(0.84, 0.32, 0.30, 0.86)
+		ssb.set_border_width_all(2)
+		ssb.content_margin_left = 10; ssb.content_margin_right = 10
+		ssb.content_margin_top = 2; ssb.content_margin_bottom = 2
+		stamp.add_theme_stylebox_override("panel", ssb)
+		var st_lbl := Label.new()
+		st_lbl.text = "ISSUED"
+		st_lbl.add_theme_font_override("font", slim_font())
+		st_lbl.add_theme_font_size_override("font_size", 18)
+		st_lbl.add_theme_color_override("font_color", Color(0.84, 0.32, 0.30, 0.90))
+		stamp.add_child(st_lbl)
+		stamp_wrap.add_child(stamp)
+		bot.add_child(stamp_wrap)
 	else:
 		var btn := Button.new()
-		btn.text = "BUY   $%d" % cost
 		btn.disabled = not can_afford
-		style_button(btn, false, 16, Vector2(0, 30))
-		btn.add_theme_font_override("font", mono_font())
+		btn.custom_minimum_size = Vector2(0, 38)
+		style_crimson_button(btn, 16, Vector2(0, 38))
+		if not can_afford:
+			var dsb := StyleBoxFlat.new()
+			dsb.bg_color = Color(0.28, 0.26, 0.23, 0.55)
+			dsb.set_corner_radius_all(0)
+			btn.add_theme_stylebox_override("disabled", dsb)
+			btn.add_theme_color_override("font_disabled_color", Color(0.55, 0.52, 0.48))
+		var brow := HBoxContainer.new()
+		brow.set_anchors_preset(Control.PRESET_FULL_RECT)
+		brow.offset_left = 14; brow.offset_right = -14
+		brow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.add_child(brow)
+		var bl := Label.new()
+		bl.text = "BUY"
+		bl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bl.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+		bl.add_theme_font_override("font", slim_font())
+		bl.add_theme_font_size_override("font_size", 17)
+		bl.add_theme_color_override("font_color", Color.WHITE if can_afford else Color(0.55, 0.52, 0.48))
+		bl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brow.add_child(bl)
+		var pr := Label.new()
+		pr.text = "$%d" % cost
+		pr.vertical_alignment = VerticalAlignment.VERTICAL_ALIGNMENT_CENTER
+		pr.add_theme_font_override("font", mono_font())
+		pr.add_theme_font_size_override("font_size", 22)
+		pr.add_theme_color_override("font_color", Color.WHITE if can_afford else Color(0.55, 0.52, 0.48))
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		brow.add_child(pr)
 		if on_buy.is_valid():
 			btn.pressed.connect(on_buy)
 		ivb.add_child(btn)
@@ -428,6 +645,12 @@ class GearIcon extends Control:
 					Vector2(w*0.26, h*0.20),
 				])
 				draw_polyline(pts, c, 2.2)
+			"swatter":
+				# Electric bug zapper tennis-racket silhouette
+				draw_line(Vector2(w*0.22, h*0.84), Vector2(w*0.46, h*0.60), c, 3.2)
+				draw_arc(Vector2(w*0.64, h*0.38), w*0.24, 0.0, TAU, 16, c, 2.0)
+				draw_line(Vector2(w*0.48, h*0.38), Vector2(w*0.80, h*0.38), c, 1.0)
+				draw_line(Vector2(w*0.64, h*0.20), Vector2(w*0.64, h*0.56), c, 1.0)
 			"fuse":
 				# Cartridge fuse body + end caps + glowing filament zigzag
 				draw_rect(Rect2(w*0.18, h*0.32, w*0.16, h*0.36), c, true)
@@ -457,7 +680,7 @@ static func create_gear_icon(kind: String, sz: float, col: Color) -> Control:
 	return g
 
 
-static func open_achievements_modal(parent: Node) -> void:
+static func open_achievements_modal(parent: Node, on_changed: Callable = Callable()) -> void:
 	var backdrop := ColorRect.new()
 	backdrop.color = Color(0.01, 0.01, 0.014, 0.80)
 	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -608,12 +831,29 @@ static func open_achievements_modal(parent: Node) -> void:
 		st.add_theme_color_override("font_color", ACCENT_BONE if unlocked else Color(0.36, 0.36, 0.36))
 		rhb.add_child(st)
 
+	var btn_row := HBoxContainer.new()
+	btn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	btn_row.add_theme_constant_override("separation", 12)
+	vb.add_child(btn_row)
+
+	var reset_btn := Button.new()
+	reset_btn.text = "RESET ALL"
+	style_crimson_button(reset_btn, 14, Vector2(150, 38))
+	reset_btn.pressed.connect(func():
+		GameState.reset_all_achievements()
+		if on_changed.is_valid():
+			on_changed.call()
+		panel.queue_free()
+		backdrop.queue_free()
+		open_achievements_modal(parent, on_changed)
+	)
+	btn_row.add_child(reset_btn)
+
 	var close_btn := Button.new()
 	close_btn.text = "CLOSE"
-	style_button(close_btn, false, 15, Vector2(180, 38))
-	close_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	style_button(close_btn, false, 15, Vector2(150, 38))
 	close_btn.pressed.connect(close_fn)
-	vb.add_child(close_btn)
+	btn_row.add_child(close_btn)
 
 
 static func build_sticky_pad_bar(lvl: int, cost: int, can_afford: bool, on_buy: Callable) -> PanelContainer:

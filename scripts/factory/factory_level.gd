@@ -36,6 +36,13 @@ var _peek_loud: bool = false
 var _peek_t: float = 0.0
 var _peek_scared: bool = false
 var _peek_closed_sfx: bool = false
+var _static_bugs: Array = []
+var _bug_drops_left: int = 0
+var _swatter_root: Node3D
+var _swatter_equipped: bool = false
+var _swatter_swing_t: float = 0.0
+var _swatter_arc_light: OmniLight3D
+var _swatter_arc_mesh: MeshInstance3D
 var _in_locker_id: String = ""
 var _locker_data: Dictionary = {}
 var _hub_base_cols: Array[Color] = []
@@ -88,6 +95,12 @@ var _unscrew_tick_timer: float = 0.0
 var _screwdriver_spawned: bool = false
 var _shift_got_screwdriver: bool = false
 var _report_spawned_this_night: bool = false
+var _held_report: Dictionary = {}
+var _held_report_mesh: MeshInstance3D
+var _board_pins_root: Node3D
+var _report_pin_hint_shown: bool = false
+var _peek_target_wing: String = ""
+var _peek_restore_lock: bool = false
 var _shift_vent_a: bool = false
 var _shift_vent_b: bool = false
 var _last_vent_entry: String = ""
@@ -1344,10 +1357,11 @@ func _build_vent_system() -> void:
 	add_child(scrap_logo)
 
 	# Crucial hidden Report #4 tucked on the vent floor near the torn S.O.R.T. logo scrap!
-	_spawn_report_paper(
-		Vector3(0.85, 0.025, 9.32),
-		0.32,
-		"to whoever got the screws out",
+	if not GameState.pinned_reports.has(4):
+		_spawn_report_paper(
+			Vector3(0.85, 0.025, 9.32),
+			0.32,
+			"to whoever got the screws out",
 		"hiding from hat guy? good. keep using this.\n\nNOT for the pink one. If it opens on you, stay OUT of here. It splits into TWO. it knows there's two ends. get in a locker, flashlight off. It'll stare through the slats forever. Don't move.\n\nlast thing. night 7, if there's a quiet one by the exit, don't ship it. don't burn it. take it with you. I think it's scared of this place too.",
 		true,
 		false
@@ -1683,9 +1697,12 @@ func _update_vents(delta: float) -> void:
 
 func _spawn_screwdriver_pickup() -> void:
 	_screwdriver_spawned = true
+	# Clear front-right chute apron resting directly on y=0.84 surface with warm glint so boxes never overlap or bury it!
+	var spawn_pos := Vector3(0.82, 0.875, -4.32)
 	var root := Node3D.new()
-	root.position = chute_slot_positions[1] + Vector3(0.0, -0.22, 0.28)
-	root.rotation = Vector3(0.0, 0.65, PI * 0.5)
+	root.position = spawn_pos
+	root.rotation = Vector3(0.0, 0.72, PI * 0.5)
+	root.scale = Vector3.ONE * 1.28
 	add_child(root)
 
 	var handle := MeshInstance3D.new()
@@ -1693,8 +1710,8 @@ func _spawn_screwdriver_pickup() -> void:
 	hm.top_radius = 0.026; hm.bottom_radius = 0.022; hm.height = 0.16
 	handle.mesh = hm
 	var hmat := StandardMaterial3D.new()
-	hmat.albedo_color = Color(0.84, 0.28, 0.14)
-	hmat.roughness = 0.42
+	hmat.albedo_color = Color(0.92, 0.30, 0.14)
+	hmat.roughness = 0.38
 	handle.material_override = hmat
 	root.add_child(handle)
 
@@ -1704,14 +1721,21 @@ func _spawn_screwdriver_pickup() -> void:
 	shaft.mesh = shm
 	shaft.position = Vector3(0.0, 0.18, 0.0)
 	var smat := StandardMaterial3D.new()
-	smat.albedo_color = Color(0.76, 0.78, 0.80)
-	smat.metallic = 0.82; smat.roughness = 0.28
+	smat.albedo_color = Color(0.86, 0.88, 0.90)
+	smat.metallic = 0.88; smat.roughness = 0.22
 	shaft.material_override = smat
 	root.add_child(shaft)
 
+	var glint := OmniLight3D.new()
+	glint.position = spawn_pos + Vector3(0.0, 0.28, 0.05)
+	glint.light_color = Color(1.0, 0.82, 0.48)
+	glint.light_energy = 0.65
+	glint.omni_range = 1.65
+	add_child(glint)
+
 	var sd_inter := Interactable.new()
-	sd_inter.setup("screwdriver", Vector3(0.55, 0.45, 0.55))
-	sd_inter.position = chute_slot_positions[1] + Vector3(0.0, -0.18, 0.28)
+	sd_inter.setup("screwdriver", Vector3(0.65, 0.55, 0.65))
+	sd_inter.position = spawn_pos + Vector3(0.0, 0.06, 0.0)
 	sd_inter.prompt_empty = "[E / LMB] Pick up [Screwdriver]"
 	sd_inter.used.connect(func(_i, _hb):
 		_shift_got_screwdriver = true
@@ -1719,14 +1743,18 @@ func _spawn_screwdriver_pickup() -> void:
 		hud.show_toast("Screwdriver added to gear.", 2.6)
 		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -4.0, 1.35)
 		root.queue_free()
+		glint.queue_free()
 		sd_inter.queue_free()
 	)
 	add_child(sd_inter)
-	AudioManager.play_sfx_3d("res://assets/sfx/screw_turn.wav", chute_slot_positions[1], self, -3.0, 18.0, 0.82)
+	AudioManager.play_sfx_3d("res://assets/sfx/screw_turn.wav", spawn_pos, self, -3.0, 18.0, 0.82)
 
 
 func _spawn_night_report(night_num: int) -> void:
-	var pos := chute_slot_positions[0] + Vector3(0.0, -0.22, 0.30)
+	# Clear front-left chute apron resting flat on y=0.84 surface — zero overlap with the 4 box slots (z=-4.76)!
+	var pos := Vector3(-0.78, 0.852, -4.34)
+	if GameState.pinned_reports.has(night_num - 1):
+		return
 	match night_num:
 		2:
 			_spawn_report_paper(
@@ -1752,13 +1780,42 @@ func _spawn_night_report(night_num: int) -> void:
 	AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", pos, self, -10.0, 14.0, 1.45)
 
 
-func _spawn_report_paper(world_pos: Vector3, yaw: float, header_text: String, body_text: String, handwritten: bool, pickable_glow: bool) -> void:
-	var paper := MeshInstance3D.new()
-	var pm := BoxMesh.new()
-	pm.size = Vector3(0.32, 0.008, 0.42)
-	paper.mesh = pm
-	paper.position = world_pos
-	paper.rotation.y = yaw
+func _get_report_data(report_id: int) -> Dictionary:
+	match report_id:
+		1:
+			return {
+				"header": "S.O.R.T.  |  Sub-Level 04\nSubject: Belt tunnels",
+				"body": "Quit cleaning the back of the lines after Tuesday. Something's nesting past the shutters and it bites. Pull the decon lever on that wing and wait till the hissing stops. Management says \"pests.\" Never heard one growling like that. - R.K.",
+				"handwritten": false,
+			}
+		2:
+			return {
+				"header": "S.O.R.T.  |  ANM-04 Handling\nStop asking what's inside",
+				"body": "Third new hire checked the manifest for the pink ones. There's no weight listed. Just keep it level, don't drop it, don't shake it either.\n\nWe sent one back up the chute once. It was back in an hour, scratched up. Bloodied.\n\nP.S. Had a quiet one on my shift. I think it was breathing.",
+				"handwritten": false,
+			}
+		3:
+			return {
+				"header": "INTERNAL. Keep this off the rules board.",
+				"body": "Marv says there's no tall guy in a hat. The tall guy in the hat stood outside Wing B last blackout. Those eyes never blinked.\n\nWhen lights go out, don't look at the doorway. Flip both breakers, then move.\n\nAlso maintenance dropped a screwdriver down the chute again. You find it, you keep quiet.",
+				"handwritten": false,
+			}
+		_:
+			return {
+				"header": "to whoever got the screws out",
+				"body": "hiding from hat guy? good. keep using this.\n\nNOT for the pink one. If it opens on you, stay OUT of here. It splits into TWO. it knows there's two ends. get in a locker, flashlight off. It'll stare through the slats forever. Don't move.\n\nlast thing. night 7, if there's a quiet one by the exit, don't ship it. don't burn it. take it with you. I think it's scared of this place too.",
+				"handwritten": true,
+			}
+
+
+func _infer_report_id(header_text: String) -> int:
+	if header_text.find("Belt tunnels") >= 0: return 1
+	if header_text.find("ANM-04") >= 0: return 2
+	if header_text.find("INTERNAL") >= 0: return 3
+	return 4
+
+
+func _make_report_paper_mat(pickable_glow: bool) -> StandardMaterial3D:
 	var pmat := StandardMaterial3D.new()
 	if ResourceLoader.exists("res://assets/textures/paper005_color.png"):
 		pmat.albedo_texture = load("res://assets/textures/paper005_color.png")
@@ -1773,22 +1830,160 @@ func _spawn_report_paper(world_pos: Vector3, yaw: float, header_text: String, bo
 		pmat.emission_enabled = true
 		pmat.emission = Color(0.82, 0.78, 0.68)
 		pmat.emission_energy_multiplier = 0.08
-	paper.material_override = pmat
+	return pmat
+
+
+func _spawn_report_paper(world_pos: Vector3, yaw: float, header_text: String, body_text: String, handwritten: bool, pickable_glow: bool) -> void:
+	var rid := _infer_report_id(header_text)
+	var paper := MeshInstance3D.new()
+	var pm := BoxMesh.new()
+	pm.size = Vector3(0.32, 0.008, 0.42)
+	paper.mesh = pm
+	paper.position = world_pos
+	paper.rotation.y = yaw
+	paper.material_override = _make_report_paper_mat(pickable_glow)
 	add_child(paper)
 
 	var ri := Interactable.new()
 	ri.setup("report_paper", Vector3(0.50, 0.30, 0.56))
 	ri.position = world_pos + Vector3(0.0, 0.08, 0.0)
-	ri.prompt_empty = "[E / LMB] Read Note"
+	ri.custom_prompt_fn = func(hb):
+		return "" if (hb != null or not _held_report.is_empty()) else "[E / LMB] Pick up Document"
 	var h_copy := header_text
 	var b_copy := body_text
 	var hw_copy := handwritten
-	ri.used.connect(func(_i, _hb):
+	ri.used.connect(func(inter, _hb):
+		if player.held_box != null or not _held_report.is_empty():
+			return
+		_pickup_report(rid, h_copy, b_copy, hw_copy)
+		paper.queue_free()
+		inter.queue_free()
 		player.controls_locked = true
 		player.release_mouse()
 		hud.open_report_viewer(h_copy, b_copy, hw_copy)
+		if not _report_pin_hint_shown:
+			_report_pin_hint_shown = true
+			hud.show_toast("Maybe stick this paper to the board by the incinerator.", 4.0)
 	)
 	add_child(ri)
+
+
+func _pickup_report(rid: int, header_text: String, body_text: String, handwritten: bool) -> void:
+	_held_report = {
+		"id": rid,
+		"header": header_text,
+		"body": body_text,
+		"handwritten": handwritten,
+	}
+	if _held_report_mesh == null and player and player.camera:
+		_held_report_mesh = MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.24, 0.008, 0.31)
+		_held_report_mesh.mesh = pm
+		_held_report_mesh.material_override = _make_report_paper_mat(false)
+		_held_report_mesh.position = Vector3(0.28, -0.22, -0.46)
+		_held_report_mesh.rotation = Vector3(1.18, -0.22, 0.12)
+		player.camera.add_child(_held_report_mesh)
+	if is_instance_valid(_held_report_mesh):
+		_held_report_mesh.visible = true
+	AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -7.0, 1.48)
+
+
+func _drop_held_report() -> void:
+	if _held_report.is_empty():
+		return
+	var r := _held_report.duplicate()
+	_held_report.clear()
+	if is_instance_valid(_held_report_mesh):
+		_held_report_mesh.visible = false
+	var fwd := -player.transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+	var dpos := Vector3(player.global_position.x + fwd.x * 0.85, 0.025, player.global_position.z + fwd.z * 0.85)
+	_spawn_report_paper(dpos, player.rotation.y + randf_range(-0.25, 0.25), str(r["header"]), str(r["body"]), bool(r["handwritten"]), true)
+	AudioManager.play_sfx("res://assets/sfx/box_drop.wav", -12.0, 1.65)
+
+
+func _build_bulletin_board() -> void:
+	# Cork Bulletin Board on South wall centered cleanly between Exit Door keypad and Incinerator!
+	var board_pos := Vector3(2.44, 1.72, 5.91)
+	var wood_mat := StandardMaterial3D.new()
+	if ResourceLoader.exists("res://assets/textures/wood018_color.png"):
+		wood_mat.albedo_texture = load("res://assets/textures/wood018_color.png")
+		wood_mat.albedo_color = Color(0.42, 0.31, 0.21)
+	else:
+		wood_mat.albedo_color = Color(0.32, 0.22, 0.14)
+	wood_mat.roughness = 0.84
+
+	var cork_mat := StandardMaterial3D.new()
+	cork_mat.albedo_color = Color(0.54, 0.38, 0.24)
+	cork_mat.roughness = 0.96
+
+	_make_box_solid(board_pos, Vector3(1.52, 1.18, 0.06), wood_mat, "walls")
+	var cork := MeshInstance3D.new()
+	var cm := BoxMesh.new(); cm.size = Vector3(1.38, 1.04, 0.02)
+	cork.mesh = cm; cork.position = board_pos + Vector3(0.0, 0.0, -0.032); cork.material_override = cork_mat
+	add_child(cork)
+
+	_board_pins_root = Node3D.new()
+	add_child(_board_pins_root)
+	_rebuild_board_pins()
+
+	var bi := Interactable.new()
+	bi.setup("bulletin_board", Vector3(1.62, 1.35, 0.72))
+	bi.position = board_pos + Vector3(0.0, 0.0, -0.25)
+	bi.custom_prompt_fn = func(_hb):
+		if not _held_report.is_empty():
+			return "[E / LMB] Pin Document to Board"
+		return "[E / LMB] View Pinned Files" if not GameState.pinned_reports.is_empty() else ""
+	bi.used.connect(func(_i, _hb):
+		if not _held_report.is_empty():
+			var rid := int(_held_report["id"])
+			_held_report.clear()
+			if is_instance_valid(_held_report_mesh):
+				_held_report_mesh.visible = false
+			if not GameState.pinned_reports.has(rid):
+				GameState.pinned_reports.append(rid)
+				GameState.save_game()
+			_rebuild_board_pins()
+			AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -6.0, 1.72)
+			hud.show_toast("Pinned to the board.", 2.2)
+		elif not GameState.pinned_reports.is_empty():
+			var last_id := int(GameState.pinned_reports[GameState.pinned_reports.size() - 1])
+			var d := _get_report_data(last_id)
+			player.controls_locked = true
+			player.release_mouse()
+			hud.open_report_viewer(str(d["header"]), str(d["body"]), bool(d["handwritten"]))
+	)
+	add_child(bi)
+
+
+func _rebuild_board_pins() -> void:
+	if not is_instance_valid(_board_pins_root):
+		return
+	for c in _board_pins_root.get_children():
+		c.queue_free()
+	var slots := [
+		Vector3(1.98, 1.94, 5.862),
+		Vector3(2.44, 1.92, 5.862),
+		Vector3(2.90, 1.95, 5.862),
+		Vector3(2.44, 1.46, 5.862),
+	]
+	var pin_mat := StandardMaterial3D.new()
+	pin_mat.albedo_color = Color(0.82, 0.14, 0.14)
+	pin_mat.roughness = 0.35
+	for pid in GameState.pinned_reports:
+		var idx := clampi(int(pid) - 1, 0, slots.size() - 1)
+		var pos: Vector3 = slots[idx]
+		var sheet := MeshInstance3D.new()
+		var sm := BoxMesh.new(); sm.size = Vector3(0.32, 0.42, 0.008)
+		sheet.mesh = sm; sheet.position = pos; sheet.rotation.z = randf_range(-0.07, 0.07)
+		sheet.material_override = _make_report_paper_mat(false)
+		_board_pins_root.add_child(sheet)
+		var tack := MeshInstance3D.new()
+		var tm := SphereMesh.new(); tm.radius = 0.018; tm.height = 0.036
+		tack.mesh = tm; tack.position = pos + Vector3(0.0, 0.16, -0.012); tack.material_override = pin_mat
+		_board_pins_root.add_child(tack)
 
 
 func _build_wings_and_belts() -> void:
@@ -2239,10 +2434,25 @@ func _build_exit_and_trash() -> void:
 	var t_inter := Interactable.new()
 	t_inter.setup("trash", Vector3(1.6, 1.85, 1.25))
 	t_inter.position = Vector3(4.15, 0.98, 4.82)
-	t_inter.requires_box = true
-	t_inter.prompt_held = "[E / LMB] Burn"
-	t_inter.used.connect(func(_i, hb): _interact_trash(hb))
+	t_inter.requires_box = false
+	t_inter.custom_prompt_fn = func(hb):
+		if hb != null:
+			return "[E / LMB] Burn"
+		if not _held_report.is_empty():
+			return "[E / LMB] Burn Paper"
+		return ""
+	t_inter.used.connect(func(_i, hb):
+		if hb != null:
+			_interact_trash(hb)
+		elif not _held_report.is_empty():
+			_held_report.clear()
+			if is_instance_valid(_held_report_mesh):
+				_held_report_mesh.visible = false
+			AudioManager.play_sfx("res://assets/sfx/shutter_slam.wav", -10.0, 1.65)
+			hud.show_toast("Burned the paper.", 1.8)
+	)
 	add_child(t_inter)
+	_build_bulletin_board()
 
 
 func _build_break_shelf() -> void:
@@ -3244,7 +3454,7 @@ func _setup_events() -> void:
 
 	var lo_count: int = int(cfg.get("lights_out_count", 0))
 	for i in range(lo_count):
-		_scheduled_events.append({"id": "lights_out_%d" % i, "type": "lights_out", "at": dur * (0.34 + float(i) * 0.32)})
+		_scheduled_events.append({"id": "lights_out_%d" % i, "type": "lights_out", "at": dur * (0.26 + float(i) * 0.30)})
 
 	var rush_count: int = int(cfg.get("rush_count", 0))
 	for i in range(rush_count):
@@ -3411,34 +3621,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_N and briefing_done and not get_tree().paused:
 			_try_open_note_writer()
 			return
-		# Testing hotkey: [K] immediately triggers the Night 7 calm Finale Pink Box sequence!
-		if event.keycode == KEY_K and briefing_done and not get_tree().paused and not _finale_active:
-			_start_finale_sequence(true)
-			return
-		# Testing hotkey: [P] spawns a haunted Pink Box in arms that auto-opens into the Anomaly!
-		if event.keycode == KEY_P and briefing_done and not get_tree().paused:
-			_spawn_test_pink_breach()
-			return
-
-
-func _spawn_test_pink_breach() -> void:
-	if pink_anomaly.is_active:
-		hud.show_toast("Anomaly already active.", 1.5)
+		# Arc Swatter: [Q] after buying it in the shop
+		if briefing_done and not get_tree().paused:
+			if event.keycode == KEY_Q and GameState.has_arc_swatter():
+				_toggle_or_swing_swatter()
+				return
+	if event.is_action_pressed("drop") and not _held_report.is_empty() and briefing_done and not get_tree().paused and not _shift_closing:
+		_drop_held_report()
 		return
-	if player.held_box != null:
-		hud.show_toast("Drop held box first, then press [P].", 1.8)
-		return
-	var box := BoxItem.new()
-	add_child(box)
-	box.setup("pink", false, -1, -1, 1)
-	box.anomaly_broken.connect(_on_pink_anomaly_broken)
-	box.box_damaged.connect(_on_box_damaged_by_player)
-	active_boxes.append(box)
-	player.grab_box(box)
-	_armed_pink_box = box
-	_armed_pink_timer = 2.8
-	_armed_pink_rattle_cd = 0.05
-	hud.show_toast("Haunted Pink Box in arms (test)", 1.8)
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _swatter_equipped and briefing_done and not get_tree().paused and not _shift_closing:
+		_swing_swatter()
 
 
 func _toggle_pause() -> void:
@@ -3576,6 +3768,9 @@ func _process(delta: float) -> void:
 	# Jeremy doorway-peek early scare (quiet Night 2 tease, loud Night 3+ jumpscare!)
 	_update_jeremy_peek(delta)
 
+	# Static Bugs buzzing from the Backrooms + Arc Swatter animation!
+	_update_static_bugs_and_swatter(delta)
+
 	# Pink Anomaly smart containment hunt tick + dynamic proximity heartbeat!
 	if pink_anomaly.is_active:
 		pink_anomaly.tick_anomaly(delta, player.global_position, player.in_locker, player.flashlight_on, player.inside_vent, doors)
@@ -3607,16 +3802,16 @@ func _process(delta: float) -> void:
 	if not _has_screwdriver_now() and not _screwdriver_spawned and int(cfg.get("night", 1)) >= 4 and elapsed_time >= 22.0:
 		_spawn_screwdriver_pickup()
 
-	# Spawn organic S.O.R.T. field reports from the chute on Nights 2, 3, and 4!
+	# Spawn organic S.O.R.T. field reports early — BEFORE the player faces each threat!
 	if GameState.game_mode == "story" and not _report_spawned_this_night:
 		var nn := int(cfg.get("night", 1))
-		if nn == 2 and elapsed_time >= 38.0:
+		if nn == 2 and elapsed_time >= 8.0:
 			_report_spawned_this_night = true
 			_spawn_night_report(2)
-		elif nn == 3 and elapsed_time >= 42.0:
+		elif nn == 3 and elapsed_time >= 3.0:
 			_report_spawned_this_night = true
 			_spawn_night_report(3)
-		elif nn == 4 and elapsed_time >= 52.0:
+		elif nn == 4 and elapsed_time >= 4.0:
 			_report_spawned_this_night = true
 			_spawn_night_report(4)
 
@@ -3710,34 +3905,44 @@ func _update_jeremy_peek(delta: float) -> void:
 		var z_out := -0.62
 		var lean := 0.0
 		var end_t := 1.32 if _peek_loud else 1.48
-		if _peek_t < 0.24:
+		if _peek_t < 0.16:
 			lean = 0.0
-		elif _peek_t < 0.46:
-			var p := (_peek_t - 0.24) / 0.22
+		elif _peek_t < 0.36:
+			var p := (_peek_t - 0.16) / 0.20
 			lean = 1.0 - pow(1.0 - p, 3.0)
-		elif _peek_t < (1.06 if _peek_loud else 1.24):
+		elif _peek_t < (1.08 if _peek_loud else 1.26):
 			lean = 1.0
-			if not _peek_scared and _peek_t >= 0.34:
+			if not _peek_scared and _peek_t >= 0.18:
 				_peek_scared = true
 				if _peek_loud:
 					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", 3.5, 1.24)
 					AudioManager.play_sfx("res://assets/sfx/chute_monster_grab.wav", 1.5, 0.74)
-					player.add_shake(0.18)
+					player.add_shake(0.20)
 					hud.trigger_static(0.45)
 				else:
-					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", -9.0, 0.85)
-					player.add_shake(0.035)
+					AudioManager.play_sfx("res://assets/sfx/jeremy_drone.wav", -6.0, 0.88)
+					player.add_shake(0.05)
 		elif _peek_t < end_t:
-			var rp := (_peek_t - (1.06 if _peek_loud else 1.24)) / 0.22
+			var rp := (_peek_t - (1.08 if _peek_loud else 1.26)) / 0.22
 			lean = 1.0 - rp
 			if not _peek_closed_sfx:
 				_peek_closed_sfx = true
 				AudioManager.play_sfx_3d("res://assets/sfx/shutter_slam.wav", Vector3(-6.0 if is_a else 6.0, 1.4, 0.0), self, -2.0 if _peek_loud else -10.0, 20.0, 0.84)
 		else:
 			_peek_active = false
+			if _peek_restore_lock:
+				_peek_restore_lock = false
+				player.controls_locked = false
 			jeremy.reset_peek_pose()
 			jeremy.visible = false
 			return
+
+		# Gently freeze player movement and pull camera to face Jeremy during the jumpscare!
+		var j_face := Vector3(bx, 2.25, lerpf(z_hide, z_out, lean))
+		var to_j := j_face - player.camera.global_position
+		var target_yaw := atan2(-to_j.x, -to_j.z)
+		player.rotation.y = lerp_angle(player.rotation.y, target_yaw, minf(1.0, delta * 14.0))
+		player.head.rotation.x = lerpf(player.head.rotation.x, clampf(atan2(to_j.y, Vector2(to_j.x, to_j.z).length()), -0.5, 0.5), minf(1.0, delta * 12.0))
 
 		jeremy.visible = true
 		jeremy.global_position = Vector3(bx, 0.0, lerpf(z_hide, z_out, lean))
@@ -3745,23 +3950,26 @@ func _update_jeremy_peek(delta: float) -> void:
 		jeremy.set_peek_pose(lean_side, lean, sin(_peek_t * 36.0))
 		return
 
-	if _peek_used or elapsed_time < 18.0 or is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
+	if _peek_used or elapsed_time < 16.0 or is_blackout or pink_anomaly.is_active or jeremy.is_active or _finale_active:
 		return
 	if absf(player.global_position.x) > 4.6 or player.in_locker or player.inside_vent:
 		return
+	if _peek_target_wing == "":
+		_peek_target_wing = "A" if randf() < 0.5 else "B"
 	var pfwd := -player.global_transform.basis.z
 	pfwd.y = 0.0
 	if pfwd.length() < 0.01:
 		return
 	pfwd = pfwd.normalized()
-	for wing in ["A", "B"]:
+	var wings_order: Array = [_peek_target_wing, "B" if _peek_target_wing == "A" else "A"]
+	for wing in wings_order:
 		var d: Dictionary = doors.get(wing, {})
 		if d.is_empty() or bool(d.get("sealed", false)) or bool(d.get("is_open", false)):
 			continue
 		var dpos := Vector3(-6.0 if wing == "A" else 6.0, 0.0, 0.0)
 		var to_d := dpos - Vector3(player.global_position.x, 0.0, player.global_position.z)
 		var dist := to_d.length()
-		if dist >= 3.1 and dist <= 6.2 and pfwd.dot(to_d.normalized()) > 0.68:
+		if dist >= 2.6 and dist <= 6.8 and pfwd.dot(to_d.normalized()) > 0.35:
 			_peek_used = true
 			_peek_active = true
 			_peek_wing = wing
@@ -3769,6 +3977,9 @@ func _update_jeremy_peek(delta: float) -> void:
 			_peek_t = 0.0
 			_peek_scared = false
 			_peek_closed_sfx = false
+			_peek_restore_lock = true
+			player.controls_locked = true
+			player.velocity = Vector3.ZERO
 			AudioManager.play_sfx_3d("res://assets/sfx/door_slide.wav", dpos, self, -4.0, 18.0, 0.76)
 			return
 
@@ -4070,7 +4281,8 @@ func _update_lights(delta: float) -> void:
 	var lockdown := pink_anomaly.is_active
 	var red_col := Color(0.95, 0.08, 0.08)
 	var hub_on := wing_a_power and wing_b_power
-	var fuse_warn := GameState.has_backup_fuse() and not is_blackout and not lockdown and hub_on and _is_blackout_imminent(5.5)
+	# Make 5.5s blackout warning flicker baseline for everyone (replaces removed Backup Fuse)!
+	var fuse_warn := not is_blackout and not lockdown and hub_on and _is_blackout_imminent(5.5)
 	var fuse_dip := 1.0
 	if fuse_warn:
 		var pulse := sin(Time.get_ticks_msec() * 0.028)
@@ -4246,6 +4458,19 @@ func _fire_event(ev_type: String) -> void:
 			if bool(cfg.get("jeremy_enabled", false)):
 				var sx := 10.5 if player.global_position.x < 0 else -10.5
 				jeremy.summon(Vector3(sx, 0.0, randf_range(-1.8, 3.0)), 1.98 + float(int(cfg["night"])) * 0.14)
+				if player.inside_vent:
+					var vw := "A" if player.global_position.x < 0.0 else "B"
+					var ent := Vector3(-20.35 if vw == "A" else 20.35, 0.0, 5.20)
+					var wps: Array[Vector3] = [
+						Vector3(-21.40, 0.0, 5.20),
+						Vector3(-21.40, 0.0, 9.20),
+						Vector3(21.40, 0.0, 9.20),
+						Vector3(21.40, 0.0, 5.20),
+						Vector3(20.0, 0.0, 5.20),
+					]
+					if vw == "B":
+						wps.reverse()
+					jeremy.enter_vent_chase(ent, wps, 1.72)
 		"rush":
 			if sorted_count < int(cfg.get("quota", 11)):
 				rush_queue = 3
@@ -4662,7 +4887,7 @@ func _trigger_auto_open_breach(box: BoxItem) -> void:
 
 func _on_anomaly_escaped_to_chute() -> void:
 	GameState.unlock_achievement("anomaly_survivor")
-	hud.show_status_banner("Threat Contained", 2.6, Color(0.0, 1.0, 0.0))
+	hud.show_status_banner("All Clear", 2.6, Color(0.0, 1.0, 0.0))
 	AudioManager.play_music_buffered(AudioManager.INGAME_MUSIC, 1.0, 0.55, 1.1)
 
 
@@ -4816,7 +5041,8 @@ func _send_to_dream(scene_path: String) -> void:
 			active_boxes.append(hb)
 
 	GameState.returning_from_dream = true
-	GameState.dream_return_elapsed = elapsed_time + 16.0
+	GameState.dream_return_elapsed = elapsed_time
+	GameState.dream_return_bugs = 0
 	GameState.dream_return_sorted = sorted_count
 	GameState.dream_return_cash = shift_pay
 	GameState.dream_return_penalties = total_penalties
@@ -4866,6 +5092,19 @@ func _restore_from_dream() -> void:
 	_shift_got_screwdriver = GameState.dream_return_got_screwdriver
 	_shift_vent_a = GameState.dream_return_vent_a
 	_shift_vent_b = GameState.dream_return_vent_b
+	# Spawn any Static Bugs that followed the player out of the Backrooms / Poolrooms (3 normally, sometimes 4-5!)
+	var n_bugs: int = clampi(GameState.dream_return_bugs, 0, 5)
+	GameState.dream_return_bugs = 0
+	if n_bugs > 0:
+		_bug_drops_left = 2 + (randi() % 2)  # 2-3 forced drops max per bug wave (never Pink!)
+		for bi in range(n_bugs):
+			var bug := StaticBug.new()
+			add_child(bug)
+			bug.global_position = player.global_position + Vector3(randf_range(-1.2, 1.2), 1.55 + randf_range(-0.15, 0.25), randf_range(-1.2, 1.2))
+			bug.touched_player.connect(_on_static_bug_touched)
+			bug.expired.connect(func(b): _static_bugs.erase(b))
+			_static_bugs.append(bug)
+		hud.show_toast("Something followed you out...", 3.0)
 	if _shift_got_screwdriver:
 		_screwdriver_spawned = true
 	for vw in ["A", "B"]:
@@ -4909,6 +5148,150 @@ func _restore_from_dream() -> void:
 	player.capture_mouse()
 	hud.trigger_flash(0.9)
 	hud.show_toast("You woke up at the chute... power breakers reset.", 4.0)
+
+
+func _build_arc_swatter() -> void:
+	if _swatter_root != null or player == null or player.camera == null:
+		return
+	_swatter_root = Node3D.new()
+	_swatter_root.position = Vector3(0.32, -0.26, -0.52)
+	_swatter_root.rotation = Vector3(0.28, -0.18, 0.12)
+	_swatter_root.visible = false
+	player.camera.add_child(_swatter_root)
+
+	var handle_mat := StandardMaterial3D.new(); handle_mat.albedo_color = Color(0.16, 0.16, 0.18); handle_mat.roughness = 0.72
+	var rim_mat := StandardMaterial3D.new(); rim_mat.albedo_color = Color(0.66, 0.20, 0.18); rim_mat.roughness = 0.45
+	var grid_mat := StandardMaterial3D.new(); grid_mat.albedo_color = Color(0.68, 0.74, 0.80); grid_mat.metallic = 0.88; grid_mat.roughness = 0.26
+	var led_mat := StandardMaterial3D.new(); led_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; led_mat.albedo_color = Color(0.25, 0.78, 1.0)
+
+	# Insulated handle + neck + blue charge LED
+	var handle := MeshInstance3D.new(); var hm := CapsuleMesh.new(); hm.radius = 0.022; hm.height = 0.24
+	handle.mesh = hm; handle.position = Vector3(0.0, -0.10, 0.0); handle.material_override = handle_mat
+	_swatter_root.add_child(handle)
+	var neck := MeshInstance3D.new(); var nm := BoxMesh.new(); nm.size = Vector3(0.032, 0.08, 0.022)
+	neck.mesh = nm; neck.position = Vector3(0.0, 0.05, 0.0); neck.material_override = rim_mat
+	_swatter_root.add_child(neck)
+	var led := MeshInstance3D.new(); var lm := SphereMesh.new(); lm.radius = 0.008; lm.height = 0.016
+	led.mesh = lm; led.position = Vector3(0.0, -0.02, 0.022); led.material_override = led_mat
+	_swatter_root.add_child(led)
+
+	# Oval electric hoop frame
+	var hoop := MeshInstance3D.new(); var tm := TorusMesh.new(); tm.inner_radius = 0.108; tm.outer_radius = 0.128; tm.rings = 16; tm.ring_segments = 8
+	hoop.mesh = tm; hoop.position = Vector3(0.0, 0.20, 0.0); hoop.rotation.x = PI * 0.5; hoop.scale = Vector3(0.92, 1.0, 1.18); hoop.material_override = rim_mat
+	_swatter_root.add_child(hoop)
+
+	# Thin crisscrossing electric wire grid
+	for gx in [-0.06, -0.03, 0.0, 0.03, 0.06]:
+		var wire := MeshInstance3D.new(); var wm := BoxMesh.new(); wm.size = Vector3(0.004, 0.22, 0.004)
+		wire.mesh = wm; wire.position = Vector3(gx, 0.20, 0.0); wire.material_override = grid_mat
+		_swatter_root.add_child(wire)
+	for gy in [0.12, 0.16, 0.20, 0.24, 0.28]:
+		var hwire := MeshInstance3D.new(); var hwm := BoxMesh.new(); hwm.size = Vector3(0.18, 0.004, 0.004)
+		hwire.mesh = hwm; hwire.position = Vector3(0.0, gy, 0.0); hwire.material_override = grid_mat
+		_swatter_root.add_child(hwire)
+
+	# Brief blue electric spark flash mesh + light when swinging!
+	_swatter_arc_mesh = MeshInstance3D.new()
+	var am := SphereMesh.new(); am.radius = 0.11; am.height = 0.26
+	_swatter_arc_mesh.mesh = am; _swatter_arc_mesh.position = Vector3(0.0, 0.20, 0.0)
+	_swatter_arc_mesh.scale = Vector3(1.0, 1.0, 0.28)
+	var amat := StandardMaterial3D.new()
+	amat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	amat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	amat.albedo_color = Color(0.32, 0.80, 1.0, 0.72)
+	_swatter_arc_mesh.material_override = amat
+	_swatter_arc_mesh.visible = false
+	_swatter_root.add_child(_swatter_arc_mesh)
+
+	_swatter_arc_light = OmniLight3D.new()
+	_swatter_arc_light.position = Vector3(0.0, 0.20, -0.05)
+	_swatter_arc_light.light_color = Color(0.28, 0.74, 1.0)
+	_swatter_arc_light.light_energy = 0.0
+	_swatter_arc_light.omni_range = 4.0
+	_swatter_root.add_child(_swatter_arc_light)
+
+
+func _toggle_or_swing_swatter() -> void:
+	if _swatter_root == null:
+		_build_arc_swatter()
+	# Only equip / unequip on Q / V — clicking LMB manually swings & zaps!
+	if not _swatter_equipped:
+		_swatter_equipped = true
+		_swatter_root.visible = true
+		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -10.0, 1.35)
+		hud.show_toast("Arc Swatter ready [LMB] Swat", 1.8)
+	else:
+		_swatter_equipped = false
+		_swatter_root.visible = false
+
+
+func _swing_swatter() -> void:
+	if _swatter_root == null or _swatter_swing_t > 0.08:
+		return
+	_swatter_swing_t = 0.26
+	_swatter_arc_mesh.visible = true
+	_swatter_arc_light.light_energy = 3.8
+	AudioManager.play_sfx("res://assets/sfx/swatter_zap.wav", -6.0, randf_range(0.95, 1.15))
+	var cam_pos := player.camera.global_position
+	var cam_fwd := -player.camera.global_transform.basis.z
+	# Zap ONLY the single closest bug in front of the player per swat (3 bugs = 3 swats!)
+	var best_idx := -1
+	var best_score := 999.0
+	for i in range(_static_bugs.size() - 1, -1, -1):
+		var bug: StaticBug = _static_bugs[i]
+		if not is_instance_valid(bug) or bug.is_dead:
+			_static_bugs.remove_at(i)
+			continue
+		var d := bug.global_position.distance_to(cam_pos)
+		var dir_to := (bug.global_position - cam_pos).normalized()
+		var aligned := cam_fwd.dot(dir_to)
+		if d < 1.15 or (d < 2.25 and aligned > 0.45):
+			var score := d - aligned * 0.65
+			if score < best_score:
+				best_score = score
+				best_idx = i
+	if best_idx >= 0:
+		var hit_bug: StaticBug = _static_bugs[best_idx]
+		hit_bug.zap()
+		_static_bugs.remove_at(best_idx)
+
+
+func _on_static_bug_touched(_bug: StaticBug) -> void:
+	hud.trigger_bw_glitch(0.42)
+	player.add_shake(0.08)
+	AudioManager.play_sfx("res://assets/sfx/death_glitch.wav", -14.0, randf_range(1.45, 1.85))
+	# Randomized safe drop on non-Pink boxes ONLY (capped at 2-3 drops per bug wave, never breaks or breaches!)
+	if _bug_drops_left > 0 and player.held_box != null and player.held_box.box_type != "pink" and not player.held_box.is_finale_box:
+		if randf() < 0.55:
+			_bug_drops_left -= 1
+			var hb := player.release_box_silently()
+			var fwd := -player.transform.basis.z
+			fwd.y = 0.0; fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
+			hb.global_position = player.global_position + fwd * 0.95 + Vector3(0.0, 0.72, 0.0)
+			hb.eject_safely_from_belt(fwd * 0.7 + Vector3(0.0, -0.4, 0.0))
+			hud.show_toast("Dropped it!", 1.2)
+
+
+func _update_static_bugs_and_swatter(delta: float) -> void:
+	for i in range(_static_bugs.size() - 1, -1, -1):
+		var bug: StaticBug = _static_bugs[i]
+		if not is_instance_valid(bug) or bug.is_dead:
+			_static_bugs.remove_at(i)
+			continue
+		bug.tick_bug(delta, player.camera)
+	if _swatter_root != null and _swatter_swing_t > 0.0:
+		_swatter_swing_t = maxf(0.0, _swatter_swing_t - delta)
+		var st := 1.0 - (_swatter_swing_t / 0.28)
+		var swing := sin(st * PI)
+		_swatter_root.position = Vector3(0.32 - swing * 0.28, -0.26 + swing * 0.14, -0.52 - swing * 0.08)
+		_swatter_root.rotation = Vector3(0.28 - swing * 0.65, -0.18 + swing * 0.42, 0.12 + swing * 0.55)
+		_swatter_arc_light.light_energy = maxf(0.0, _swatter_swing_t * 14.0)
+		if _swatter_swing_t <= 0.12:
+			_swatter_arc_mesh.visible = false
+		if _swatter_swing_t <= 0.0:
+			_swatter_root.position = Vector3(0.32, -0.26, -0.52)
+			_swatter_root.rotation = Vector3(0.28, -0.18, 0.12)
+			_swatter_arc_light.light_energy = 0.0
 
 
 func _start_finale_sequence(from_hotkey: bool) -> void:

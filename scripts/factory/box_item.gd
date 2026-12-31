@@ -521,6 +521,9 @@ func _process(delta: float) -> void:
 		var t_ms := Time.get_ticks_msec() * 0.001
 		_mesh_root.rotation.z = sin(t_ms * 2.1) * 0.08
 		_mesh_root.position = _base_mesh_pos + Vector3(sin(t_ms * 1.4) * 0.025, 0.0, cos(t_ms * 1.6) * 0.02)
+		if global_position.y >= 3.32 and not bool(get_meta("ceil_tapped", false)):
+			set_meta("ceil_tapped", true)
+			AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", global_position, get_tree().current_scene, -13.5, 16.0, 1.72)
 	elif box_type == "trash" and trash_variant == 0 and is_held and _blank_knock_armed and not _blank_knock_done:
 		_blank_knock_timer -= delta
 		if _blank_knock_timer <= 0.0:
@@ -598,6 +601,8 @@ func set_held_state(held: bool) -> void:
 		_col_shape.set_deferred("disabled", true)
 		_radiation_held_time = max(0.0, _radiation_held_time)
 		AudioManager.play_sfx("res://assets/sfx/box_pickup.wav", -6.0, 0.78 if box_type == "red" else 1.0)
+		if box_type == "trash" and trash_variant == 3:
+			set_meta("ceil_tapped", false)
 		if box_type == "trash" and trash_variant == 4:
 			GameState.record_cake_flavor(cake_flavor)
 		if box_type == "trash" and trash_variant == 0 and not _blank_knock_done and randf() < 0.20:
@@ -697,7 +702,8 @@ func _on_body_entered(body: Node) -> void:
 		return
 	if not _has_settled_once:
 		_has_settled_once = true
-		AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", global_position, get_tree().current_scene, -11.0, 12.0)
+		if not (box_type == "trash" and trash_variant == 3):
+			AudioManager.play_sfx_3d("res://assets/sfx/box_drop.wav", global_position, get_tree().current_scene, -11.0, 12.0)
 		return
 	if body.is_in_group("floor") or body.is_in_group("walls"):
 		if _pending_drop_check and not _just_dropped_safe:
@@ -708,6 +714,8 @@ func _on_body_entered(body: Node) -> void:
 func _apply_floor_drop_damage() -> void:
 	if _just_dropped_safe or _anomaly_triggered:
 		return
+	if box_type == "trash" and trash_variant == 3:
+		return  # Balloon never makes a floor-drop sound on release; plays ceiling tap when it actually hits the ceiling!
 	drop_count += 1
 	var sfx := "res://assets/sfx/box_heavy_thud.wav" if box_type == "red" else "res://assets/sfx/box_drop.wav"
 	AudioManager.play_sfx_3d(sfx, global_position, get_tree().current_scene, -4.0, 14.0)
@@ -728,7 +736,7 @@ func _apply_floor_drop_damage() -> void:
 
 	if box_type == "trash":
 		return  # Decoy/other boxes can be dropped freely with zero penalty!
-	if drop_count >= 4 and not is_damaged:
+	if drop_count >= 3 and not is_damaged:
 		is_damaged = true
 		if _damage_overlay and not is_trash_weird:
 			_damage_overlay.visible = true
